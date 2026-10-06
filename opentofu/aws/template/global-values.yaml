@@ -693,13 +693,8 @@ api:
   secrets:
     create: true
     existingSecret: dpg-api-secrets
-    # Legacy /notify HMAC key id and From address, kept for Signals pods on the
-    # previous image during rollout and rollback; removed in Part B with the NS
-    # "dpg-api-client" entry.
-    notificationKeyId: "dpg-api-client"
   config:
     NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
-    NOTIFICATION_FROM_EMAIL: *smtp_user
     SERVED_DOMAINS: *signals_served_domains
     INSTANCE_NAME: "dpg"  # email sign-off; match EMAIL_SIGNOFF in aggregator-dpg/config/<network>/keycloak.env
     # ── Auth provider ──────────────────────────────────
