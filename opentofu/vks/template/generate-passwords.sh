@@ -1,9 +1,15 @@
 #!/bin/bash
-# One-time fill of the random passwords in global-secrets.yaml (the ones opentofu's
-# random_passwords + output-file modules generate on AWS). Only EMPTY values are
-# filled, so a re-run never rotates anything; keys sharing one secret get the
-# same value. This is the TCL/VKS equivalent of the AWS pipeline — no terraform,
-# no tfstate, nothing written to a cloud backend.
+# Fills global-secrets.yaml from TWO sources, same as opentofu's random_passwords
+# + output-file modules do on AWS — no terraform, no tfstate, nothing written to
+# a cloud backend:
+#   1. RANDOM passwords (the MAP below) — filled ONLY when empty, so a re-run
+#      never rotates one that already has a value. Keys sharing one secret get
+#      the same value.
+#   2. HAND-ENTERED secrets (the MAP2 below, sourced from secrets.yaml) — synced
+#      on EVERY run, so editing secrets.yaml and re-running updates
+#      global-secrets.yaml, exactly like `apply_tf_output_file` re-templating
+#      from the same secrets.yaml on AWS. Missing secrets.yaml (or a key not yet
+#      filled in it) just leaves the matching global-secrets.yaml value alone.
 #
 # The MAP below mirrors, path-for-path, the ALIMCO branch's own
 # opentofu/aws/modules/output-file/global-secrets.yaml.tfpl +
@@ -14,14 +20,19 @@
 # (credentials.minioAppSecretKey / s3-export.s3.credentials.* / secrets.aws*),
 # hand-patched into the AWS prod file outside its own generation pipeline — here
 # they're generated like everything else.
+#
+# global-cloud-values.yaml is NOT touched by this script — it has no secrets, no
+# random generation; copy global-cloud-values.example.yaml and fill it in by hand.
+#
 #   ./generate-passwords.sh [file]     # default: global-secrets.yaml, created from the example if missing
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="${1:-$SCRIPT_DIR/global-secrets.yaml}"
 EXAMPLE="$SCRIPT_DIR/global-secrets.example.yaml"
+SECRETS_IN="${SECRETS_IN:-$SCRIPT_DIR/secrets.yaml}"
 
-# <yaml path> <secret> — one secret may feed several paths.
+# <yaml path> <secret> — one secret may feed several paths. Filled ONLY if empty.
 MAP='
 credentials.postgresAdminPassword                        postgres_admin_password
 credentials.aggregatorPassword                           aggregator_postgres_password
@@ -72,6 +83,33 @@ search.secrets.data.POSTGRES_PASSWORD                     signals_postgres_passw
 search.secrets.data.REDIS_PASSWORD                        signals_redis_password
 '
 
+# <yaml path> <secrets.yaml key> — one secrets.yaml key may feed several paths.
+# Synced on EVERY run (overwritten with whatever secrets.yaml currently holds).
+MAP2='
+secrets.smtpUser                                            smtp_user
+secrets.smtpPassword                                        smtp_password
+alerting.email.smtpAuthPassword                             smtp_password
+secrets.rayaApiKey                                           raya_api_key
+secrets.msg91AuthKey                                         msg91_auth_key
+keycloak.msg91TemplateId                                     msg91_template_id
+notification-service.secrets.data.SMTP_USER                  smtp_user
+notification-service.secrets.data.SMTP_PASS                  smtp_password
+notification-service.secrets.data.MSG91_AUTH_KEY             msg91_auth_key
+notification-service.secrets.data.MSG91_TEMPLATE_ID          msg91_template_id
+notification-service.secrets.data.PINNACLE_API_KEY           pinnacle_api_key
+notification-service.config.SMS_LOGIN_OTP_TEMPLATE_ID        msg91_template_id
+notification-service.config.PINNACLE_SENDER_ID               pinnacle_sender_id
+notification-service.config.PINNACLE_DLT_ENTITY_ID           pinnacle_dlt_entity_id
+notification-service.config.PINNACLE_LOGIN_OTP_TEMPLATE_ID   pinnacle_login_otp_template_id
+notification-service.config.SMS_LOGIN_OTP_BODY                sms_login_otp_body
+ui.runtimeConfig.VITE_GOOGLE_MAPS_API_KEY                     google_maps_api_key
+api.secrets.data.GOOGLE_GEOCODING_API_KEY                     google_geocoding_api_key
+web.googleMapsApiKey                                          aggregator_google_maps_api_key
+alerting.discord.criticalWebhook                              discord_critical_webhook
+alerting.discord.warningWebhook                               discord_warning_webhook
+alerting.discord.infoWebhook                                  discord_info_webhook
+'
+
 # Same shapes as the real random_passwords module: hex/b64 = random_id .hex/.b64_std
 # (bytes -> 2x hex chars, or base64), alnum = random_password (length).
 spec() {
@@ -100,13 +138,21 @@ gen() { # gen hex|alnum|b64 N
 }
 
 # Walks the YAML by indentation. mode=list prints "<path>\t<value>";
-# mode=fill rewrites empty "" values from vals ("<path>\t<value>") and logs filled paths.
+# mode=fill rewrites values from two sources and logs what changed:
+#   vals   ("<path>\t<value>") — only applied when the CURRENT value is "".
+#   vals2  ("<path>\t<value>") — ALWAYS applied when it differs from current
+#          (hand-entered sync from secrets.yaml).
 # Lines inside a block scalar (e.g. internalSecrets.json) match the single-line
 # "<id>": { "secret": ... } form AND the multi-line form this file actually uses
 # ("<id>": { on one line, "secret": ... on the next, jsonid remembered between them).
+# Only vals (random, fill-if-empty) applies inside a block scalar — no MAP2 entry
+# currently targets one.
 WALK='
 BEGIN { blk = -1; n = 0
-        if (mode == "fill") while ((getline l < vals) > 0) { split(l, a, "\t"); v[a[1]] = a[2] } }
+        if (mode == "fill") {
+          while ((getline l < vals) > 0)  { split(l, a, "\t"); v[a[1]]  = a[2] }
+          while ((getline l < vals2) > 0) { split(l, a, "\t"); v2[a[1]] = a[2] }
+        } }
 function out(line) { if (mode == "fill") print line }
 {
     line = $0
@@ -143,7 +189,11 @@ function out(line) { if (mode == "fill") print line }
     if (rest ~ /^[|>]/) { blk = ind; prefix = p; out(line); next }
     if (rest ~ /^"/) { val = substr(rest, 2); sub(/".*/, "", val) } else { val = rest; sub(/[ \t]+#.*/, "", val) }
     if (mode == "list") print p "\t" val
-    else if (rest ~ /^""/ && (p in v)) { sub(/: *""/, ": \"" v[p] "\"", line); print p > logf }
+    else if (mode == "fill") {
+        if (p in v2) {
+            if (val != v2[p]) { sub(/: *"[^"]*"/, ": \"" v2[p] "\"", line); print p > logf2 }
+        } else if (rest ~ /^""/ && (p in v)) { sub(/: *""/, ": \"" v[p] "\"", line); print p > logf }
+    }
     out(line)
 }'
 
@@ -171,16 +221,40 @@ for p in "${!secret_of[@]}"; do
     printf '%s\t%s\n' "$p" "${value[$s]}"
 done > "$work/vals"
 
-awk -v mode=fill -v vals="$work/vals" -v logf="$work/log" "$WALK" "$OUT" > "$work/out"
-touch "$work/log"
+# Hand-entered secrets.yaml -> MAP2 paths. A missing secrets.yaml, or a key not
+# yet filled in it, leaves the matching global-secrets.yaml value untouched.
+declare -A hand
+if [[ -f "$SECRETS_IN" ]]; then
+    while IFS= read -r line; do
+        [[ "$line" =~ ^([A-Za-z0-9_]+):[[:space:]]*\"(.*)\"[[:space:]]*$ ]] || continue
+        hand["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
+    done < "$SECRETS_IN"
+else
+    echo "NOTE: $SECRETS_IN not found -- hand-entered fields (smtp/msg91/pinnacle/raya/google/discord) left as-is." >&2
+fi
+
+declare -A secret_of2
+while read -r p s; do [[ -n "$p" ]] && secret_of2[$p]=$s; done <<< "$MAP2"
+
+: > "$work/vals2"
+for p in "${!secret_of2[@]}"; do
+    s=${secret_of2[$p]}
+    [[ -n "${hand[$s]:-}" ]] && printf '%s\t%s\n' "$p" "${hand[$s]}" >> "$work/vals2"
+done
+
+awk -v mode=fill -v vals="$work/vals" -v vals2="$work/vals2" -v logf="$work/log" -v logf2="$work/log2" "$WALK" "$OUT" > "$work/out"
+touch "$work/log" "$work/log2"
 cat "$work/out" > "$OUT"   # keeps the file's 600 mode
 
 if [[ -s "$work/log" ]]; then
-    echo "Filled $(wc -l < "$work/log") empty keys:"; sed 's/^/  /' "$work/log" | sort
+    echo "Filled $(wc -l < "$work/log") empty (random) keys:"; sed 's/^/  /' "$work/log" | sort
 else
     echo "Nothing to fill: every generated key already has a value."
 fi
-echo "Fill by hand: s3-export.databaseUrl/aggDatabaseUrl (needs the postgres host),"
-echo "smtpUser/smtpPassword, msg91/pinnacle/raya/google keys, discord webhooks,"
-echo "and anything else still \"\"."
+if [[ -s "$work/log2" ]]; then
+    echo "Synced $(wc -l < "$work/log2") hand-entered keys from $SECRETS_IN:"; sed 's/^/  /' "$work/log2" | sort
+fi
+echo "Still needs filling by hand: s3-export.databaseUrl/aggDatabaseUrl (needs the"
+echo "postgres host — not computed by this script), and anything still \"\" that"
+echo "has no entry yet in $SECRETS_IN."
 exit "$missing"
