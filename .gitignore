@@ -42,6 +42,15 @@ opentofu/aws/**/pinnacle-templates.yaml
 !opentofu/aws/**/pinnacle-templates.example.yaml
 opentofu/aws/**/tf.sh
 
+# VKS (TCL) environments — same generated/hand-entered split as aws/, but no
+# terraform runs here: generate-passwords.sh fills global-secrets.yaml instead.
+opentofu/vks/**/global-cloud-values.yaml
+opentofu/vks/**/global-secrets.yaml
+opentofu/vks/**/secrets.yaml
+!opentofu/vks/**/secrets.example.yaml
+opentofu/vks/**/pinnacle-templates.yaml
+!opentofu/vks/**/pinnacle-templates.example.yaml
+
 # Editor / OS junk
 .DS_Store
 .idea/
