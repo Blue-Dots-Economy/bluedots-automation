@@ -249,6 +249,26 @@ for client in aggregator-portal campaign-manager; do
   fi
 done
 
+# ── A14. The portal and campaign-manager map roles ───────────────────────────
+# The aggregator's RBAC edge decides route permissions from the top-level
+# `roles` claim (the user's live role keys, a multivalued user attribute).
+# Without it on campaign-manager, every campaign call is refused at the edge
+# under RBAC_MODE=enforce.
+for client in aggregator-portal campaign-manager; do
+  if jq -e --arg c "$client" '
+       [.clients[] | select(.clientId == $c) | .protocolMappers[]?
+        | select(.protocolMapper == "oidc-usermodel-attribute-mapper"
+                 and .config["user.attribute"] == "roles"
+                 and .config["claim.name"] == "roles"
+                 and .config["access.token.claim"] == "true"
+                 and .config.multivalued == "true")] | length == 1
+     ' "$REALM_FILE" >/dev/null 2>&1; then
+    pass "$client maps roles"
+  else
+    fail "$client does not map roles (multivalued, access token)"
+  fi
+done
+
 echo
 if [ "$FAILED" -eq 0 ]; then
   echo "realm assertions: ALL PASSED"

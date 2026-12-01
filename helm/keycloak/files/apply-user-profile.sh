@@ -7,8 +7,9 @@
 #      any other custom attributes and signals' phone-only / one-word-name users
 #      all persist and can log in.
 #   2. org_owner realm role + manage-realm grant (org hierarchy), the user_id
-#      claim mapper on aggregator-portal and campaign-manager, and removal of
-#      the former aggregator_id mapper from both.
+#      claim mapper on aggregator-portal and campaign-manager, the roles claim
+#      mapper on campaign-manager, and removal of the former aggregator_id
+#      mapper from both.
 #   3. Apply SMTP server config from env vars (KC needs this for email OTP + verify).
 #   4. aggregator-portal client: confidential + secret sync + protocol mappers.
 #   5. Acting-org claim mappers on signals-ui / aggregator-dpg / voice-dpg (§5.1
@@ -293,68 +294,74 @@ else
 fi
 
 # ────────────────────────────────────────────────────────────
-# 1c) user_id claim mapper
+# 1c) user_id and roles claim mappers
 #
 # `user_id` is the coordinator's users.id, the only id the apps read. Both
 # clients map it, and the mapper of its former name, `aggregator_id`, is
-# removed from both. Applied here for realms that already exist; realm.json
-# covers a first import. Placed before the SMTP early-exit so it always runs. A failed lookup,
+# removed from both. `roles` (the live role keys the RBAC edge decides from) is mapped on
+# campaign-manager here; the portal's comes from ensure_mapper below. Without
+# it, every campaign-manager call is refused at the edge under RBAC_MODE=enforce.
+# Applied here for realms that already exist; realm.json covers a first
+# import. Placed before the SMTP early-exit so it always runs. A failed lookup,
 # create or delete fails the Job; a client the realm does not have is skipped.
 # ────────────────────────────────────────────────────────────
-ensure_user_id_mapper() {
+ensure_claim_mapper() {
   target_client="$1"
+  attr="$2"
+  multivalued="${3:-false}"
   # curl runs on its own: piped into jq, a failed lookup would read as "not found".
   clients=$(curl -fsS "${KC_URL}/admin/realms/${REALM}/clients?clientId=${target_client}" \
     -H "Authorization: Bearer ${TOKEN}") || {
-    echo "[kc-init] ${target_client}: client lookup FAILED — user_id mapper not checked"
+    echo "[kc-init] ${target_client}: client lookup FAILED — ${attr} mapper not checked"
     return 1
   }
   client_uuid=$(printf '%s' "$clients" | jq -r '.[0].id // empty')
   if [ -z "$client_uuid" ]; then
-    echo "[kc-init] client '${target_client}' not found — skipping user_id mapper"
+    echo "[kc-init] client '${target_client}' not found — skipping ${attr} mapper"
     return 0
   fi
   mappers=$(curl -fsS "${KC_URL}/admin/realms/${REALM}/clients/${client_uuid}/protocol-mappers/models" \
     -H "Authorization: Bearer ${TOKEN}") || {
-    echo "[kc-init] ${target_client}: mapper lookup FAILED — user_id mapper not checked"
+    echo "[kc-init] ${target_client}: mapper lookup FAILED — ${attr} mapper not checked"
     return 1
   }
-  existing=$(printf '%s' "$mappers" | jq -r '[.[] | select(.name == "user_id")] | length')
+  existing=$(printf '%s' "$mappers" | jq -r --arg n "$attr" '[.[] | select(.name == $n)] | length')
   if [ "${existing:-0}" -gt 0 ]; then
-    echo "[kc-init] ${target_client}: user_id mapper already present — skip"
+    echo "[kc-init] ${target_client}: ${attr} mapper already present — skip"
     return 0
   fi
-  http=$(curl -s -o /tmp/kc-user-id-resp.json -w "%{http_code}" -X POST \
+  http=$(curl -s -o /tmp/kc-claim-mapper-resp.json -w "%{http_code}" -X POST \
     "${KC_URL}/admin/realms/${REALM}/clients/${client_uuid}/protocol-mappers/models" \
     -H "Authorization: Bearer ${TOKEN}" \
     -H "Content-Type: application/json" \
-    --data '{
-      "name": "user_id",
-      "protocol": "openid-connect",
-      "protocolMapper": "oidc-usermodel-attribute-mapper",
-      "consentRequired": false,
-      "config": {
-        "user.attribute": "user_id",
-        "claim.name": "user_id",
-        "jsonType.label": "String",
-        "id.token.claim": "false",
-        "access.token.claim": "true",
-        "userinfo.token.claim": "false",
-        "multivalued": "false",
-        "aggregate.attrs": "false"
+    --data "{
+      \"name\": \"${attr}\",
+      \"protocol\": \"openid-connect\",
+      \"protocolMapper\": \"oidc-usermodel-attribute-mapper\",
+      \"consentRequired\": false,
+      \"config\": {
+        \"user.attribute\": \"${attr}\",
+        \"claim.name\": \"${attr}\",
+        \"jsonType.label\": \"String\",
+        \"id.token.claim\": \"false\",
+        \"access.token.claim\": \"true\",
+        \"userinfo.token.claim\": \"false\",
+        \"multivalued\": \"${multivalued}\",
+        \"aggregate.attrs\": \"false\"
       }
-    }')
+    }")
   if [ "$http" = "201" ]; then
-    echo "[kc-init] ${target_client}: user_id mapper created"
+    echo "[kc-init] ${target_client}: ${attr} mapper created"
   else
-    echo "[kc-init] ${target_client}: user_id mapper create FAILED: HTTP ${http}"
-    cat /tmp/kc-user-id-resp.json || true
+    echo "[kc-init] ${target_client}: ${attr} mapper create FAILED: HTTP ${http}"
+    cat /tmp/kc-claim-mapper-resp.json || true
     return 1
   fi
 }
 
-ensure_user_id_mapper aggregator-portal
-ensure_user_id_mapper campaign-manager
+ensure_claim_mapper aggregator-portal user_id
+ensure_claim_mapper campaign-manager user_id
+ensure_claim_mapper campaign-manager roles true
 
 remove_aggregator_id_mapper() {
   target_client="$1"
