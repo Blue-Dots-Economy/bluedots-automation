@@ -17,7 +17,6 @@ _signals_ui_urls: &signals_ui_urls "provider=https://services-purpledots.example
 _campaign_manager_redirect_uris: &campaign_manager_redirect_uris "https://aggregators-purpledots.example.domain.in/campaign-manager/callback"
 
 _aggregator_host: &aggregator_host "aggregators-purpledots.example.domain.in"
-_grafana_host:    &grafana_host    ""
 # Keycloak's own hostname — the OIDC issuer. Empty = serve Keycloak at
 # <aggregator_host>/auth. Changing it invalidates every session.
 _auth_host: &auth_host "auth-purpledots.example.domain.in"
@@ -243,30 +242,6 @@ keycloak:
   ingress:
     tls:
       enabled: false
-
-prometheus:
-  grafana:
-    grafana.ini:
-      server:
-        domain: *grafana_host
-    ingress:
-      hosts:
-        - *grafana_host
-      tls:
-        - secretName: grafana-tls
-          hosts:
-            - *grafana_host
-
-# Alerting secrets live in global-secrets.yaml — only non-secret config here.
-alerting:
-  email:
-    enabled: false
-    smtpHost: "smtp-zeptomail.mgovcloud.in:587"   # host:port — keep in sync with _smtp_host/_smtp_port
-    smtpFrom: *smtp_from
-    smtpAuthUsername: *smtp_user
-    to: "CHANGE-ME"
-  discord:
-    enabled: false
 
 # =============================================================================
 # Aggregator chart config (non-sensitive)

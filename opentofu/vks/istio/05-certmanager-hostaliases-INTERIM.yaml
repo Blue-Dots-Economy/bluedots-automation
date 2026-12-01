@@ -1,0 +1,65 @@
+# CONDITIONAL — only apply this if you actually hit the symptom below on THIS
+# cluster. Don't assume it's needed just because ALIMCO prod needed it; TCL's
+# hairpin-NAT fix may or may not carry over to a different environment/cluster.
+# Verify first (see the curl test at the bottom), then decide.
+#
+# THE PROBLEM
+# -----------
+# Before asking Let's Encrypt to validate a challenge, cert-manager fetches the
+# challenge URL ITSELF, from inside the cluster ("self check"). Your hostnames
+# resolve publicly to TCL's public IP for this environment, so that request has
+# to leave the cluster and re-enter through TCL's NAT — hairpin routing, which
+# some TCL firewalls don't allow. Every challenge then fails at the self-check
+# step:
+#
+#   Waiting for HTTP-01 challenge propagation: failed to perform self check GET
+#   request 'http://<host>/.well-known/acme-challenge/...':
+#   context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+#
+# WHY hostAliases AND NOT DNS
+# ---------------------------
+# NodeLocal DNSCache usually forwards everything outside cluster.local /
+# in-addr.arpa / ip6.arpa straight upstream, BYPASSING CoreDNS — so a CoreDNS
+# `hosts` entry won't be consulted for your public domain. The remaining DNS
+# option is editing nodelocaldns itself, a shared cluster-wide component owned
+# by TCL.
+#
+# hostAliases writes /etc/hosts inside the cert-manager pod ONLY. Nothing else
+# on the cluster changes. Go's pure-Go resolver (cert-manager is built CGO-free)
+# honours /etc/hosts, so the self check resolves straight to the Istio gateway.
+#
+# ⚠️ THIS IS NOT DURABLE. It patches a Deployment TCL owns, in a namespace that
+# may not be in your access scope — confirm access before touching it. If TCL
+# upgrades or reinstalls cert-manager the patch is lost, and the failure
+# resurfaces at the next RENEWAL (~60 days) rather than immediately — i.e.
+# silently. The durable fix is TCL enabling hairpin NAT; remove this once
+# confirmed.
+#
+# APPLY:
+#   kubectl -n cert-manager patch deployment cert-manager --type=strategic \
+#     --patch-file istio/05-certmanager-hostaliases-INTERIM.yaml
+# REVERT:
+#   kubectl -n cert-manager patch deployment cert-manager --type=json \
+#     -p '[{"op":"remove","path":"/spec/template/spec/hostAliases"}]'
+#
+# VERIFY WHETHER YOU NEED THIS AT ALL (run from a pod in the cluster):
+#   curl -v https://<your-host>/                                    # if this hangs/times out...
+#   curl -v --resolve <your-host>:443:<internal-LB-ip> https://<your-host>/   # ...and this succeeds, hairpin NAT is the problem
+spec:
+  template:
+    spec:
+      hostAliases:
+        # UPDATE THIS. TCL's internal LB IP for this environment's Envoy
+        # gateway — ask TCL.
+        - ip: UPDATE_THIS_VALUE
+          hostnames:
+            # UPDATE THESE — this environment's own public hostnames, same list
+            # as 02/03/04.
+            - auth-purpledots.example.domain.in
+            - aggregators-purpledots.example.domain.in
+            - signals-purpledots.example.domain.in
+            - seekers-purpledots.example.domain.in
+            - services-purpledots.example.domain.in
+            # Only if this environment turns on public pre-signed URLs — see
+            # 03/06/07. Same hairpin problem, same fix.
+            - storage-purpledots.example.domain.in

@@ -1,0 +1,57 @@
+# Kong route exposing MinIO's S3 API externally, for pre-signed bulk-upload/
+# download URLs. Not part of the common-services chart — MinIO has no ingress
+# on AWS (real S3 is already internet-facing), so this is TCL-specific plumbing
+# alongside the Gateway/VirtualService/Certificate manifests here.
+#
+# Only needed if this environment turns on public pre-signed URLs — see the
+# note at the top of 06-storage-certificate.yaml. If it doesn't, skip this
+# file entirely.
+#
+# ⚠️ NO tls: BLOCK, NO cert-manager ANNOTATION. Istio terminates TLS for this
+# hostname (03-gateway.yaml's second port-443 server, credentialName
+# storage-tls) — the same pattern as every other hostname. Traffic from Envoy
+# to Kong always goes over Kong's PLAIN-HTTP port 80 (04-virtualservice.yaml
+# routes everything there), so a tls: block here does nothing for routing —
+# its only effect would be making the cert-manager ingress-shim auto-create a
+# SECOND, competing Certificate in this namespace, which then sits stuck in a
+# `pending` HTTP-01 challenge (same hairpin-NAT self-check problem
+# 05-certmanager-hostaliases-INTERIM.yaml exists to work around, just not
+# extended to this hostname). Removing this block is what lets Kong populate
+# an ADDRESS for the route.
+#
+# preserve-host / request-buffering / strip-path:
+#   preserve-host: true       -- MinIO sees the real Host header
+#   request-buffering: false  -- large file uploads stream through rather than
+#                                 buffering the whole body in Kong first
+#   strip-path: false, path /  -- the full request path (bucket/key + the
+#                                 pre-signed query string) passes through
+#                                 unmodified, which S3 signature verification
+#                                 requires
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: minio-s3-api
+  namespace: common-services
+  annotations:
+    konghq.com/preserve-host: "true"
+    konghq.com/request-buffering: "false"
+    konghq.com/strip-path: "false"
+    # Matches every other API-ish route in this deployment: 308 preserves
+    # method + body on redirect, which a PUT-heavy S3 API needs (a 301/302
+    # redirect would turn a bulk-upload PUT into a bodyless GET).
+    konghq.com/protocols: "https"
+    konghq.com/https-redirect-status-code: "308"
+spec:
+  ingressClassName: kong
+  rules:
+    # UPDATE THIS — this environment's own storage hostname, same as 06.
+    - host: storage-purpledots.example.domain.in
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: common-services-minio
+                port:
+                  number: 9000

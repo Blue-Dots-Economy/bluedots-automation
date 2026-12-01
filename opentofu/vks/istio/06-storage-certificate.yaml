@@ -1,0 +1,39 @@
+# Certificate for MinIO's public S3 endpoint.
+#
+# Only needed if this environment turns on public pre-signed URLs
+# (global.s3.publicEndpoint in global-cloud-values.yaml) — if it doesn't,
+# skip this file and 07, and drop the storage server/host entries from
+# 02's dnsNames / 03's hosts / 04's hosts (they're optional additions there,
+# this file is the one that's entirely conditional).
+#
+# NOT added as a sixth dnsName on app-tls (02-certificate.yaml). That
+# certificate is for the main domain; this hostname is commonly on a SEPARATE
+# domain. A certificate's SAN list only ever proves identity for the exact
+# names in it, so this needs its own object — and therefore its own Secret,
+# since a certificate maps 1:1 to the Secret it's issued into.
+#
+# Same ClusterIssuer as everything else (letsencrypt-prod). May need the
+# hostAliases entry in 05-certmanager-hostaliases-INTERIM.yaml — without it (if
+# hairpin NAT isn't supported here), cert-manager's own HTTP-01 self-check
+# hairpins through TCL's public IP and the challenge sits `pending` forever
+# with no hard error.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: storage-tls
+  # UPDATE THIS. Must match 02/03/04's namespace.
+  namespace: custom-istio
+spec:
+  secretName: storage-tls    # referenced by the Gateway's credentialName
+  duration: 2160h             # 90d, Let's Encrypt's maximum
+  renewBefore: 720h           # 30d, cert-manager's usual margin
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always    # new key each renewal
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    # UPDATE THIS — this environment's own storage hostname.
+    - storage-purpledots.example.domain.in

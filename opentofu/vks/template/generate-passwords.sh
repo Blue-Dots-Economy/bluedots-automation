@@ -47,7 +47,6 @@ credentials.postgresql.password                          signals_postgres_passwo
 credentials.redis.password                               signals_redis_password
 s3-export.s3.credentials.accessKeyId                     minio_access_key_id
 s3-export.s3.credentials.secretAccessKey                 minio_app_secret_key
-prometheus.grafana.adminPassword                         monitoring_grafana_password
 secrets.postgresPassword                                  aggregator_postgres_password
 secrets.redisPassword                                     signals_redis_password
 secrets.kcBootstrapAdminPassword                          aggregator_kc_bootstrap_admin_password
@@ -88,7 +87,6 @@ search.secrets.data.REDIS_PASSWORD                        signals_redis_password
 MAP2='
 secrets.smtpUser                                            smtp_user
 secrets.smtpPassword                                        smtp_password
-alerting.email.smtpAuthPassword                             smtp_password
 secrets.rayaApiKey                                           raya_api_key
 secrets.msg91AuthKey                                         msg91_auth_key
 keycloak.msg91TemplateId                                     msg91_template_id
@@ -105,9 +103,6 @@ notification-service.config.SMS_LOGIN_OTP_BODY                sms_login_otp_body
 ui.runtimeConfig.VITE_GOOGLE_MAPS_API_KEY                     google_maps_api_key
 api.secrets.data.GOOGLE_GEOCODING_API_KEY                     google_geocoding_api_key
 web.googleMapsApiKey                                          aggregator_google_maps_api_key
-alerting.discord.criticalWebhook                              discord_critical_webhook
-alerting.discord.warningWebhook                               discord_warning_webhook
-alerting.discord.infoWebhook                                  discord_info_webhook
 '
 
 # Same shapes as the real random_passwords module: hex/b64 = random_id .hex/.b64_std
@@ -118,7 +113,6 @@ spec() {
         postgres_admin_password|aggregator_postgres_password|signals_postgres_password|\
         signals_export_ro_password|aggregator_export_ro_password|signals_redis_password|\
         aggregator_kc_bootstrap_admin_password) echo hex 16 ;;
-        monitoring_grafana_password) echo alnum 16 ;;
         signals_pii_key) echo b64 32 ;;
         signalstack_admin_key|signals_search_api_key|raya_voice_bot_api_key) echo alnum 48 ;;
         minio_access_key_id) echo alnum 20 ;;
@@ -230,7 +224,7 @@ if [[ -f "$SECRETS_IN" ]]; then
         hand["${BASH_REMATCH[1]}"]="${BASH_REMATCH[2]}"
     done < "$SECRETS_IN"
 else
-    echo "NOTE: $SECRETS_IN not found -- hand-entered fields (smtp/msg91/pinnacle/raya/google/discord) left as-is." >&2
+    echo "NOTE: $SECRETS_IN not found -- hand-entered fields (smtp/msg91/pinnacle/raya/google) left as-is." >&2
 fi
 
 declare -A secret_of2

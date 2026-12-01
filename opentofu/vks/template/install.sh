@@ -365,6 +365,42 @@ function apply_kong_crds() {
     kubectl apply --server-side -f "$CS_DIR/crds/"
 }
 
+# ═══ cluster: TCL's shared Istio ingress ═══════════════════════════════════
+# TCL's platform doesn't give Kong a public LoadBalancer — the only public
+# entry point is TCL's own shared Envoy. These apply THIS environment's own
+# Gateway/VirtualService/Certificate onto it: plain kubectl manifests, not
+# Helm. opentofu/vks/istio/ is NOT per-environment-copied like template/ —
+# one shared location, hand-edited in place with the real values for whichever
+# environment you're deploying right now (hostnames/namespace/workload-label).
+# Update it before running either of these — see the comments in each file.
+ISTIO_DIR="${ISTIO_DIR:-$SCRIPT_DIR/../istio}"
+
+# Run FIRST, before apply_istio_certificate — and only after
+# deploy_common_services, since the VirtualService's destination is Kong's
+# Service. Nothing here depends on a certificate existing yet: the Gateway's
+# HTTPS listener just logs a warning until one does.
+function apply_istio_gateway() {
+    echo -e "\nApplying ClusterIssuer + Gateway + VirtualService"
+    kubectl apply -f "$ISTIO_DIR/01-clusterissuer.yaml"
+    kubectl apply -f "$ISTIO_DIR/03-gateway.yaml"
+    kubectl apply -f "$ISTIO_DIR/04-virtualservice.yaml"
+    # Only if this environment turns on public pre-signed URLs for MinIO.
+    [[ -f "$ISTIO_DIR/07-minio-s3-ingress.yaml" ]] && \
+        kubectl apply -f "$ISTIO_DIR/07-minio-s3-ingress.yaml"
+}
+
+# Run AFTER apply_istio_gateway. cert-manager's HTTP-01 solver has to
+# round-trip through the Gateway + VirtualService + Kong path applied above —
+# applying this first just leaves the challenge stuck `pending` indefinitely,
+# not erroring. See istio/02-certificate.yaml.
+function apply_istio_certificate() {
+    echo -e "\nApplying Certificate(s) — requires apply_istio_gateway + deploy_common_services already done"
+    kubectl apply -f "$ISTIO_DIR/02-certificate.yaml"
+    [[ -f "$ISTIO_DIR/06-storage-certificate.yaml" ]] && \
+        kubectl apply -f "$ISTIO_DIR/06-storage-certificate.yaml"
+    echo "Watch: kubectl get certificate -A"
+}
+
 # 2b) signals (api, ui, notification, match-score) — uses shared common-services DBs
 # Fetch the served network's network.json + consent.json from the unified schemas
 # repo bluedots-schemas (driven by _network/_brand in

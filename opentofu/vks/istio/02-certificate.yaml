@@ -1,0 +1,35 @@
+# One certificate covering all public hostnames except the storage one, issued
+# into the namespace where Envoy runs.
+#
+# A Gateway's `credentialName` Secret MUST live in the gateway workload's own
+# namespace — Istio cannot read a Secret across namespaces.
+#
+# ONE cert, not five: a single SAN certificate keeps renewal to one ACME order
+# and one Secret for the Gateway to reference. Adding a hostname later means
+# editing dnsNames here AND hosts in 03/04 — all three must agree or that host
+# gets no TLS.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: app-tls
+  # UPDATE THIS. TCL's namespace for the shared Istio ingress gateway — confirm
+  # the exact name with TCL for THIS environment, it may differ from prod's.
+  namespace: custom-istio
+spec:
+  secretName: app-tls        # referenced by the Gateway's credentialName
+  duration: 2160h             # 90d, Let's Encrypt's maximum
+  renewBefore: 720h           # 30d, cert-manager's usual margin
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always    # new key each renewal
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    # UPDATE THESE — this environment's own public hostnames (dev/UAT, not prod).
+    - auth-purpledots.example.domain.in
+    - aggregators-purpledots.example.domain.in
+    - signals-purpledots.example.domain.in
+    - seekers-purpledots.example.domain.in
+    - services-purpledots.example.domain.in
