@@ -502,7 +502,7 @@ api:
     SSO_NCS_TIMEOUT_MS: "5000"
     SSO_NCS_SINGLE_USE_LINKS: "false"
     SSO_NCS_APPLY_URL_TEMPLATE: ""   # NCS portal job page, e.g. https://<ncs portal>/job-listing/applying/{ncsJobId}
-    SSO_NCS_MAPPING: '{"network":"blue_dot","item_type":"profile_1.0","role_to_domain":{"JOBSEEKER":"seeker"},"fields":{"fullName":"name","mobileNumber":"phone","gender":"gender"},"value_maps":{"gender":{"MALE":"Male","FEMALE":"Female","OTHER":"Other","TRANSGENDER":"Other"}},"age_from_dob":{"age":"dateOfBirth"},"joined_fields":{"location":["districtName","stateName"]},"feature_routes":{"placement-prep":"/"}}'
+    SSO_NCS_MAPPING: '{"network":"blue_dot","item_type":"profile_1.0","role_to_domain":{"JOBSEEKER":"seeker"},"fields":{"fullName":"name","mobileNumber":"phone","gender":"gender","workExperience":"workExperience","yearsOfExperience":"workExperienceYearsConditional","lastJobRole":"nameOfLastRoleHeld","educationCategory":"educationCategory"},"value_maps":{"gender":{"MALE":"Male","FEMALE":"Female","OTHER":"Other","TRANSGENDER":"Other"}},"age_from_dob":{"age":"dateOfBirth"},"joined_fields":{"location":["districtName","stateName"]},"feature_routes":{"placement-prep":"/"}}'
   ssoInternalBlock:
     enabled: true
   postgres:
