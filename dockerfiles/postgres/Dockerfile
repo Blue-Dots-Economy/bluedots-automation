@@ -37,7 +37,7 @@
 # Source of the portable pgvector build. Pinned by digest (this digest is
 # pgvector 0.8.6 on pg17) so a later rebuild can't silently pull a different
 # pgvector than the one documented/validated for this shared base image.
-FROM pgvector/pgvector:pg17@sha256:cf134a767f474095eeba57e0117be8e568e011a63f33fbf252f14c9b760f8e6f AS pgv
+FROM pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd AS pgv
 
 FROM bitnamilegacy/postgresql:17.6.0
 
