@@ -29,6 +29,7 @@ if [[ -z "${ENV_DIR:-}" ]]; then
 else
     environment=$(basename "$ENV_DIR")
 fi
+export ENV_DIR
 
 # Hand-filled, in place, in the environment directory (gitignored once that
 # directory is named <client>-<env>-cluster — see opentofu/vks/*-cluster in
@@ -174,6 +175,13 @@ GLOBAL_RESOURCES="$REPO_ROOT/helm/global-resources.yaml"
 # deployment can pin its own image tags independently.
 # Edit opentofu/vks/<env>-cluster/global-images.yaml to change image tags for this environment.
 GLOBAL_IMAGES="${GLOBAL_IMAGES:-$ENV_DIR/global-images.yaml}"
+
+# ═══ config bootstrap ═════════════════════════════════════════════════════════
+# Fills every random secret into GLOBAL_SECRETS (and re-syncs any hand-entered
+# secrets.yaml values into it). Safe to re-run anytime — see generate-passwords.sh.
+function generate_passwords() {
+    bash "$SCRIPT_DIR/generate-passwords.sh" "$@"
+}
 
 # ═══ cluster: default StorageClass ════════════════════════════════════════════
 # Make $STORAGE_CLASS_TYPE the cluster-default StorageClass (redis/postgres PVCs
@@ -727,7 +735,7 @@ function preflight() {
             echo "ERROR: values file not found: $f" >&2
             echo "       ./new-env.sh $environment ships it already — ENV_DIR ($ENV_DIR) is missing" >&2
             echo "       or was never created; re-run that, or check .active-env." >&2
-            echo "       (generate-passwords.sh fills the random passwords in global-secrets.yaml)." >&2
+            echo "       (bash install.sh generate_passwords fills the random passwords in global-secrets.yaml)." >&2
             exit 1
         }
     done
@@ -824,12 +832,13 @@ function invoke_functions() {
 if [ $# -eq 0 ]; then
     echo "Usage: bash install.sh <function> [<function> ...]" >&2
     echo "e.g.   bash install.sh deploy_all_services   (or: preflight deploy_common_services)" >&2
+    echo "Run from opentofu/vks/ — no need to cd into the environment directory." >&2
     echo "First time in a new environment:" >&2
-    echo "  0. ./new-env.sh <client>-<env>-cluster             # creates it and marks it active" >&2
-    echo "  1. cd <client>-<env>-cluster && ../generate-passwords.sh   # fills global-secrets.yaml" >&2
-    echo "  2. vim global-cloud-values.yaml                    # fill it in by hand" >&2
-    echo "  3. STORAGE_CLASS_TYPE=<name> bash ../install.sh apply_default_sc" >&2
-    echo "  4. bash ../install.sh deploy_all_services" >&2
+    echo "  0. ./new-env.sh <client>-<env>-cluster      # creates it and marks it active" >&2
+    echo "  1. bash install.sh generate_passwords       # fills global-secrets.yaml" >&2
+    echo "  2. vim <client>-<env>-cluster/global-cloud-values.yaml   # fill it in by hand" >&2
+    echo "  3. STORAGE_CLASS_TYPE=<name> bash install.sh apply_default_sc" >&2
+    echo "  4. bash install.sh deploy_all_services" >&2
     exit 1
 else
     invoke_functions "$@"
