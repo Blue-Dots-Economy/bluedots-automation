@@ -298,62 +298,61 @@ fi
 #
 # `user_id` is the coordinator's users.id, the only id the apps read. Both
 # clients map it, and the mapper of its former name, `aggregator_id`, is
-# removed from both. `roles` (the live role keys the RBAC edge decides from) is mapped on
-# campaign-manager here; the portal's comes from ensure_mapper below. Without
-# it, every campaign-manager call is refused at the edge under RBAC_MODE=enforce.
+# removed from both. `roles` is mapped on campaign-manager for the RBAC edge.
 # Applied here for realms that already exist; realm.json covers a first
 # import. Placed before the SMTP early-exit so it always runs. A failed lookup,
 # create or delete fails the Job; a client the realm does not have is skipped.
 # ────────────────────────────────────────────────────────────
 ensure_claim_mapper() {
   target_client="$1"
-  attr="$2"
+  claim="$2"
   multivalued="${3:-false}"
   # curl runs on its own: piped into jq, a failed lookup would read as "not found".
   clients=$(curl -fsS "${KC_URL}/admin/realms/${REALM}/clients?clientId=${target_client}" \
     -H "Authorization: Bearer ${TOKEN}") || {
-    echo "[kc-init] ${target_client}: client lookup FAILED — ${attr} mapper not checked"
+    echo "[kc-init] ${target_client}: client lookup FAILED — ${claim} mapper not checked"
     return 1
   }
   client_uuid=$(printf '%s' "$clients" | jq -r '.[0].id // empty')
   if [ -z "$client_uuid" ]; then
-    echo "[kc-init] client '${target_client}' not found — skipping ${attr} mapper"
+    echo "[kc-init] client '${target_client}' not found — skipping ${claim} mapper"
     return 0
   fi
   mappers=$(curl -fsS "${KC_URL}/admin/realms/${REALM}/clients/${client_uuid}/protocol-mappers/models" \
     -H "Authorization: Bearer ${TOKEN}") || {
-    echo "[kc-init] ${target_client}: mapper lookup FAILED — ${attr} mapper not checked"
+    echo "[kc-init] ${target_client}: mapper lookup FAILED — ${claim} mapper not checked"
     return 1
   }
-  existing=$(printf '%s' "$mappers" | jq -r --arg n "$attr" '[.[] | select(.name == $n)] | length')
+  existing=$(printf '%s' "$mappers" | jq -r --arg n "$claim" '[.[] | select(.name == $n)] | length')
   if [ "${existing:-0}" -gt 0 ]; then
-    echo "[kc-init] ${target_client}: ${attr} mapper already present — skip"
+    echo "[kc-init] ${target_client}: ${claim} mapper already present — skip"
     return 0
   fi
+  body=$(jq -n --arg claim "$claim" --arg multivalued "$multivalued" '{
+    name: $claim,
+    protocol: "openid-connect",
+    protocolMapper: "oidc-usermodel-attribute-mapper",
+    consentRequired: false,
+    config: {
+      "user.attribute": $claim,
+      "claim.name": $claim,
+      "jsonType.label": "String",
+      "id.token.claim": "false",
+      "access.token.claim": "true",
+      "userinfo.token.claim": "false",
+      "multivalued": $multivalued,
+      "aggregate.attrs": "false"
+    }
+  }')
   http=$(curl -s -o /tmp/kc-claim-mapper-resp.json -w "%{http_code}" -X POST \
     "${KC_URL}/admin/realms/${REALM}/clients/${client_uuid}/protocol-mappers/models" \
     -H "Authorization: Bearer ${TOKEN}" \
     -H "Content-Type: application/json" \
-    --data "{
-      \"name\": \"${attr}\",
-      \"protocol\": \"openid-connect\",
-      \"protocolMapper\": \"oidc-usermodel-attribute-mapper\",
-      \"consentRequired\": false,
-      \"config\": {
-        \"user.attribute\": \"${attr}\",
-        \"claim.name\": \"${attr}\",
-        \"jsonType.label\": \"String\",
-        \"id.token.claim\": \"false\",
-        \"access.token.claim\": \"true\",
-        \"userinfo.token.claim\": \"false\",
-        \"multivalued\": \"${multivalued}\",
-        \"aggregate.attrs\": \"false\"
-      }
-    }")
+    --data "$body")
   if [ "$http" = "201" ]; then
-    echo "[kc-init] ${target_client}: ${attr} mapper created"
+    echo "[kc-init] ${target_client}: ${claim} mapper created"
   else
-    echo "[kc-init] ${target_client}: ${attr} mapper create FAILED: HTTP ${http}"
+    echo "[kc-init] ${target_client}: ${claim} mapper create FAILED: HTTP ${http}"
     cat /tmp/kc-claim-mapper-resp.json || true
     return 1
   fi

@@ -249,11 +249,7 @@ for client in aggregator-portal campaign-manager; do
   fi
 done
 
-# ── A14. The portal and campaign-manager map roles ───────────────────────────
-# The aggregator's RBAC edge decides route permissions from the top-level
-# `roles` claim (the user's live role keys, a multivalued user attribute).
-# Without it on campaign-manager, every campaign call is refused at the edge
-# under RBAC_MODE=enforce.
+# ── A14. The portal and campaign-manager map roles (RBAC edge) ───────────────
 for client in aggregator-portal campaign-manager; do
   if jq -e --arg c "$client" '
        [.clients[] | select(.clientId == $c) | .protocolMappers[]?
