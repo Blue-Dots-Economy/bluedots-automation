@@ -1,27 +1,52 @@
 #!/bin/bash
 set -euo pipefail
 
-environment=$(basename "$(pwd)")
-
 # ─── path discovery ──────────────────────────────────────────────────────────
-# install.sh lives at opentofu/vks/<env>/install.sh; repo root is 3 levels up.
+# install.sh lives at opentofu/vks/install.sh — shared across every environment,
+# NOT copied into each one like opentofu/aws/<env>/install.sh. SCRIPT_DIR is
+# where this script itself lives; REPO_ROOT is two levels above it.
 # Helm-only: TCL/ALIMCO provisions the VKS cluster itself, not this repo — there
 # is no terraform/terragrunt step here, unlike opentofu/aws/<env>.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-# Hand-filled from the *.example.yaml files beside this script (gitignored).
-# generate-passwords.sh fills the random values in GLOBAL_SECRETS; everything in
-# GLOBAL_CLOUD_VALUES is hand-entered (see global-cloud-values.example.yaml).
-GLOBAL_SECRETS="${GLOBAL_SECRETS:-$SCRIPT_DIR/global-secrets.yaml}"
-GLOBAL_CLOUD_VALUES="${GLOBAL_CLOUD_VALUES:-$SCRIPT_DIR/global-cloud-values.yaml}"
+# Which opentofu/vks/<name>/ to use is NOT inferred from $(pwd) and not passed
+# on the command line — every function below resolves it from the SAME place,
+# so `bash install.sh <any function>` behaves identically no matter which
+# directory you run it from. Precedence: explicit ENV_DIR override (escape
+# hatch, e.g. for CI) > opentofu/vks/.active-env (written by ../new-env.sh,
+# gitignored — local to this checkout, never committed) > the hardcoded
+# default "dev-cluster". Run ./new-env.sh once to create/switch environments
+# instead of editing ENV_DIR or .active-env by hand.
+ACTIVE_ENV_FILE="$SCRIPT_DIR/.active-env"
+if [[ -z "${ENV_DIR:-}" ]]; then
+    if [[ -f "$ACTIVE_ENV_FILE" ]]; then
+        environment="$(cat "$ACTIVE_ENV_FILE")"
+    else
+        environment="dev-cluster"
+    fi
+    ENV_DIR="$SCRIPT_DIR/$environment"
+else
+    environment=$(basename "$ENV_DIR")
+fi
+
+# Hand-filled, in place, in the environment directory (gitignored once that
+# directory is named <client>-<env>-cluster — see opentofu/vks/*-cluster in
+# .gitignore). ../new-env.sh ships these with placeholder/empty values
+# already, stripped of the committed template/*.example.yaml suffix — there
+# is no separate copy-and-rename step to do by hand.
+# generate-passwords.sh fills the random values in GLOBAL_SECRETS; everything
+# in GLOBAL_CLOUD_VALUES is hand-entered.
+GLOBAL_SECRETS="${GLOBAL_SECRETS:-$ENV_DIR/global-secrets.yaml}"
+GLOBAL_CLOUD_VALUES="${GLOBAL_CLOUD_VALUES:-$ENV_DIR/global-cloud-values.yaml}"
 # Non-sensitive config passed directly to Helm via -f (keys match chart schemas).
-GLOBAL_VALUES="${GLOBAL_VALUES:-$SCRIPT_DIR/global-values.yaml}"
+GLOBAL_VALUES="${GLOBAL_VALUES:-$ENV_DIR/global-values.yaml}"
 # Optional, per-env, gitignored — Pinnacle event-template rows (real DLT ids +
 # approved SMS wording). Absent is the safe default: deploy_signals skips the
 # -f and the chart's own `pinnacleTemplates: []` stands, so no event templates
-# render. Seed it from the committed pinnacle-templates.example.yaml, if used.
-PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$SCRIPT_DIR/pinnacle-templates.yaml}"
+# render. Not shipped by template/ — create it by hand only if this environment
+# uses Pinnacle.
+PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$ENV_DIR/pinnacle-templates.yaml}"
 
 # Git ref the network/consent config is fetched from at deploy time from the
 # unified schemas repo Blue-Dots-Economy/bluedots-schemas
@@ -147,8 +172,8 @@ GLOBAL_RESOURCES="$REPO_ROOT/helm/global-resources.yaml"
 
 # Image overrides (repository, tag, pullPolicy) — lives per-environment so each
 # deployment can pin its own image tags independently.
-# Edit opentofu/vks/<env>/global-images.yaml to change image tags for this environment.
-GLOBAL_IMAGES="${GLOBAL_IMAGES:-$SCRIPT_DIR/global-images.yaml}"
+# Edit opentofu/vks/<env>-cluster/global-images.yaml to change image tags for this environment.
+GLOBAL_IMAGES="${GLOBAL_IMAGES:-$ENV_DIR/global-images.yaml}"
 
 # ═══ cluster: default StorageClass ════════════════════════════════════════════
 # Make $STORAGE_CLASS_TYPE the cluster-default StorageClass (redis/postgres PVCs
@@ -373,7 +398,7 @@ function apply_kong_crds() {
 # one shared location, hand-edited in place with the real values for whichever
 # environment you're deploying right now (hostnames/namespace/workload-label).
 # Update it before running either of these — see the comments in each file.
-ISTIO_DIR="${ISTIO_DIR:-$SCRIPT_DIR/../istio}"
+ISTIO_DIR="${ISTIO_DIR:-$SCRIPT_DIR/istio}"
 
 # Run FIRST, before apply_istio_certificate — and only after
 # deploy_common_services, since the VirtualService's destination is Kong's
@@ -700,11 +725,13 @@ function preflight() {
     for f in "$GLOBAL_SECRETS" "$GLOBAL_CLOUD_VALUES"; do
         test -f "$f" || {
             echo "ERROR: values file not found: $f" >&2
-            echo "       Copy $(basename "$f" .yaml).example.yaml to $(basename "$f") and fill it in" >&2
+            echo "       ./new-env.sh $environment ships it already — ENV_DIR ($ENV_DIR) is missing" >&2
+            echo "       or was never created; re-run that, or check .active-env." >&2
             echo "       (generate-passwords.sh fills the random passwords in global-secrets.yaml)." >&2
             exit 1
         }
     done
+    echo "env     : $environment ($ENV_DIR)"
     echo "context : $(kubectl config current-context)"
     echo "secrets : $GLOBAL_SECRETS"
     echo "cloud   : $GLOBAL_CLOUD_VALUES"
@@ -773,7 +800,22 @@ function dry_run_signals() {
 }
 
 # ─── dispatcher ──────────────────────────────────────────────────────────────
+# ENV_DIR is resolved above from .active-env (or the "dev-cluster" default),
+# not from $(pwd) — so `bash install.sh <function>` behaves the same no matter
+# which directory you run it from. Catch the one mistake that model allows —
+# the active/default environment was never created — with one clear error
+# instead of a confusing failure deep inside a later helm/kubectl call.
+function _check_env_dir() {
+    [[ -f "$ENV_DIR/global-values.yaml" ]] || {
+        echo "ERROR: $ENV_DIR doesn't look like an environment directory (no global-values.yaml)." >&2
+        echo "       Run: ./new-env.sh $environment    (or ./new-env.sh <name> to use a different one)" >&2
+        echo "       (or set ENV_DIR explicitly)." >&2
+        exit 1
+    }
+}
+
 function invoke_functions() {
+    _check_env_dir
     for func in "$@"; do
         $func
     done
@@ -783,10 +825,11 @@ if [ $# -eq 0 ]; then
     echo "Usage: bash install.sh <function> [<function> ...]" >&2
     echo "e.g.   bash install.sh deploy_all_services   (or: preflight deploy_common_services)" >&2
     echo "First time in a new environment:" >&2
-    echo "  1. bash generate-passwords.sh                      # fills global-secrets.yaml" >&2
-    echo "  2. cp global-cloud-values.example.yaml global-cloud-values.yaml  # fill it in by hand" >&2
-    echo "  3. STORAGE_CLASS_TYPE=<name> bash install.sh apply_default_sc" >&2
-    echo "  4. bash install.sh deploy_all_services" >&2
+    echo "  0. ./new-env.sh <client>-<env>-cluster             # creates it and marks it active" >&2
+    echo "  1. cd <client>-<env>-cluster && ../generate-passwords.sh   # fills global-secrets.yaml" >&2
+    echo "  2. vim global-cloud-values.yaml                    # fill it in by hand" >&2
+    echo "  3. STORAGE_CLASS_TYPE=<name> bash ../install.sh apply_default_sc" >&2
+    echo "  4. bash ../install.sh deploy_all_services" >&2
     exit 1
 else
     invoke_functions "$@"

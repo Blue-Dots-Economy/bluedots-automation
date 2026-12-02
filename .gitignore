@@ -80,6 +80,9 @@ helm/aggregator/files/network-config/aggregator.config.yaml
 
 opentofu/aws/*-cluster
 opentofu/vks/*-cluster
+# Which opentofu/vks/<name>/ is "active" for install.sh/generate-passwords.sh —
+# written by new-env.sh, local to this checkout, never shared.
+opentofu/vks/.active-env
 
 # helm dependency update scratch dir — appears only if the command is interrupted
 helm/**/tmpcharts-*/

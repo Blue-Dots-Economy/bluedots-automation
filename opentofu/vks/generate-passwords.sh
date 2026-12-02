@@ -22,15 +22,28 @@
 # they're generated like everything else.
 #
 # global-cloud-values.yaml is NOT touched by this script — it has no secrets, no
-# random generation; copy global-cloud-values.example.yaml and fill it in by hand.
+# random generation; fill it in by hand.
 #
-#   ./generate-passwords.sh [file]     # default: global-secrets.yaml, created from the example if missing
+#   ../generate-passwords.sh [file]    # default: global-secrets.yaml in the active environment
 set -euo pipefail
 
+# This script lives at opentofu/vks/ (shared, like install.sh) — not copied
+# into each environment. Which opentofu/vks/<name>/ to use resolves exactly
+# like install.sh's does: explicit ENV_DIR override > opentofu/vks/.active-env
+# (written by ../new-env.sh) > the hardcoded default "dev-cluster" — never
+# from $(pwd), so this works the same regardless of which directory you run
+# it from.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OUT="${1:-$SCRIPT_DIR/global-secrets.yaml}"
-EXAMPLE="$SCRIPT_DIR/global-secrets.example.yaml"
-SECRETS_IN="${SECRETS_IN:-$SCRIPT_DIR/secrets.yaml}"
+ACTIVE_ENV_FILE="$SCRIPT_DIR/.active-env"
+if [[ -z "${ENV_DIR:-}" ]]; then
+    if [[ -f "$ACTIVE_ENV_FILE" ]]; then
+        ENV_DIR="$SCRIPT_DIR/$(cat "$ACTIVE_ENV_FILE")"
+    else
+        ENV_DIR="$SCRIPT_DIR/dev-cluster"
+    fi
+fi
+OUT="${1:-$ENV_DIR/global-secrets.yaml}"
+SECRETS_IN="${SECRETS_IN:-$ENV_DIR/secrets.yaml}"
 
 # <yaml path> <secret> — one secret may feed several paths. Filled ONLY if empty.
 MAP='
@@ -191,7 +204,11 @@ function out(line) { if (mode == "fill") print line }
     out(line)
 }'
 
-[[ -f "$OUT" ]] || { cp "$EXAMPLE" "$OUT"; echo "created $OUT from the example"; }
+[[ -f "$OUT" ]] || {
+    echo "ERROR: $OUT not found." >&2
+    echo "       ./new-env.sh $(basename "$ENV_DIR") ships it already — run that, or point OUT/\$1 elsewhere." >&2
+    exit 1
+}
 chmod 600 "$OUT"
 
 declare -A secret_of value

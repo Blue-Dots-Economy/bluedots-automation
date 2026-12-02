@@ -1,0 +1,104 @@
+# opentofu/vks — deploying Blue Dots Economy onto TCL's VKS
+
+No terraform here — TCL/ALIMCO provisions the cluster, so this is Helm-only.
+`install.sh` is the single entrypoint for both config and deploy, same as
+`opentofu/aws/<env>/install.sh`.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `template/` | Committed defaults — never edit a deployment's real config here |
+| `<name>/` | One environment's real config (e.g. `alimco-dev-cluster/`) — gitignored, created by `new-env.sh` |
+| `install.sh` | Shared dispatcher — `bash install.sh <function>` |
+| `generate-passwords.sh` | Fills random secrets in the active environment |
+| `new-env.sh` | Creates/switches the active environment |
+| `istio/` | TCL's shared ingress manifests — one shared copy, hand-edited in place (see below) |
+
+## 1. Create (or switch to) an environment
+
+```bash
+cd opentofu/vks
+./new-env.sh alimco-dev-cluster      # default name if omitted: dev-cluster
+```
+
+This copies `template/` into `opentofu/vks/alimco-dev-cluster/` (stripping
+`.example` off every filename) and marks it **active** in `.active-env`
+(gitignored, local to this checkout). `install.sh` and `generate-passwords.sh`
+always read the active environment — no `cd`, no exporting anything. Running
+`new-env.sh` again on a name that already exists just switches to it; it never
+overwrites a filled-in environment.
+
+The name must end in `-cluster` — that's the `.gitignore` rule that keeps a
+filled-in environment's real secrets and domains out of git.
+
+## 2. Fill in the config, before anything else
+
+```bash
+cd alimco-dev-cluster
+```
+
+| File | Edit it for |
+|---|---|
+| `global-images.yaml` | Image tags you mirrored to Harbor |
+| `global-values.yaml` | Hosts, brand/network, SMTP host, app config (anchors at the top) |
+| `global-cloud-values.yaml` | Host/bucket/endpoint values TCL/ALIMCO hands you (no secrets) |
+| `secrets.yaml` | Hand-entered third-party secrets (SMTP password, MSG91, Google Maps, …) |
+
+```bash
+../generate-passwords.sh      # fills every random secret into global-secrets.yaml
+```
+
+Safe to re-run anytime: it only fills an empty value, and it re-syncs
+`secrets.yaml` into `global-secrets.yaml` on every run.
+
+## 3. Wire up TCL's shared ingress (once per environment)
+
+TCL doesn't give Kong its own public IP — the only public entry point is
+TCL's shared Istio/Envoy ingress. `istio/` is **one shared location**, not
+copied per environment: edit every file in it with this environment's real
+hostnames, namespace, and Envoy workload label (ask TCL) before deploying.
+
+```bash
+export STORAGE_CLASS_TYPE=<name>        # from: kubectl get sc
+bash ../install.sh apply_default_sc
+bash ../install.sh create_namespaces_and_secrets
+bash ../install.sh deploy_common_services
+bash ../install.sh apply_istio_gateway        # after common-services, before the certificate
+bash ../install.sh apply_istio_certificate    # after apply_istio_gateway, or the ACME challenge hangs pending
+```
+
+## 4. Deploy the app charts, in this order
+
+```bash
+bash ../install.sh deploy_keycloak
+bash ../install.sh deploy_signals
+bash ../get-signalstack-org-id.sh        # copy the id into global.signalstack.actingOrgId in global-secrets.yaml
+bash ../install.sh deploy_aggregator
+```
+
+`deploy_all_services` chains everything (including `monitoring`) — skip it
+if this environment doesn't use the monitoring chart and run the individual
+`deploy_*` functions above instead.
+
+## Private images
+
+Only needed when `global-images.yaml` points at a private registry (e.g.
+Harbor, not GHCR directly — the secret name is `ghcr-pull` either way):
+
+```bash
+export IMAGES_PUBLIC=false
+export GHCR_SERVER=<registry-host>
+export GHCR_USER=<registry-user>
+export GHCR_PAT=<registry-token>
+```
+
+Export these before `create_namespaces_and_secrets` above.
+
+## Reference
+
+- `bash install.sh` with no arguments prints the full command list.
+- `bash install.sh preflight` checks tooling, cluster reachability, and that
+  the active environment's config files exist.
+- Full secret/config key reference: Creds Management doc (linked from the
+  ALIMCO Dev Deployment guide).
