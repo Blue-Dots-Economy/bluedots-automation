@@ -97,11 +97,15 @@ hostAliases:
 {{- end }}
 {{- end -}}
 
-{{/* Pull secret for this image, only when imagePullSecret.private is true. */}}
+{{/* Pull secret for this image, only when imagePullSecret.private is true; old list keys fail the render. */}}
 {{- define "api.imagePullSecrets" -}}
-{{- if .Values.imagePullSecret.private }}
+{{- if or .Values.imagePullSecrets (.Values.global | default dict).imagePullSecrets }}
+{{- fail "imagePullSecrets lists are no longer read: set <image>.imagePullSecret.private: true in global-images.yaml and use the current install.sh" }}
+{{- end }}
+{{- $ps := .Values.imagePullSecret | default dict }}
+{{- if eq (toString $ps.private) "true" }}
 imagePullSecrets:
-  - name: {{ .Values.imagePullSecret.name }}
+  - name: {{ required "imagePullSecret.name is required when imagePullSecret.private is true" $ps.name }}
 {{- end }}
 {{- end -}}
 

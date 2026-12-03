@@ -575,7 +575,10 @@ bash install.sh create_image_pull_secret
 bash install.sh create_image_pull_secret <user> <pat> <namespace> <secret-name>
 ```
 
-`secrets.yaml` is gitignored; **never commit a PAT**.
+With no arguments and no login it skips. With arguments, or from `deploy_s3_exporter` /
+`deploy_campaign_manager` when one of their pods pulls a private image, a missing login
+stops the run. It can be chained with other functions; its arguments end at the next
+function name. `secrets.yaml` is gitignored; **never commit a PAT**.
 
 ## Secrets & credentials
 

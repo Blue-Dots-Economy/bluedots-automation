@@ -254,13 +254,15 @@ function create_namespaces() {
 
 # create_image_pull_secret [<user> <pat> <namespace> <secret-name>]; defaults: secrets.yaml login, every existing app namespace, _image_pull_secret from global-images.yaml.
 function create_image_pull_secret() {
-    local sf="$SCRIPT_DIR/secrets.yaml" secrets="" ns
+    local sf="$SCRIPT_DIR/secrets.yaml" secrets="" ns strict=$(( $# > 0 ))
+    local v=$'[[:space:]]*["\']?([^"\'#[:space:]]*).*'   # value after the key, quotes stripped
     if [[ -f "$sf" ]]; then
         if grep -q '^sops:' "$sf"; then secrets=$(sops -d "$sf"); else secrets=$(cat "$sf"); fi
     fi
-    local user="${1:-$(sed -nE 's/^ghcr_username:[[:space:]]*"?([^"#[:space:]]*).*/\1/p' <<<"$secrets")}"
-    local pat="${2:-$(sed -nE 's/^ghcr_pat:[[:space:]]*"?([^"#[:space:]]*).*/\1/p' <<<"$secrets")}"
-    local name="${4:-$(sed -nE 's/^_image_pull_secret:[[:space:]]*&[A-Za-z_]+[[:space:]]+"?([^"#[:space:]]*).*/\1/p' "$GLOBAL_IMAGES")}"
+    local user="${1:-$(sed -nE "s/^ghcr_username:${v}/\1/p" <<<"$secrets")}"
+    local pat="${2:-$(sed -nE "s/^ghcr_pat:${v}/\1/p" <<<"$secrets")}"
+    local name="${4:-}"
+    [[ -n "$name" || ! -f "$GLOBAL_IMAGES" ]] || name=$(sed -nE "s/^_image_pull_secret:[[:space:]]*&[A-Za-z_]+${v}/\1/p" "$GLOBAL_IMAGES")
     name="${name:-ghcr-pull}"
     local namespaces=("${3:-}")
     if [[ -z "${3:-}" ]]; then
@@ -270,6 +272,10 @@ function create_image_pull_secret() {
         done
     fi
     if [[ -z "$user" || -z "$pat" ]]; then
+        if (( strict )); then
+            echo "ERROR: no GHCR login for image pull secret $name: set ghcr_username / ghcr_pat in secrets.yaml or pass <user> <pat>" >&2
+            return 1
+        fi
         echo -e "\nNo GHCR login (ghcr_username / ghcr_pat in secrets.yaml); skipping image pull secret $name."
         return 0
     fi
@@ -533,27 +539,22 @@ function restart_aggregator_config_consumers() {
 # Renders nothing unless _campaign_manager_enabled / its sync toggles are on.
 function deploy_campaign_manager() {
     echo -e "\nDeploying campaign-manager"
-    create_image_pull_secret "" "" "$CM_NS"
-    helm upgrade --install "$CM_REL" "$CM_DIR" \
-        -n "$CM_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" \
-        -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
-        -f "$GLOBAL_CLOUD_VALUES" \
-        -f "$GLOBAL_SECRETS" \
+    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
+    rendered=$(helm template "$CM_REL" "$CM_DIR" -n "$CM_NS" "${args[@]}" $EXTRA_HELM_ARGS)
+    # A pod in this release pulls a private image: its namespace needs the pull secret.
+    if grep -q '^ *imagePullSecrets:' <<<"$rendered"; then create_image_pull_secret "" "" "$CM_NS"; fi
+    helm upgrade --install "$CM_REL" "$CM_DIR" -n "$CM_NS" --create-namespace "${args[@]}" \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
 }
 
 function deploy_s3_exporter() {
     echo -e "\nDeploying s3-export"
-    create_image_pull_secret "" "" "$S3E_NS"
-    helm upgrade --install "$S3E_REL" "$S3E_DIR" \
-        -n "$S3E_NS" --create-namespace \
-        -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
-        -f "$GLOBAL_CLOUD_VALUES" \
-        -f "$GLOBAL_SECRETS" \
+    local args=(-f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
+    rendered=$(helm template "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" "${args[@]}" $EXTRA_HELM_ARGS)
+    # A pod in this release pulls a private image: its namespace needs the pull secret.
+    if grep -q '^ *imagePullSecrets:' <<<"$rendered"; then create_image_pull_secret "" "" "$S3E_NS"; fi
+    helm upgrade --install "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" --create-namespace "${args[@]}" \
         $EXTRA_HELM_ARGS \
         --wait --timeout 5m
 }
@@ -785,8 +786,14 @@ function dry_run_signals() {
 
 # ─── dispatcher ──────────────────────────────────────────────────────────────
 function invoke_functions() {
-    for func in "$@"; do
-        $func
+    local func args
+    while [[ $# -gt 0 ]]; do
+        func="$1"; shift; args=()
+        # Only create_image_pull_secret takes arguments: the words up to the next function name.
+        if [[ "$func" == "create_image_pull_secret" ]]; then
+            while [[ $# -gt 0 ]] && ! declare -F "$1" >/dev/null; do args+=("$1"); shift; done
+        fi
+        "$func" ${args[@]+"${args[@]}"}
     done
 }
 
@@ -799,9 +806,6 @@ if [ $# -eq 0 ]; then
     # backup_configs
     create_tf_resources
     apply_default_sc
-elif [[ "$1" == "create_image_pull_secret" ]]; then
-    shift
-    create_image_pull_secret "$@"
 else
     invoke_functions "$@"
 fi
