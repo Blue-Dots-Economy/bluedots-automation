@@ -51,3 +51,20 @@ imagePullSecrets:
 {{- define "rayaSync.databaseUrl" -}}
 {{- printf "postgresql://%s:%s@%s:%v/%s" (urlquery (required "global.database.user is required" .user) | replace "+" "%20") (urlquery (required "global.database.password is required" .password) | replace "+" "%20") (required "global.database.host is required" .host) .port (required "global.database.name is required" .name) -}}
 {{- end -}}
+
+{{/* globalSecrets (list out src global map): out = src, then each "key: group.name" in map taken from global.secrets.group.name when set. */}}
+{{- define "rayaSync.globalSecrets" -}}
+{{- $out := index . 0 -}}
+{{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
+{{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- range $k, $p := index . 3 }}
+{{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
+{{- end -}}
+{{- end -}}
+
+{{/* secretValues (list ctx out): DB and Raya passwords, with global.secrets taking precedence. */}}
+{{- define "rayaSync.secretValues" -}}
+{{- $ctx := index . 0 -}}
+{{- $_ := include "rayaSync.globalSecrets" (list (index . 1) (dict "DB_PASSWORD" $ctx.Values.global.database.password "RAYA_API_KEY" $ctx.Values.global.rayaApiKey) $ctx.Values.global (dict "DB_PASSWORD" "postgres.campaignManagerPassword" "RAYA_API_KEY" "raya.apiKey")) -}}
+{{- end -}}

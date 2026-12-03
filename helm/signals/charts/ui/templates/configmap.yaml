@@ -9,7 +9,7 @@ data:
   # "__SERVED_BINDINGS__" placeholder, which the image's nginx rewrites per
   # request (by Host) via sub_filter. Otherwise config.js is static as before.
   config.js: |
-    {{- $rc := deepCopy (.Values.runtimeConfig | default dict) }}
+    {{- $rc := dict }}{{- $_ := include "dpg-ui.globalSecrets" (list $rc (deepCopy (.Values.runtimeConfig | default dict)) .Values.global (dict "VITE_GOOGLE_MAPS_API_KEY" "signals.googleMapsApiKey")) }}
     {{- if .Values.hostBindings }}
     {{- $_ := set $rc "VITE_SERVED_BINDINGS" "__SERVED_BINDINGS__" }}
     {{- end }}

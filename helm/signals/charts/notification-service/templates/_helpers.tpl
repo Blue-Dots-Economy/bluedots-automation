@@ -92,3 +92,43 @@ imagePullSecrets:
   - name: {{ required "imagePullSecret.name is required when imagePullSecret.private is true" $ps.name }}
 {{- end }}
 {{- end -}}
+
+{{/* globalSecrets (list out src global map): out = src, then each "key: group.name" in map taken from global.secrets.group.name when set. */}}
+{{- define "dpg-notification-service.globalSecrets" -}}
+{{- $out := index . 0 -}}
+{{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
+{{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- range $k, $p := index . 3 }}
+{{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
+{{- end -}}
+{{- end -}}
+
+{{/* secretData (list ctx out): secrets.data with global.secrets taking precedence. */}}
+{{- define "dpg-notification-service.secretData" -}}
+{{- $ctx := index . 0 -}}
+{{- $_ := include "dpg-notification-service.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "REDIS_PASSWORD" "redis.password" "SMTP_USER" "smtp.user" "SMTP_PASS" "smtp.password" "MSG91_AUTH_KEY" "msg91.authKey" "MSG91_TEMPLATE_ID" "msg91.templateId" "PINNACLE_API_KEY" "pinnacle.apiKey")) -}}
+{{- end -}}
+
+{{/* configData (list ctx out): config with the SMS settings from global.secrets taking precedence. */}}
+{{- define "dpg-notification-service.configData" -}}
+{{- $ctx := index . 0 -}}
+{{- $_ := include "dpg-notification-service.globalSecrets" (list (index . 1) $ctx.Values.config $ctx.Values.global (dict "SMS_LOGIN_OTP_TEMPLATE_ID" "msg91.templateId" "PINNACLE_SENDER_ID" "pinnacle.senderId" "PINNACLE_DLT_ENTITY_ID" "pinnacle.dltEntityId" "PINNACLE_LOGIN_OTP_TEMPLATE_ID" "pinnacle.loginOtpTemplateId" "SMS_LOGIN_OTP_BODY" "pinnacle.loginOtpBody")) -}}
+{{- end -}}
+
+{{/* internal-secrets.json: built from global.secrets.notification when set, else internalSecrets.json. */}}
+{{- define "dpg-notification-service.internalSecretsJson" -}}
+{{- $n := (((.Values.global | default dict).secrets | default dict).notification) | default dict -}}
+{{- if hasKey $n "dpgApiClientSecret" -}}
+{
+  "dpg-api-client": {
+    "secret": {{ $n.dpgApiClientSecret | toJson }}
+  }{{ if hasKey $n "keycloakSecret" }},
+  "keycloak": {
+    "secret": {{ $n.keycloakSecret | toJson }}
+  }{{ end }}
+}
+{{ else -}}
+{{ .Values.internalSecrets.json }}
+{{- end -}}
+{{- end -}}

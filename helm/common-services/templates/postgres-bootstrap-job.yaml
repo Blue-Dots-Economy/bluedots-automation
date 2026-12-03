@@ -11,7 +11,8 @@ extensions use CREATE EXTENSION IF NOT EXISTS.
 Renders only when bootstrap is enabled AND the RDS host + admin password are known,
 so `helm template`/`lint` stay clean before the opentofu overlay populates them.
 */}}
-{{- if and .Values.postgresBootstrap.enabled .Values.postgres.host .Values.credentials.postgresAdminPassword }}
+{{- $c := dict }}{{- $_ := include "platform.credentials" (list . $c) }}
+{{- if and .Values.postgresBootstrap.enabled .Values.postgres.host $c.postgresAdminPassword }}
 apiVersion: batch/v1
 kind: Job
 metadata:

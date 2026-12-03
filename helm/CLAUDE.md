@@ -170,7 +170,7 @@ Values are `msg91` (default) or `pinnacle`.
 **One vendor's settings live in one file.** Pinnacle's credentials *and* its
 non-secret DLT settings (sender id, entity id, template id, message body) are all
 entered in `<env>/secrets.yaml` as `pinnacle_*` and rendered into the generated
-`global-secrets.yaml` — including a `config:` block, which is unusual for that file.
+`global-secrets.yaml` under `global.secrets.pinnacle` — the notification chart maps them into its `config:`.
 Splitting them across `global-values.yaml` and `secrets.yaml` is how half of a
 vendor's configuration goes stale.
 

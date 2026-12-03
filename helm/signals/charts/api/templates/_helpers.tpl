@@ -116,3 +116,20 @@ the mount and the env var cannot disagree.
 {{- .Values.config.GEOCODING_COUNTRY | default "" | toString | trim | upper -}}
 {{- end -}}
 {{- end }}
+
+{{/* globalSecrets (list out src global map): out = src, then each "key: group.name" in map taken from global.secrets.group.name when set. */}}
+{{- define "dpg-api.globalSecrets" -}}
+{{- $out := index . 0 -}}
+{{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
+{{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- range $k, $p := index . 3 }}
+{{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
+{{- end -}}
+{{- end -}}
+
+{{/* secretData (list ctx out): secrets.data with global.secrets taking precedence. */}}
+{{- define "dpg-api.secretData" -}}
+{{- $ctx := index . 0 -}}
+{{- $_ := include "dpg-api.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "AUTH_SECRET" "signals.authSecret" "SIGNALS_PII_KEY" "signals.piiKey" "POSTGRES_PASSWORD" "postgres.signalsPassword" "REDIS_PASSWORD" "redis.password" "AGGREGATOR_DPG_API_KEY" "apiKeys.signalstackAdmin" "NOTIFICATION_SERVICE_SECRET" "notification.dpgApiClientSecret" "SIGNALS_SEARCH_API_KEY" "apiKeys.signalsSearch" "RAYA_VOICE_BOT_API_KEY" "apiKeys.rayaVoiceBot" "GOOGLE_GEOCODING_API_KEY" "signals.googleGeocodingApiKey" "INSTANCE_SHARED_SECRET" "signals.instanceSharedSecret" "KEYCLOAK_API_CLIENT_SECRET" "keycloak.signalsApiClientSecret")) -}}
+{{- end -}}
