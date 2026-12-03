@@ -137,10 +137,10 @@ bash install.sh apply_tf_bastion         # bring up just the bastion (ignores ba
 ### Application Deployment (Helm)
 
 ```bash
-# images are public by default; for private ones:
-export IMAGES_PUBLIC=false                # and export GHCR_PAT=ghp_xxx
+# private images: set <image>.imagePullSecret.private: true in global-images.yaml and ghcr_username/ghcr_pat in secrets.yaml
 bash install.sh deploy_all_services       # preflight → ns+secrets → monitoring → common-services → keycloak → signals → aggregator → fix_acme_issuer_uri
 bash install.sh create_namespaces_and_secrets   # namespaces + ghcr-pull secret in each
+bash install.sh create_image_pull_secret [<user> <pat> <namespace> <secret-name>]   # one namespace / custom login
 bash install.sh deploy_monitoring
 bash install.sh deploy_common_services    # applies Kong CRDs first, then helm --wait
 bash install.sh deploy_keycloak           # shared realm, into the common-services ns
@@ -205,7 +205,7 @@ When you open a PR, include an **In Plain Terms** section in the description: a 
 | `helm` | Kubernetes deployments | v3.12+ |
 | `bash` | runs `install.sh` | 4.x+ |
 
-`yq` is **no longer required** (per-chart value slicing was removed). Also need: AWS creds with VPC/EKS/IAM/S3 rights; a GHCR `read:packages` token (`GHCR_PAT`) only if an image is private, with `IMAGES_PUBLIC=false` (default `true` = no pull secret); DNS control to point public hosts at the Kong proxy LoadBalancer (`kubectl -n common-services get svc common-services-kong-proxy`).
+`yq` is **no longer required** (per-chart value slicing was removed). Also need: AWS creds with VPC/EKS/IAM/S3 rights; a GHCR `read:packages` token (`ghcr_username` / `ghcr_pat` in `<env>/secrets.yaml`) only if an image is private (`<image>.imagePullSecret.private: true` in `global-images.yaml`; default `false` = no pull secret); DNS control to point public hosts at the Kong proxy LoadBalancer (`kubectl -n common-services get svc common-services-kong-proxy`).
 
 ---
 

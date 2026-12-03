@@ -77,7 +77,6 @@ that means **Signals** (`helm/signals/`).
             ├── global-images.yaml   # per-env image repository/tag/pullPolicy
             ├── create_tf_backend.sh # creates the S3 tfstate bucket
             ├── get-signalstack-org-id.sh  # fetch actingOrgId after signals is up
-            ├── rotate-ghcr-pull.sh  # write/refresh the ghcr-pull image-pull secret
             ├── gp3-sc.yaml          # gp3 StorageClass (made cluster-default)
             ├── aws-backup-scripts/  # operator scripts for on-demand backup, restore, status, verify (see its README.md)
             ├── root.hcl             # Terragrunt backend/provider generation
@@ -261,7 +260,7 @@ separate `pr-gate-tests` workflow on changes under `.github/actions/pr-gate/`.
 
 Plus:
 - AWS credentials configured (`aws configure` / SSO) with rights to create VPC, EKS, IAM, S3.
-- A **GHCR pull token** (`read:packages`, exported as `GHCR_PAT`) — the app images live in private GHCR repos (`ghcr.io/blue-dots-economy/...`). See [Image pull secret](#image-pull-secret).
+- A **GHCR pull token** (`read:packages`) only if an image is private. See [Image pull secret](#image-pull-secret).
 - **DNS records** pointing the public hostnames at the Kong proxy LoadBalancer once it exists.
 
 ---
@@ -404,7 +403,6 @@ Once `kubectl` points at the cluster, deploy from the **environment directory**:
 
 ```bash
 cd opentofu/aws/<env>
-export GHCR_PAT=ghp_xxx                 # read:packages token for image pulls
 bash install.sh deploy_all_services     # full stack, in order, with readiness waits
 ```
 
@@ -555,16 +553,29 @@ from that repo's `config/<network>/keycloak.env` tree.
 
 ### Image pull secret
 
-The `ghcr.io/blue-dots-economy/*` images are private. Each app chart references a
-pull secret named `ghcr-pull`. `create_namespaces_and_secrets` creates it in
-every namespace via `rotate-ghcr-pull.sh` using `$GHCR_PAT`:
+Each image in `<env>/global-images.yaml` has its own setting; `private: false`
+(the default) pulls anonymously, `private: true` makes that image's pods use the
+named Secret:
 
-```bash
-export GHCR_PAT=ghp_xxxxxxxxxxxxxxxxxxxx   # read:packages
-bash install.sh create_namespaces_and_secrets
+```yaml
+_image_pull_secret: &image_pull_secret ghcr-pull   # the Secret name, set once
+platform-sync:
+  imagePullSecret:
+    private: true
+    name: *image_pull_secret
 ```
 
-**Never commit a PAT** — pass it via the `GHCR_PAT` env var.
+`create_image_pull_secret` creates the Secret. With no arguments it reads
+`ghcr_username` / `ghcr_pat` from `<env>/secrets.yaml` and writes the `_image_pull_secret` Secret into
+every app namespace that exists (`create_namespaces_and_secrets` runs it too).
+Any argument overrides that one default:
+
+```bash
+bash install.sh create_image_pull_secret
+bash install.sh create_image_pull_secret <user> <pat> <namespace> <secret-name>
+```
+
+`secrets.yaml` is gitignored; **never commit a PAT**.
 
 ## Secrets & credentials
 
@@ -594,7 +605,6 @@ bash install.sh                          # provision EKS (backend → apply → 
 bash install.sh destroy_tf_resources
 
 # Apps (from opentofu/aws/<env>, kubeconfig pointed at the cluster)
-export GHCR_PAT=ghp_xxx
 bash install.sh deploy_all_services       # full stack, in order
 bash install.sh deploy_common_services / deploy_signals / deploy_aggregator
 bash install.sh lint / dry_run / preflight

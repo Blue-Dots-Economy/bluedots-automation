@@ -25,7 +25,9 @@ image:
   tag: "sha-a55f707" # defaults to .Chart.AppVersion
   pullPolicy: Always
 
-imagePullSecrets: []
+imagePullSecret:
+  private: false  # true = pull with the named Secret (install.sh create_image_pull_secret)
+  name: ghcr-pull
 nameOverride: ""
 fullnameOverride: ""
 

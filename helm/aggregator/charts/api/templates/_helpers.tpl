@@ -97,12 +97,11 @@ hostAliases:
 {{- end }}
 {{- end -}}
 
+{{/* Pull secret for this image, only when imagePullSecret.private is true. */}}
 {{- define "api.imagePullSecrets" -}}
-{{- with .Values.global.imagePullSecrets }}
+{{- if .Values.imagePullSecret.private }}
 imagePullSecrets:
-{{- range . }}
-  - name: {{ . }}
-{{- end }}
+  - name: {{ .Values.imagePullSecret.name }}
 {{- end }}
 {{- end -}}
 

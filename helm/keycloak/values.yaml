@@ -18,9 +18,6 @@ global:
   # Kong login rate-limit path, and both DPGs' KEYCLOAK_REALM.
   keycloakRealm: ""
 
-  imagePullSecrets:
-    - ghcr-pull
-
   # Pre-created Secret to use instead of the rendered one. Must carry every key
   # in templates/secrets.yaml. Also how static renders skip the requireSecret
   # guard (install.sh lint / CI pass a placeholder).

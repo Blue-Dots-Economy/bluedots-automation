@@ -56,11 +56,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- end -}}
 
+{{/* Pull secret for this image, only when imagePullSecret.private is true. */}}
 {{- define "worker.imagePullSecrets" -}}
-{{- with .Values.global.imagePullSecrets }}
+{{- if .Values.imagePullSecret.private }}
 imagePullSecrets:
-{{- range . }}
-  - name: {{ . }}
-{{- end }}
+  - name: {{ .Values.imagePullSecret.name }}
 {{- end }}
 {{- end -}}

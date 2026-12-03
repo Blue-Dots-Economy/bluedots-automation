@@ -81,13 +81,10 @@ Internal-secrets-json Secret name (mounted file, not envFrom).
 {{- end }}
 {{- end }}
 
-{{/*
-Image pull secrets: the component's own value if set, else
-global.imagePullSecrets. Emits nothing when both are empty.
-*/}}
+{{/* Pull secret for this image, only when imagePullSecret.private is true. */}}
 {{- define "dpg-notification-service.imagePullSecrets" -}}
-{{- with (.Values.imagePullSecrets | default (.Values.global | default dict).imagePullSecrets) -}}
+{{- if .Values.imagePullSecret.private }}
 imagePullSecrets:
-{{- toYaml . | nindent 2 }}
+  - name: {{ .Values.imagePullSecret.name }}
 {{- end }}
 {{- end -}}

@@ -125,12 +125,11 @@ allowed (signals not deployed) — render-realm.sh warns and keeps the fallback.
 {{ .Values.global.publicProtocol }}://{{ .Values.global.publicHost }}
 {{- end -}}
 
+{{/* Pull secret for this image, only when imagePullSecret.private is true. */}}
 {{- define "keycloak.imagePullSecrets" -}}
-{{- with .Values.global.imagePullSecrets }}
+{{- if .Values.imagePullSecret.private }}
 imagePullSecrets:
-{{- range . }}
-  - name: {{ . }}
-{{- end }}
+  - name: {{ .Values.imagePullSecret.name }}
 {{- end }}
 {{- end -}}
 

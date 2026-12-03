@@ -16,13 +16,10 @@ configs; no duplication). Defaults to the api fullname pattern; override via
 .Values.networkSchemasConfigMap if the api is named differently. */}}
 {{- define "search.schemasConfigMapName" -}}{{ .Values.networkSchemasConfigMap | default (printf "%s-api-schemas" .Release.Name) }}{{- end -}}
 
-{{/*
-Image pull secrets: the component's own value if set, else
-global.imagePullSecrets. Emits nothing when both are empty.
-*/}}
+{{/* Pull secret for this image, only when imagePullSecret.private is true. */}}
 {{- define "search.imagePullSecrets" -}}
-{{- with (.Values.imagePullSecrets | default (.Values.global | default dict).imagePullSecrets) -}}
+{{- if .Values.imagePullSecret.private }}
 imagePullSecrets:
-{{- toYaml . | nindent 2 }}
+  - name: {{ .Values.imagePullSecret.name }}
 {{- end }}
 {{- end -}}

@@ -15,9 +15,9 @@
 # service images, which are built FROM a DHI base in CI and pushed to GHCR, so
 # the cluster never contacts dhi.io for those. Without a mirror every namespace
 # running a DHI-based third-party pod needs a dhi.io credential, and the
-# monitoring namespace is not even covered by the existing ghcr-pull rotation
-# (install.sh passes only common-services/signals/aggregator). Mirroring to a
-# PUBLIC GHCR package keeps IMAGES_PUBLIC=true working and leaves the number of
+# monitoring namespace gets no ghcr-pull Secret (install.sh creates it only in
+# the app namespaces). Mirroring to a
+# PUBLIC GHCR package keeps anonymous pulls working and leaves the number of
 # registry credentials in the cluster at zero.
 #
 # Licensing: the DHI catalog is Apache-2.0, which explicitly grants

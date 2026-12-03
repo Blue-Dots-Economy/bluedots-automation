@@ -42,8 +42,8 @@ own databases or ingress controller. SMTP is wired to an external relay.
   `SIGNALSTACK_ORG_NOT_REGISTERED`.
 - The generated values files exist (`global-secrets.yaml`,
   `global-cloud-values.yaml`) — `bash install.sh create_tf_resources` first.
-- A `ghcr-pull` secret in the `aggregator` namespace —
-  `bash install.sh create_namespaces_and_secrets`.
+- Only if an image is private (`imagePullSecret.private: true`): the pull secret, from
+  `bash install.sh create_image_pull_secret`.
 
 ## Set `actingOrgId` first
 
