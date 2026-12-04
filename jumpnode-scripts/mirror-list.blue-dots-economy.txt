@@ -1,0 +1,13 @@
+adhoc-scripts/signals-s3-export:sha-19e756e
+aggregator-dpg/api:202609-s1-rc4
+aggregator-dpg/web:202609-s1-rc4
+aggregator-dpg/worker:202609-s1-rc4
+dhi/redis:7.4.11-compat
+keycloak-init:alpine-3.20
+keycloak-server:202610-s1-rc1
+notification-service:202609-s1-rc7
+postgres-pgvector:sha-5d4f334
+signals-dpg/api:202609-s1-rc7
+signals-dpg/ui:202609-s1-rc7
+signals-search:sha-b31cb0b
+tei-bge-m3:sha-75508a2c39491a9454814e90ea14e492032d7411

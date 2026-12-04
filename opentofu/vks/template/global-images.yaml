@@ -18,7 +18,7 @@
 
 api:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/signals-dpg/api
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/signals-dpg/api
     # Must stay a post-DHI tag in step with ui and the migrate Job below —
     # a pre/post-DHI mismatch breaks the release in either direction.
     tag: "202609-s1-rc7"
@@ -27,38 +27,38 @@ api:
       - ghcr-pull
   # DB migrate Job (pre-install hook) — a psql CLIENT image.
   migrate:
-    image: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/library/postgres:16-alpine
+    image: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/library/postgres:16-alpine
 
 ui:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/signals-dpg/ui
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/signals-dpg/ui
     tag: "202609-s1-rc7"
     pullPolicy: Always
 
 notification-service:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/notification-service
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/notification-service
     tag: "202609-s1-rc7"
     pullPolicy: IfNotPresent
 
 # search: api + worker share one image (entrypoint differs via command)
 search:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/signals-search
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/signals-search
     tag: "sha-b31cb0b"
     pullPolicy: Always
 
 # search-embeddings: TEI model image with BAAI/bge-m3 baked in
 search-embeddings:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/tei-bge-m3
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/tei-bge-m3
     tag: "sha-75508a2c39491a9454814e90ea14e492032d7411"
     pullPolicy: IfNotPresent
 
 # s3-export: Signals non-PII export CronJob (adhoc-scripts)
 s3-export:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/adhoc-scripts/signals-s3-export
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/adhoc-scripts/signals-s3-export
     tag: "sha-19e756e"          # pin to an immutable sha/semver tag per environment
     pullPolicy: IfNotPresent
 
@@ -66,19 +66,19 @@ s3-export:
 
 aggregator-api:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/aggregator-dpg/api
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/aggregator-dpg/api
     tag: "202609-s1-rc4"
     pullPolicy: Always
 
 web:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/aggregator-dpg/web
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/aggregator-dpg/web
     tag: "202609-s1-rc4"
     pullPolicy: Always
 
 worker:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/aggregator-dpg/worker
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/aggregator-dpg/worker
     tag: "202609-s1-rc4"
     pullPolicy: Always
 
@@ -93,7 +93,7 @@ keycloak:
   # to point at a Docker Hub account, which did not match what the workflow in
   # this repo publishes.
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/keycloak-server
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/keycloak-server
     tag: "202610-s1-rc1"
     pullPolicy: IfNotPresent
   # Theme init image: still built in aggregator-dpg (keycloak-theme-build.yaml),
@@ -105,7 +105,7 @@ keycloak:
     # keycloak-theme is distinct enough at the top level of our Harbor project on
     # its own. Source in aggregator-dpg is unchanged; only the MIRROR destination
     # moved.
-    image: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/keycloak-theme
+    image: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/keycloak-theme
     # Immutable per-commit tag, replacing the moving `purple_dot-alimco-main`
     # (2026-09-17). A sha- tag always resolves to the same build, so what runs is
     # fixed by THIS file rather than by whatever `main` last published — and a
@@ -121,7 +121,7 @@ keycloak:
     # left this half of the "both must be repointed" note unaddressed — fixed
     # 2026-10-08 after it surfaced on a deploy_keycloak run. Same pre-built
     # image the init Job already uses (curl/jq/python3 baked in).
-    image: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/keycloak-init:alpine-3.20
+    image: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/keycloak-init:alpine-3.20
 
 # ── keycloak realm-reconciliation Job (ROOT key, not under `keycloak:`) ───────
 # templates/job-keycloak-init.yaml reads `.Values.init.image` -- a DIFFERENT key
@@ -134,7 +134,7 @@ init:
   # resolves, outbound 443/80 time out). apk would hang, the hook would exhaust
   # backoffLimit 3, and the keycloak RELEASE would fail ~10 min later.
   # Built from dockerfiles/keycloak-init/ on a host that HAS internet.
-  image: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/keycloak-init:alpine-3.20
+  image: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/keycloak-init:alpine-3.20
 
 
 # ── Common services (platform) ───────────────────────────────────────────────
@@ -145,7 +145,7 @@ postgresql:
   # unused Postgres StatefulSet with its own PVC alongside the managed one.
   enabled: false
   image:
-    registry: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01
+    registry: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev
     repository: blue-dots-economy/postgres-pgvector
     tag: "sha-5d4f334"
     pullPolicy: IfNotPresent
@@ -163,7 +163,7 @@ redis:
   # defaults, so whatever is here wins — leaving bitnamilegacy here would have
   # silently undone the swap.
   image:
-    registry: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01
+    registry: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev
     repository: blue-dots-economy/dhi/redis
     tag: "7.4.11-compat"
     pullPolicy: IfNotPresent
@@ -177,7 +177,7 @@ ingress-nginx:
       pullPolicy: IfNotPresent
 
 # cert-manager and metrics-server images are NOT set here. They are pinned in
-# helm/common-services/values.yaml at vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy/dhi/* — our
+# helm/common-services/values.yaml at vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/blue-dots-economy/dhi/* — our
 # mirror of the Docker Hardened Images (bluedots-automation#136) — because those
 # refs must stay in lockstep with .github/dhi-mirror-images.txt, which is what
 # CI checks and what the mirror workflow actually copies. A per-env override
@@ -195,11 +195,11 @@ ingress-nginx:
 
 kong:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/library/kong
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/library/kong
     tag: "3.9"
   ingressController:
     image:
-      repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/kong/kubernetes-ingress-controller
+      repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/kong/kubernetes-ingress-controller
       tag: "3.5"
 
 # Self-hosted S3-compatible object storage (no managed object store on VKS).
@@ -207,15 +207,15 @@ kong:
 minio:
   enabled: true
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/minio/minio
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/minio/minio
     tag: RELEASE.2024-12-18T13-15-44Z
   mcImage:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/minio/mc
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/minio/mc
     tag: RELEASE.2024-11-21T17-21-54Z
 
 # common-services post-install hook: creates the roles/databases/extensions on
 # the managed Postgres. A psql CLIENT image — unrelated to the server version.
 postgresBootstrap:
   image:
-    repository: vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/library/postgres
+    repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/library/postgres
     tag: "17-alpine"

@@ -1,0 +1,6 @@
+library/kong:3.9
+kong/kubernetes-ingress-controller:3.5
+minio/minio:RELEASE.2024-12-18T13-15-44Z
+minio/mc:RELEASE.2024-11-21T17-21-54Z
+library/postgres:16-alpine
+library/postgres:17-alpine
