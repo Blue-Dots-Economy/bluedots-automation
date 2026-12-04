@@ -19,6 +19,11 @@ GLOBAL_SECRETS="${GLOBAL_SECRETS:-$SCRIPT_DIR/global-secrets.yaml}"
 GLOBAL_CLOUD_VALUES="${GLOBAL_CLOUD_VALUES:-$SCRIPT_DIR/global-cloud-values.yaml}"
 # Non-sensitive config passed directly to Helm via -f (keys match chart schemas).
 GLOBAL_VALUES="${GLOBAL_VALUES:-$SCRIPT_DIR/global-values.yaml}"
+# Optional per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml when present, passed right after global-values.yaml.
+for _rel in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
+    _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
+    if [[ -f "$SCRIPT_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$SCRIPT_DIR/$_rel-overrides.yaml"; fi
+done
 
 # Git ref the network/consent config is fetched from at deploy time from the
 # unified schemas repo Blue-Dots-Economy/bluedots-schemas
@@ -334,7 +339,7 @@ function deploy_monitoring() {
     echo -e "\nDeploying monitoring"
     helm upgrade --install "$MON_REL" "$MON_DIR" \
         -n "$MON_NS" --create-namespace \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} \
         -f "$GLOBAL_SECRETS" \
         $sc_args \
         --wait --timeout 10m
@@ -388,7 +393,7 @@ function deploy_common_services() {
         -n "$CS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_COMMON_SERVICES:+-f "$OV_COMMON_SERVICES"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $EXTRA_HELM_ARGS \
@@ -457,7 +462,7 @@ function deploy_keycloak() {
         -n "$KC_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_KEYCLOAK:+-f "$OV_KEYCLOAK"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $EXTRA_HELM_ARGS \
@@ -471,7 +476,7 @@ function deploy_signals() {
         -n "$SIGNALS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $EXTRA_HELM_ARGS \
@@ -489,7 +494,7 @@ function deploy_aggregator() {
         -n "$AGG_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         --set "global.networkSource.repo=$SIGNALS_DPG_REPO" \
@@ -539,7 +544,7 @@ function restart_aggregator_config_consumers() {
 # Renders nothing unless _campaign_manager_enabled / its sync toggles are on.
 function deploy_campaign_manager() {
     echo -e "\nDeploying campaign-manager"
-    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
+    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_CAMPAIGN_MANAGER:+-f "$OV_CAMPAIGN_MANAGER"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
     rendered=$(helm template "$CM_REL" "$CM_DIR" -n "$CM_NS" "${args[@]}" $EXTRA_HELM_ARGS)
     # A pod in this release pulls a private image: its namespace needs the pull secret.
     if grep -q '^ *imagePullSecrets:' <<<"$rendered"; then create_image_pull_secret "" "" "$CM_NS"; fi
@@ -550,7 +555,7 @@ function deploy_campaign_manager() {
 
 function deploy_s3_exporter() {
     echo -e "\nDeploying s3-export"
-    local args=(-f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
+    local args=(-f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
     rendered=$(helm template "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" "${args[@]}" $EXTRA_HELM_ARGS)
     # A pod in this release pulls a private image: its namespace needs the pull secret.
     if grep -q '^ *imagePullSecrets:' <<<"$rendered"; then create_image_pull_secret "" "" "$S3E_NS"; fi
@@ -755,17 +760,17 @@ function dry_run() {
     local mon_sc_args
     mon_sc_args="$(_monitoring_sc_args)"
     helm upgrade --install "$MON_REL" "$MON_DIR" -n "$MON_NS" --create-namespace \
-        -f "$GLOBAL_VALUES" -f "$GLOBAL_SECRETS" $mon_sc_args --dry-run
+        -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} -f "$GLOBAL_SECRETS" $mon_sc_args --dry-run
     helm upgrade --install "$CS_REL" "$CS_DIR" -n "$CS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$KC_REL" "$KC_DIR" -n "$KC_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_KEYCLOAK:+-f "$OV_KEYCLOAK"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$AGG_REL" "$AGG_DIR" -n "$AGG_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$CM_REL" "$CM_DIR" -n "$CM_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_CAMPAIGN_MANAGER:+-f "$OV_CAMPAIGN_MANAGER"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
 }
 
 # helm --dry-run ONLY signals, with the same -f layering as deploy_signals.
@@ -781,7 +786,7 @@ function dry_run_signals() {
     preflight
     fetch_signals_configs
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
 }
 
 # ─── dispatcher ──────────────────────────────────────────────────────────────

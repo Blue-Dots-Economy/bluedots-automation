@@ -1,0 +1,3 @@
+# common-services release settings for this instance; install.sh passes this file right after global-values.yaml.
+rdsRelay:
+  enabled: false

@@ -1,0 +1,43 @@
+# signals release settings for this instance; install.sh passes this file right after global-values.yaml.
+api:
+  config:
+    INSTANCE_NAME: "dpg"  # email sign-off; match EMAIL_SIGNOFF in aggregator-dpg/config/<network>/keycloak.env
+    SELF_SIGNUP_MODE: "gated"           # gated (default) = public self-signup OFF; allowed = on
+    LOGIN_CHANNELS: "phone,email"       # allowed OTP channels; subset of: email, phone
+    PEER_AUTH_MODE: "enforced"  # enforced needs INSTANCE_SHARED_SECRET to match across peer environments (generated per environment)
+    CONSENT_SUPPORT_EMAIL: "hello@bluedotseconomy.org"  # rendered into T&C/Privacy/Grievances consent copy at load
+    PII_LOCATION_JITTER_MIN_METERS: "100"   # 50–1000, min <= max; jitter reuses SIGNALS_PII_KEY
+    PII_LOCATION_JITTER_MAX_METERS: "250"   # 50–1000
+    MARKERS_MAX_LIMIT: "25000"              # most map listings per request; keep it above ui VITE_MAP_MARKER_CAP
+  schemas:
+    consentBrand: ""
+
+ui:
+  uiVariant: "signals"
+  # Use when splitting a unified domain into per-participant domains.
+  # blockedHosts:
+  #   - "legacy.domain.com"
+  # blockedHostStatusCode: 410      # 404 if you'd rather not advertise the retirement
+  # blockedHostMessage: ""          # blank -> built-in default
+  runtimeConfig:
+    VITE_DEFAULT_VIEW_MODE: "map"
+    VITE_MAP_PROVIDER: "google-maps"
+    VITE_ACTION_POLL_INTERVAL_MS: "30000"
+    VITE_ANALYTICS_GA_ID: ""
+    VITE_MAP_DEFAULT_CENTER: "" # update the lat,long if any specific area has to be focused on maps.
+    VITE_MAP_DEFAULT_ZOOM: "5"
+    VITE_PROFILE_FETCH_LIMIT: "1000"
+    VITE_ENABLED_LANGUAGES: "en,hi" # default: "en,hi" (English, Hindi). Add more codes for additional languages.
+    # Per domain: keep cap x domains on the map at or below about 100,000 so low-end phones draw it in a few seconds.
+    VITE_MAP_MARKER_CAP: 24999
+    VITE_MAP_CLUSTER_RADIUS_PX: 80
+    VITE_FREETEXT_MATCH_SCORE_ENABLED: false
+  reference:
+    enabled: true  # false = use the college datasets baked into the UI image
+  service:
+    targetPort: 80  # must match nginx `listen` in the ui image, or the probes hit a dead port
+
+notification-service:
+  config:
+    SMS_PROVIDER: msg91  # msg91 | pinnacle; an unknown value crashloops the whole service at boot
+    SMTP_SECURE: "false"   # STARTTLS on 587; set "true" only for a 465 endpoint
