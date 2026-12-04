@@ -363,6 +363,8 @@ cert-manager:
 # committed; templates/secrets.yaml skips rendering when blank.
 # =============================================================================
 credentials:
+  # admin superuser name for postgresBootstrap (managed Postgres); default postgres
+  postgresAdminUser: postgres
   # admin (`postgres` superuser) password
   postgresAdminPassword: ""  # PG_ADMIN_PW
   # per-tenant app passwords

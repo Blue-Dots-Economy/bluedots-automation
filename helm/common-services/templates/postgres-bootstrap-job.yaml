@@ -48,7 +48,7 @@ spec:
             - name: PGPORT
               value: {{ .Values.postgres.port | quote }}
             - name: PGUSER
-              value: postgres
+              value: {{ .Values.credentials.postgresAdminUser | default "postgres" | quote }}
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
