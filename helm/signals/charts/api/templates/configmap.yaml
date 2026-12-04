@@ -5,7 +5,8 @@ metadata:
   labels:
     {{- include "dpg-api.labels" . | nindent 4 }}
 data:
-  {{- range $key, $val := .Values.config }}
+  {{- $config := dict }}{{- $_ := include "dpg-api.configData" (list . $config) }}
+  {{- range $key, $val := $config }}
   {{- if ne ($val | toString) "" }}
   {{ $key }}: {{ $val | quote }}
   {{- end }}
@@ -16,7 +17,7 @@ data:
   GEOCODING_BOUNDARY_PATH: {{ printf "/app/geo/%s.geojson" . | quote }}
   {{- end }}
   {{- if .Values.postgres.enabled }}
-  POSTGRES_HOST: {{ .Values.postgres.host | quote }}
+  POSTGRES_HOST: {{ include "dpg-api.postgresHost" . | quote }}
   POSTGRES_PORT: {{ .Values.postgres.port | quote }}
   {{- end }}
   {{- if .Values.redis.enabled }}

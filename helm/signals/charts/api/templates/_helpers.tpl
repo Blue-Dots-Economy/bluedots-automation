@@ -122,8 +122,10 @@ the mount and the env var cannot disagree.
 {{- $out := index . 0 -}}
 {{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
 {{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $g) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
 {{- range $k, $p := index . 3 }}
 {{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
 {{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
 {{- end -}}
 {{- end -}}
@@ -132,4 +134,30 @@ the mount and the env var cannot disagree.
 {{- define "dpg-api.secretData" -}}
 {{- $ctx := index . 0 -}}
 {{- $_ := include "dpg-api.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "AUTH_SECRET" "signals.authSecret" "SIGNALS_PII_KEY" "signals.piiKey" "POSTGRES_PASSWORD" "postgres.signalsPassword" "REDIS_PASSWORD" "redis.password" "AGGREGATOR_DPG_API_KEY" "apiKeys.signalstackAdmin" "NOTIFICATION_SERVICE_SECRET" "notification.dpgApiClientSecret" "SIGNALS_SEARCH_API_KEY" "apiKeys.signalsSearch" "RAYA_VOICE_BOT_API_KEY" "apiKeys.rayaVoiceBot" "GOOGLE_GEOCODING_API_KEY" "signals.googleGeocodingApiKey" "INSTANCE_SHARED_SECRET" "signals.instanceSharedSecret" "KEYCLOAK_API_CLIENT_SECRET" "keycloak.signalsApiClientSecret")) -}}
+{{- end -}}
+
+{{/* postgresHost: global.cloud.postgres.host when set, else postgres.host. */}}
+{{- define "dpg-api.postgresHost" -}}
+{{- include "dpg-api.cloudCheck" . -}}
+{{- (((.Values.global | default dict).cloud | default dict).postgres | default dict).host | default .Values.postgres.host -}}
+{{- end -}}
+
+{{/* configData (list ctx out): config with the signals values from global.cloud.signals taking precedence. */}}
+{{- define "dpg-api.configData" -}}
+{{- $ctx := index . 0 -}}{{- $out := index . 1 -}}
+{{- range $k, $v := ($ctx.Values.config | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
+{{- include "dpg-api.cloudCheck" $ctx -}}
+{{- $s := ((($ctx.Values.global | default dict).cloud | default dict).signals | default dict) -}}
+{{- range $k := list "publicHost" "network" }}{{ if and (hasKey $s $k) (empty (get $s $k)) }}{{ fail (printf "global.cloud.signals.%s is empty; regenerate global-cloud-values.yaml (bash install.sh apply_tf_output_file)" $k) }}{{ end }}{{ end -}}
+{{- with $s.publicHost }}{{ $_ := set $out "API_DOMAIN" (printf "https://%s" .) }}{{ $_ := set $out "FRONTEND_BASE_URL" (printf "https://%s" .) }}{{ end -}}
+{{- if hasKey $s "hostBindings" }}{{ $_ := set $out "UI_HOST_BINDINGS" $s.hostBindings }}{{ end -}}
+{{- if hasKey $s "allowedOrigins" }}{{ $_ := set $out "ALLOWED_ORIGINS" $s.allowedOrigins }}{{ end -}}
+{{- with $s.network }}{{ $_ := set $out "NETWORK_CONFIG_LOCAL_FILE" (printf "/app/schemas/%s.json" .) }}{{ end -}}
+{{- end -}}
+
+{{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}
+{{- define "dpg-api.cloudCheck" -}}
+{{- $c := (.Values.global | default dict).cloud | default dict -}}
+{{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
+{{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}

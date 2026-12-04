@@ -98,8 +98,10 @@ imagePullSecrets:
 {{- $out := index . 0 -}}
 {{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
 {{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $g) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
 {{- range $k, $p := index . 3 }}
 {{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
 {{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
 {{- end -}}
 {{- end -}}
@@ -116,18 +118,19 @@ imagePullSecrets:
 {{- $_ := include "dpg-notification-service.globalSecrets" (list (index . 1) $ctx.Values.config $ctx.Values.global (dict "SMS_LOGIN_OTP_TEMPLATE_ID" "msg91.templateId" "PINNACLE_SENDER_ID" "pinnacle.senderId" "PINNACLE_DLT_ENTITY_ID" "pinnacle.dltEntityId" "PINNACLE_LOGIN_OTP_TEMPLATE_ID" "pinnacle.loginOtpTemplateId" "SMS_LOGIN_OTP_BODY" "pinnacle.loginOtpBody")) -}}
 {{- end -}}
 
-{{/* internal-secrets.json: built from global.secrets.notification when set, else internalSecrets.json. */}}
+{{/* internal-secrets.json: internalSecrets.json with the entries set in global.secrets.notification overridden. */}}
 {{- define "dpg-notification-service.internalSecretsJson" -}}
-{{- $n := (((.Values.global | default dict).secrets | default dict).notification) | default dict -}}
-{{- if hasKey $n "dpgApiClientSecret" -}}
-{
-  "dpg-api-client": {
-    "secret": {{ $n.dpgApiClientSecret | toJson }}
-  }{{ if hasKey $n "keycloakSecret" }},
-  "keycloak": {
-    "secret": {{ $n.keycloakSecret | toJson }}
-  }{{ end }}
-}
+{{- $sec := (.Values.global | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $sec) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
+{{- $n := get $sec "notification" | default dict -}}
+{{- if not (kindIs "map" $n) }}{{ fail "global.secrets.notification must be a map of keys" }}{{ end -}}
+{{- if or (hasKey $n "dpgApiClientSecret") (hasKey $n "keycloakSecret") -}}
+{{- $j := fromJson (.Values.internalSecrets.json | default "{}") -}}
+{{- if hasKey $j "Error" }}{{ fail (printf "notification-service internalSecrets.json is not a JSON object: %s" $j.Error) }}{{ end -}}
+{{- range $client, $key := dict "dpg-api-client" "dpgApiClientSecret" "keycloak" "keycloakSecret" }}
+{{- if hasKey $n $key }}{{ $_ := set $j $client (dict "secret" (get $n $key)) }}{{ end }}
+{{- end -}}
+{{ toPrettyJson $j }}
 {{ else -}}
 {{ .Values.internalSecrets.json }}
 {{- end -}}

@@ -12,7 +12,8 @@ Renders only when bootstrap is enabled AND the RDS host + admin password are kno
 so `helm template`/`lint` stay clean before the opentofu overlay populates them.
 */}}
 {{- $c := dict }}{{- $_ := include "platform.credentials" (list . $c) }}
-{{- if and .Values.postgresBootstrap.enabled .Values.postgres.host $c.postgresAdminPassword }}
+{{- $pgHost := include "platform.postgresHost" . }}
+{{- if and (or .Values.postgresBootstrap.enabled (((.Values.global | default dict).cloud | default dict).postgres | default dict).host) $pgHost $c.postgresAdminPassword }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -44,7 +45,7 @@ spec:
           imagePullPolicy: {{ .Values.postgresBootstrap.image.pullPolicy }}
           env:
             - name: PGHOST
-              value: {{ .Values.postgres.host | quote }}
+              value: {{ $pgHost | quote }}
             - name: PGPORT
               value: {{ .Values.postgres.port | quote }}
             - name: PGUSER

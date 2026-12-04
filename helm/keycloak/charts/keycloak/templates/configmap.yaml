@@ -1,5 +1,6 @@
 {{- $dp := .Values.global.dataPlatform | default dict -}}
-{{- $pgHost := coalesce $dp.postgresHost .Values.dataPlatform.postgresHost -}}
+{{- include "keycloak.cloudCheck" . -}}
+{{- $pgHost := coalesce (((.Values.global.cloud | default dict).postgres | default dict).host) $dp.postgresHost .Values.dataPlatform.postgresHost -}}
 {{- $pgService := coalesce $dp.postgresService .Values.dataPlatform.postgresService -}}
 {{- $pgNamespace := coalesce $dp.namespace .Values.dataPlatform.namespace -}}
 apiVersion: v1

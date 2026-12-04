@@ -8,6 +8,8 @@
 {{- $hosts := .Values.global.publicHosts | default (list (required "global.publicHost is required" .Values.global.publicHost)) -}}
 {{- $publicApiUrl := printf "https://%s" (first $hosts) -}}
 {{- $schemasUrl := .Values.schemas.crossNetworkUrl | default "" -}}
+{{- include "dpg-api.cloudCheck" . -}}
+{{- with ((((.Values.global | default dict).cloud | default dict).signals | default dict).publicHost) }}{{ $schemasUrl = printf "https://%s" . }}{{ end -}}
 {{- /*
   Support/grievance email injected into the consent T&C/Privacy/Grievances copy
   at deploy time (placeholder __SUPPORT_EMAIL__ in files/consent/*.json). Change

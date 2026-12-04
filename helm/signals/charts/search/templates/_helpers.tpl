@@ -33,8 +33,10 @@ imagePullSecrets:
 {{- $out := index . 0 -}}
 {{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
 {{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $g) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
 {{- range $k, $p := index . 3 }}
 {{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
 {{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
 {{- end -}}
 {{- end -}}
@@ -43,4 +45,17 @@ imagePullSecrets:
 {{- define "search.secretData" -}}
 {{- $ctx := index . 0 -}}
 {{- $_ := include "search.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "POSTGRES_PASSWORD" "postgres.signalsPassword" "REDIS_PASSWORD" "redis.password" "KEYCLOAK_CLIENT_SECRET" "keycloak.signalsSearchClientSecret")) -}}
+{{- end -}}
+
+{{/* postgresHost: global.cloud.postgres.host when set, else postgres.host. */}}
+{{- define "search.postgresHost" -}}
+{{- include "search.cloudCheck" . -}}
+{{- (((.Values.global | default dict).cloud | default dict).postgres | default dict).host | default .Values.postgres.host -}}
+{{- end -}}
+
+{{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}
+{{- define "search.cloudCheck" -}}
+{{- $c := (.Values.global | default dict).cloud | default dict -}}
+{{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
+{{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}

@@ -36,7 +36,7 @@ data:
   {{- end }}
   {{- end }}
   {{- if .Values.postgres.enabled }}
-  POSTGRES_HOST: {{ .Values.postgres.host | quote }}
+  POSTGRES_HOST: {{ include "dpg-api.postgresHost" . | quote }}
   POSTGRES_PORT: {{ .Values.postgres.port | quote }}
   {{- end }}
 {{- if .Values.secrets.create }}
