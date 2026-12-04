@@ -208,10 +208,10 @@ minio:
   enabled: true
   image:
     repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/minio/minio
-    tag: RELEASE.2024-12-18T13-15-44Z
+    tag: RELEASE.2025-09-07T16-13-09Z
   mcImage:
     repository: vcr-blralimcouatdev-a8c44-blrcat1sp1.cloudservices.tatacommunications.com/blralimcouatdev/minio/mc
-    tag: RELEASE.2024-11-21T17-21-54Z
+    tag: 20261101-dev
 
 # common-services post-install hook: creates the roles/databases/extensions on
 # the managed Postgres. A psql CLIENT image — unrelated to the server version.
