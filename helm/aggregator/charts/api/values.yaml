@@ -79,7 +79,7 @@ image:
   tag: 'sha-a374c46'
   pullPolicy: Always
 imagePullSecret:
-  private: false  # true = pull with the named Secret (install.sh create_image_pull_secret)
+  private: false  # true = pull with the named Secret (deploy_services.sh create_image_pull_secret)
   name: ghcr-pull
 service:
   port: 4000

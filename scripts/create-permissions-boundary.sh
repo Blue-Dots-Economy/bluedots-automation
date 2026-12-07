@@ -3,7 +3,7 @@
 # this repo's roles attach to, ONCE per AWS account.
 #
 # ── Who runs this ────────────────────────────────────────────────────────────
-# An account ADMIN, once, when baselining a new account. NOT part of install.sh
+# An account ADMIN, once, when baselining a new account. NOT part of deploy_services.sh
 # and not runnable by the deploy principal: Sanketika's `DevOpsEngineer`
 # permission set explicitly denies editing the boundary, which is the point —
 # a role capped by a boundary must not be able to raise its own ceiling.

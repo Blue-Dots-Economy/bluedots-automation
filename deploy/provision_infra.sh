@@ -1,0 +1,99 @@
+#!/bin/bash
+# Creates the cloud infra for one instance. Run from the instance folder: cd deploy/<instance> && ../provision_infra.sh <cloud> [...]
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"
+[[ -f "$INSTANCE_DIR/global-values.yaml" ]] || { echo "ERROR: no global-values.yaml in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
+export INSTANCE_DIR
+export TG_DOWNLOAD_DIR="$INSTANCE_DIR/.terragrunt-cache"  # per instance, so instances never share a backend init
+
+STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
+
+usage() {
+    cat >&2 <<EOF
+Usage: ../provision_infra.sh <cloud> [action]
+  <cloud>                         full setup: state backend (if missing), all pieces, default StorageClass
+  <cloud> plan|destroy            plan or destroy all pieces
+  <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
+  <cloud> backend|default_sc      only the state backend, or only the default StorageClass
+Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')
+Set AUTO_APPROVE=1 to skip apply/destroy prompts on a single piece.
+EOF
+    exit 2
+}
+
+aws_units() { echo "$REPO_ROOT/infra/aws/units"; }
+aws_pieces() { find "$(aws_units)" -mindepth 2 -maxdepth 2 -name terragrunt.hcl -printf '%h\n' | xargs -n1 basename | sort; }
+
+aws_backend() {
+    echo "Creating the state backend"
+    ( cd "$INSTANCE_DIR" && bash "$REPO_ROOT/infra/aws/scripts/create_tf_backend.sh" )
+}
+
+aws_env() {
+    [[ -f "$INSTANCE_DIR/tf.sh" ]] || aws_backend
+    # shellcheck disable=SC1091
+    source "$INSTANCE_DIR/tf.sh"
+}
+
+aws_all() {
+    aws_env
+    cd "$(aws_units)"
+    case "$1" in
+        plan)    terragrunt run --all init && terragrunt run --all plan ;;
+        apply)   terragrunt run --all apply ;;
+        destroy) terragrunt run --all destroy ;;
+    esac
+}
+
+aws_piece() {
+    local piece="$1" action="$2"
+    [[ -f "$(aws_units)/$piece/terragrunt.hcl" ]] || { echo "ERROR: unknown aws piece '$piece'" >&2; usage; }
+    [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
+    aws_env
+    cd "$(aws_units)/$piece"
+    echo "Running $action on $piece"
+    case "$action" in
+        plan)    terragrunt init && terragrunt plan ;;
+        apply)   terragrunt init -input=false && terragrunt apply -input=false ${AUTO_APPROVE:+-auto-approve} ;;
+        destroy) terragrunt init -input=false && terragrunt destroy -input=false ${AUTO_APPROVE:+-auto-approve} ;;
+    esac
+}
+
+# Makes $STORAGE_CLASS_TYPE the cluster default; creates it only when it is gp3, the one class defined here.
+aws_default_sc() {
+    local sc="$STORAGE_CLASS_TYPE" other
+    if kubectl get sc "$sc" >/dev/null 2>&1; then
+        echo "StorageClass \"$sc\" already exists -- marking it default"
+    elif [[ "$sc" == "gp3" ]]; then
+        kubectl apply -f "$REPO_ROOT/infra/aws/scripts/gp3-sc.yaml"
+    else
+        echo "ERROR: StorageClass \"$sc\" does not exist; create it on this platform first (only gp3 can be created here)." >&2
+        return 1
+    fi
+    kubectl patch storageclass "$sc" -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+    for other in $(kubectl get sc -o jsonpath='{range .items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")]}{.metadata.name}{"\n"}{end}' 2>/dev/null); do
+        [[ "$other" == "$sc" ]] && continue
+        echo "Demoting previous default StorageClass \"$other\""
+        kubectl patch storageclass "$other" -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"false"}}}'
+    done
+}
+
+[[ $# -ge 1 ]] || usage
+cloud="$1"; shift
+case "$cloud" in
+    aws) ;;
+    azure|gcp) echo "ERROR: no infra code for $cloud yet" >&2; exit 1 ;;
+    *) usage ;;
+esac
+
+case "${1:-}" in
+    "")          aws_env; aws_all apply; aws_default_sc ;;
+    plan|destroy) aws_all "$1" ;;
+    apply)       aws_all apply ;;
+    backend)     aws_backend ;;
+    default_sc)  aws_default_sc ;;
+    -h|--help)   usage ;;
+    *)           aws_piece "$1" "${2:-apply}" ;;
+esac

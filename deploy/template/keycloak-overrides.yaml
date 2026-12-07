@@ -1,0 +1,19 @@
+# keycloak release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
+smtp:
+  SMTP_SECURE: "false"
+  SMTP_STARTTLS: "true"
+  SMTP_AUTH: "true"
+
+# Postgres role Keycloak logs in as: keycloak on new clusters, aggregator where that role already owns the database.
+postgres:
+  username: keycloak
+  database: keycloak
+
+keycloak:
+  smsProvider: msg91  # OTP delivery: http (preferred, via notification-service) | msg91 | twilio | sns | log (sends nothing)
+  ingress:
+    # Enable BOTH of these only together with a dedicated _auth_host in global-values.yaml.
+    # annotations:
+    #   cert-manager.io/cluster-issuer: letsencrypt-prod
+    tls:
+      enabled: false  # keep off while Keycloak shares the aggregator host

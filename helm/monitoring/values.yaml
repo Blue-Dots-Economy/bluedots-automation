@@ -108,7 +108,7 @@ prometheus:
     # ship as ConfigMaps (Kong service, Kong API, infra, k8s-health). The sidecar
     # that loads our ConfigMaps (grafana_dashboard label) stays enabled.
     defaultDashboardsEnabled: false
-    # Override via overlay for install.sh deployments. Change for standalone use.
+    # Override via overlay for deploy_services.sh deployments. Change for standalone use.
     # Left blank so no literal default ships — the AWS path injects a random
     # password via overlay; set this for standalone (non-install.sh) use.
     adminUser: admin
@@ -131,7 +131,7 @@ prometheus:
       pathType: Prefix
       tls: []
 
-    # No storageClassName pin: install.sh sets it from STORAGE_CLASS_TYPE, and a
+    # No storageClassName pin: deploy_services.sh sets it from STORAGE_CLASS_TYPE, and a
     # standalone install falls back to the cluster's default class. Do not
     # re-add "gp3" — it is an AWS-only name.
     persistence:

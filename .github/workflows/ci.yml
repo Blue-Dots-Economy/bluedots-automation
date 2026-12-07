@@ -5,13 +5,14 @@ name: CI
 # credentials are used — `helm lint`/`template` render locally and `tofu
 # validate` runs with `-backend=false` (no S3 backend, no AWS calls).
 #
-# Path-filtered to helm/opentofu changes so unrelated PRs don't pay for it.
+# Path-filtered to helm/infra/deploy changes so unrelated PRs don't pay for it.
 on:
   pull_request:
     branches: [develop, main, feature]
     paths:
       - 'helm/**'
-      - 'opentofu/**'
+      - 'infra/**'
+      - 'deploy/**'
       - 'scripts/**'
       - '.github/workflows/ci.yml'
       - '.github/dhi-mirror-images.txt'
@@ -20,7 +21,8 @@ on:
     branches: [develop, main]
     paths:
       - 'helm/**'
-      - 'opentofu/**'
+      - 'infra/**'
+      - 'deploy/**'
       - 'scripts/**'
       - '.github/workflows/ci.yml'
       - '.github/dhi-mirror-images.txt'
@@ -79,7 +81,7 @@ jobs:
       - name: helm template (render smoke test)
         run: |
           # `signals` is intentionally excluded: its api subchart renders network
-          # schema files that install.sh fetches at deploy time
+          # schema files that deploy_services.sh fetches at deploy time
           # (fetch_signals_configs) and are not committed, so a bare `helm
           # template` fails on the missing files. `helm lint` above still covers it.
           for chart in monitoring common-services keycloak notification-service search aggregator campaign-manager s3-export; do
@@ -125,8 +127,8 @@ jobs:
                 ;;
               s3-export)
                 helm template "$chart" "helm/$chart" \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
                   --set s3-export.enabled=true \
                   --set 's3-export.instances[0].id=ci-smoke' \
                   --set global.s3.bucket=ci-smoke \
@@ -172,8 +174,8 @@ jobs:
             case "$chart" in
               common-services)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
                   --set postgresql.enabled=true \
                   --set postgresBootstrap.enabled=true \
                   --set rdsRelay.enabled=true \
@@ -194,23 +196,23 @@ jobs:
                 # missing file; ui.reference.enabled=false does the same for
                 # the reference datasets. Neither flag hides an app image.
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
                   --set-json 'api.schemas.networks=[]' \
                   --set ui.reference.enabled=false \
                   >> /tmp/all-rendered.yaml
                 ;;
               notification-service)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
-                  -f opentofu/aws/template/notification-service-overrides.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/notification-service-overrides.yaml \
                   >> /tmp/all-rendered.yaml
                 ;;
               search)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
                   --set search.networkSchemasConfigMap=ci-smoke \
                   --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
                   >> /tmp/all-rendered.yaml
@@ -223,8 +225,8 @@ jobs:
                 # the template's default (off) leaves out, so their images are
                 # checked too.
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.networkConfigDelivery=false \
                   --set web.reference.enabled=false \
@@ -233,8 +235,8 @@ jobs:
                 ;;
               keycloak)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.keycloakRealm=ci-smoke \
                   >> /tmp/all-rendered.yaml
@@ -362,12 +364,12 @@ jobs:
 
       # Blocking: formatting drift fails the check. Keep the tree `tofu fmt`-clean.
       - name: tofu fmt
-        run: tofu fmt -check -recursive opentofu/aws
+        run: tofu fmt -check -recursive infra/aws
 
       - name: tofu validate (all modules)
         run: |
           rc=0
-          for module in opentofu/aws/modules/*/; do
+          for module in infra/aws/modules/*/; do
             echo "::group::tofu validate $module"
             if ( cd "$module" && tofu init -backend=false -no-color >/dev/null && tofu validate -no-color ); then
               echo "$module OK"

@@ -1,0 +1,4 @@
+# campaign-manager release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
+app:
+  ingress:
+    enabled: false              # UPDATE: true once app.image.tag is a real published image

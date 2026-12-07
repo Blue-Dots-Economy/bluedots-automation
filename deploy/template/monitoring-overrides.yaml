@@ -1,0 +1,7 @@
+# monitoring release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
+alerting:
+  email:
+    enabled: false
+    to: "CHANGE-ME"
+  discord:
+    enabled: false

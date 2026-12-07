@@ -8,7 +8,7 @@ image:
   pullPolicy: IfNotPresent
 
 imagePullSecret:
-  private: false  # true = pull with the named Secret (install.sh create_image_pull_secret)
+  private: false  # true = pull with the named Secret (deploy_services.sh create_image_pull_secret)
   name: ghcr-pull
 nameOverride: ""
 fullnameOverride: ""
@@ -192,8 +192,8 @@ podDisruptionBudget:
 # only (never recipients, variables or message content).
 metrics:
   # ServiceMonitor and PrometheusRule are prometheus-operator CRDs. Default ON
-  # because every full install.sh run deploys the monitoring stack first, but a
-  # targeted `install.sh deploy_signals` against a cluster without those CRDs
+  # because every full deploy_services.sh run deploys the monitoring stack first, but a
+  # targeted `deploy_services.sh deploy_signals` against a cluster without those CRDs
   # needs `--set notification-service.metrics.serviceMonitor.enabled=false`.
   serviceMonitor:
     enabled: true

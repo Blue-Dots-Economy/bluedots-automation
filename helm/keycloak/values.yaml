@@ -20,7 +20,7 @@ global:
 
   # Pre-created Secret to use instead of the rendered one. Must carry every key
   # in templates/secrets.yaml. Also how static renders skip the requireSecret
-  # guard (install.sh lint / CI pass a placeholder).
+  # guard (deploy_services.sh lint / CI pass a placeholder).
   existingSecret: ''
 
   # Hostnames the SIGNALS release serves. Layered in from global-values.yaml

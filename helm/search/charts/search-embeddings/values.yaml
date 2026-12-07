@@ -7,7 +7,7 @@ image:
   tag: "sha-1c7d576d1af74f3e0cdf659cea033ecee26733c8"
   pullPolicy: IfNotPresent
 imagePullSecret:
-  private: false  # true = pull with the named Secret (install.sh create_image_pull_secret)
+  private: false  # true = pull with the named Secret (deploy_services.sh create_image_pull_secret)
   name: ghcr-pull
 embeddings:
   modelId: BAAI/bge-m3

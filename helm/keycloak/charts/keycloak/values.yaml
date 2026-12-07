@@ -92,7 +92,7 @@ loginRateLimit:
 # via the PUBLIC KEYCLOAK_URL — keeps working. Reach the console via
 # `kubectl port-forward` / VPN instead. Default OFF: enabling is a deliberate
 # per-environment opt-in (this ingress cannot be validated by CI, only by a
-# live `install.sh dry_run`). Override via global.adminConsoleBlock.enabled.
+# live `deploy_services.sh dry_run`). Override via global.adminConsoleBlock.enabled.
 adminConsoleBlock:
   enabled: false
 
@@ -100,14 +100,14 @@ replicaCount: 1
 # Built from this repo: dockerfiles/keycloak/ (upstream Keycloak + the OTP
 # authenticator SPI baked in and pre-indexed), published by
 # .github/workflows/build-keycloak-image.yml. Real deploys override the tag from
-# the per-env opentofu/aws/<env>/global-images.yaml — prefer an immutable
+# the per-env deploy/<instance>/global-images.yaml — prefer an immutable
 # `sha-xxxxxxx` there over a branch tag.
 image:
   repository: ghcr.io/blue-dots-economy/keycloak-server
   tag: develop
   pullPolicy: IfNotPresent
 imagePullSecret:
-  private: false  # true = pull with the named Secret (install.sh create_image_pull_secret)
+  private: false  # true = pull with the named Secret (deploy_services.sh create_image_pull_secret)
   name: ghcr-pull
 bootstrapAdminUsername: admin
 # When true, container starts with `--optimized` (skips build at runtime).
