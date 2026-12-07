@@ -4,9 +4,10 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"
-[[ -f "$INSTANCE_DIR/global-values.yaml" ]] || { echo "ERROR: no global-values.yaml in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
+for f in global-values.yaml infra.yaml; do
+    [[ -f "$INSTANCE_DIR/$f" ]] || { echo "ERROR: no $f in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
+done
 export INSTANCE_DIR
-export TG_DOWNLOAD_DIR="$INSTANCE_DIR/.terragrunt-cache"  # per instance, so instances never share a backend init
 
 STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 
@@ -17,7 +18,7 @@ Usage: ../provision_infra.sh <cloud> [action]
   <cloud> plan|destroy            plan or destroy all pieces
   <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
   <cloud> backend|default_sc      only the state backend, or only the default StorageClass
-Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')
+Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')(also cluster=eks, database=rds, vpn=pritunl)
 Set AUTO_APPROVE=1 to skip apply/destroy prompts on a single piece.
 EOF
     exit 2
@@ -49,6 +50,7 @@ aws_all() {
 
 aws_piece() {
     local piece="$1" action="$2"
+    case "$piece" in cluster) piece=eks ;; database) piece=rds ;; vpn) piece=pritunl ;; esac
     [[ -f "$(aws_units)/$piece/terragrunt.hcl" ]] || { echo "ERROR: unknown aws piece '$piece'" >&2; usage; }
     [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
     aws_env

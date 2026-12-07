@@ -1,8 +1,8 @@
 locals {
-  global_vars    = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
-  environment    = local.global_vars.global.environment
-  building_block = local.global_vars.global.building_block
-  aws_region     = local.global_vars.global.cloud_storage_region
+  infra          = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  environment    = local.infra.environment
+  building_block = local.infra.name
+  aws_region     = local.infra.region
 }
 
 terraform {
@@ -47,17 +47,17 @@ inputs = {
   subnet_ids                 = dependency.network.outputs.private_subnet_ids
   allowed_security_group_ids = [dependency.eks.outputs.cluster_security_group_id]
 
-  master_username = lookup(local.global_vars.global, "rds_master_username", "postgres")
+  master_username = try(local.infra.database.admin_username, "postgres")
   master_password = dependency.random_passwords.outputs.postgres_admin_password
 
-  # Sizing / engine — override in global-values.yaml under global.rds_*
-  engine_version        = lookup(local.global_vars.global, "rds_engine_version", "17")
-  instance_class        = lookup(local.global_vars.global, "rds_instance_class", "db.t4g.micro")
-  allocated_storage     = lookup(local.global_vars.global, "rds_allocated_storage", 20)
-  max_allocated_storage = lookup(local.global_vars.global, "rds_max_allocated_storage", 0)
-  multi_az              = lookup(local.global_vars.global, "rds_multi_az", false)
-  backup_retention_days = lookup(local.global_vars.global, "rds_backup_retention_days", 7)
-  deletion_protection   = lookup(local.global_vars.global, "rds_deletion_protection", true)
-  skip_final_snapshot   = lookup(local.global_vars.global, "rds_skip_final_snapshot", false)
-  force_ssl             = lookup(local.global_vars.global, "rds_force_ssl", false)
+  # Sizing / engine — set in infra.yaml under database (+ aws.database_instance_class)
+  engine_version        = try(local.infra.database.version, "17")
+  instance_class        = try(local.infra.aws.database_instance_class, "db.t4g.micro")
+  allocated_storage     = try(local.infra.database.storage_gb, 20)
+  max_allocated_storage = try(local.infra.database.max_storage_gb, 0)
+  multi_az              = try(local.infra.database.multi_az, false)
+  backup_retention_days = try(local.infra.database.backup_days, 7)
+  deletion_protection   = try(local.infra.database.deletion_protection, true)
+  skip_final_snapshot   = try(local.infra.database.skip_final_snapshot, false)
+  force_ssl             = try(local.infra.database.force_ssl, false)
 }

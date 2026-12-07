@@ -1,8 +1,8 @@
 locals {
-  global_vars     = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
-  environment     = local.global_vars.global.environment
-  building_block  = local.global_vars.global.building_block
-  aws_region      = local.global_vars.global.cloud_storage_region
+  infra           = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  environment     = local.infra.environment
+  building_block  = local.infra.name
+  aws_region      = local.infra.region
 }
 
 terraform {
@@ -40,14 +40,14 @@ inputs = {
   storage_bucket_public      = dependency.storage.outputs.storage_bucket_public
   storage_bucket_private     = dependency.storage.outputs.storage_bucket_private
   # Subjects allowed to assume the single app_sa role.
-  service_account_subjects   = lookup(local.global_vars.global, "service_account_subjects", [
+  service_account_subjects   = try(local.infra.aws.service_account_subjects, [
     "system:serviceaccount:app:app-sa"
   ])
   # Name of an IAM policy in this account attached as the permissions boundary on every role
   # this module creates. Optional: absent/empty attaches none. See modules/<m>/variables.tf.
   # try(..., null) not lookup(..., ""): null means the key is ABSENT (a
-  # global-values.yaml written before the boundary existed), "" means an
+  # infra.yaml written before the boundary existed), "" means an
   # operator deliberately chose no boundary. Both attach nothing, but only the
   # first is a mistake — the module warns on it via a check block.
-  permissions_boundary_policy_name = try(local.global_vars.global.permissions_boundary_policy_name, null)
+  permissions_boundary_policy_name = try(local.infra.aws.permissions_boundary_policy_name, null)
 }

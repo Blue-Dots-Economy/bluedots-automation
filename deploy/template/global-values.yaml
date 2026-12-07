@@ -1,19 +1,3 @@
-# ── Infrastructure Configuration ────────────────────────────────────────────────────
-_building_block: &building_block "purple-dots"
-_environment:    &environment    "dev"
-_cloud_storage_region: &cloud_storage_region "ap-south-1"
-
-# IAM policy NAME (not ARN) attached as the permissions boundary on every role; "" = account needs none.
-# Create it once per account with scripts/create-permissions-boundary.sh --name <PolicyName>.
-# Wrong name -> NoSuchEntity; empty where a boundary is required -> "no identity-based policy allows iam:CreateRole".
-_permissions_boundary_policy_name: &permissions_boundary_policy_name ''
-_eks_cluster_version:    &eks_cluster_version    "1.35"
-_eks_node_instance_type: &eks_node_instance_type "m6a.xlarge"
-_eks_node_disk_size_gb:  &eks_node_disk_size_gb  40
-_eks_node_capacity_type: &eks_node_capacity_type "ON_DEMAND"
-_eks_node_count_min:     &eks_node_count_min     2
-_eks_node_count_max:     &eks_node_count_max     6
-
 # ── Signals / Aggregator hostnames ─────────────────────────────────────────────
 _signals_public_hosts: &signals_public_hosts
   - "example.domain.com"
@@ -81,12 +65,7 @@ _aggregator_otp_per_minute: &aggregator_otp_per_minute 20   # login flow ≈ 3 P
 
 
 global:
-  # ── Infra: read by terragrunt (infra/aws/_common/*.hcl), not by the charts ──
-  building_block: *building_block
-  environment:    *environment
-  cloud_storage_region: *cloud_storage_region
-  permissions_boundary_policy_name: *permissions_boundary_policy_name
-
+  # ── Also read by the infra code (infra/aws/_common): hosts, export expiry, SMTP user ──
   # Feeds output-file's CORS/network locals (signals_allowed_origins, network).
   signals_public_hosts:   *signals_public_hosts
   signals_host_bindings:  *signals_host_bindings
@@ -96,151 +75,11 @@ global:
   # S3 bucket CORS origin (storage.hcl); also the charts' publicHost.
   aggregator_host: *aggregator_host
 
-  # Network configuration (optional - set create_network: false to use an existing VPC)
-  create_network: true
-  # vpc_id: ""                         # If create_network: false, provide existing VPC ID
-  # private_subnet_ids: []             # If create_network: false
-  # public_subnet_ids: []              # If create_network: false
-  vpc_cidr: "10.0.0.0/22"              # CIDR for the VPC (must be /16 to /22)
-  # ingress_cidr_blocks: ["0.0.0.0/0"] # Allowed CIDRs for HTTP/HTTPS inbound security group
-
-  # Each subnet defaults to /24; cidr_netnum is the block index for that size.
-  #   /22 VPC: 0 → 10.0.0.0/24 | 1 → 10.0.1.0/24 | 2 → 10.0.2.0/24 | 3 → 10.0.3.0/24
-  # With prefix_length set, cidr_netnum indexes blocks of that size (a /28 in a /22 → 0..63).
-  subnet_config:
-    public-a:
-      type: public
-      availability_zone: "a"
-      cidr_netnum: 0
-    public-b:
-      type: public
-      availability_zone: "b"
-      cidr_netnum: 1
-    # RDS subnet group (needs ≥2 AZs), /28 each; remove `prefix_length: 28` for /24.
-    private-a:
-      type: private
-      availability_zone: "a"
-      cidr_netnum: 32
-      prefix_length: 28
-    private-b:
-      type: private
-      availability_zone: "b"
-      cidr_netnum: 33
-      prefix_length: 28
-    # ── Private EKS node subnets ─────────────────────────────────────────────
-    private-eks-a:
-      type: private
-      availability_zone: "a"
-      cidr_netnum: 6
-    private-eks-b:
-      type: private
-      availability_zone: "b"
-      cidr_netnum: 7
-
-  nat_gateway_enabled: true
-
-  eks_cluster_version:    *eks_cluster_version
-  eks_node_instance_type: *eks_node_instance_type
-  eks_node_disk_size_gb:  *eks_node_disk_size_gb
-  eks_node_capacity_type: *eks_node_capacity_type
-  eks_node_count_min:     *eks_node_count_min   # set to 2 for multi-AZ (one node per AZ)
-  eks_node_count_max:     *eks_node_count_max
-  # eks_node_count_desired: 3
-  # eks_ebs_csi_addon_version: "v1.28.0-eksbuild.1"
-
-  # Pin nodes to subnet(s)/AZ; EBS is AZ-locked, so a single-node cluster stays in one AZ.
-  #   single-AZ (cheapest): ["private-eks-a"] + eks_node_count_min: 1
-  #   multi-AZ HA:          ["private-eks-a","private-eks-b"] + eks_node_count_min: 2
-  # Leave unset to spread nodes across all private-eks-* subnets.
-  # eks_node_subnet_keys:
-  #   - "private-eks-a"
-
-  # ── EKS API endpoint access ──────────────────────────────────────────────────
-  eks_endpoint_public_access:  false
-  eks_endpoint_private_access: true
-
-# ── Pritunl VPN  & bastion host ────────────────────────────────────────────────────────
-  pritunl_enabled: true
-  bastion_enabled: true
-
-  # ── Pritunl VPN ──────────────────────────────────────────────────────────────
-  pritunl_instance_type: "t3.small"  # minimum: MongoDB needs ~1 GB RAM
-  # Who can reach OpenVPN 1194; leave open, the per-user client certificate (plus Pritunl 2FA) is the access control.
-  pritunl_vpn_ingress_cidrs:
-    - "0.0.0.0/0"
-
-  # Who can reach SSH 22 / admin UI 443; the VPC CIDR is always allowed, so [] works once the VPN is up.
-  # Add a public CIDR only for the first bootstrap; replace [] with a block list, don't uncomment under it:
-  #   pritunl_admin_ingress_cidrs:
-  #     - "203.0.113.10/32"     # a bootstrap/admin address — does NOT gate the VPN itself
-  pritunl_admin_ingress_cidrs: []
-
-  # SSH public keys for bastion + pritunl; add/remove a line and re-apply to grant/revoke a developer.
-  bastion_authorized_keys:
-    - "ssh-ed25519 AAAA... alice@laptop"
-    - "ssh-ed25519 AAAA... bob@laptop"
-  bastion_instance_type: "t3.medium"  # default — runs helm/kubectl/git (t3.medium floor; nano OOMs on helm template)
-  # bastion_key_name: "my-key-pair"     # optional AWS key pair; not needed when using bastion_authorized_keys
-
-  # ── RDS (managed Postgres) ──────────────────────────────────────────────────
-  rds_instance_class:        "db.t4g.micro"   # bump to db.t4g.small (+ multi_az) for prod
-  rds_allocated_storage:     20               # gp3 minimum
-  rds_max_allocated_storage: 50               # storage autoscaling cap (0 disables)
-  rds_engine_version:        "17"
-  rds_multi_az:              false            # set true for prod HA
-  rds_backup_retention_days: 7                # automated backups + PITR
-  # rds_deletion_protection: true             # default true
-  # rds_skip_final_snapshot: false            # default false
-  # rds_force_ssl: false                      # default false; true to require TLS
-
-  # ── AWS Backup (EKS) ─────────────────────────────────────────────────────────
-  # Backs up cluster state + CSI-provisioned PVs (not RDS, which has its own backups). Prod posture below; dev/UAT use weekly / 7 days.
-  backup_enabled: true
-  backup_schedule: "cron(30 18 ? * * *)"   # UTC = 00:00 IST daily (prod). Dev/UAT: "cron(30 18 ? * SUN *)" (weekly).
-  backup_retention_days: 30                # delete_after (prod). Dev/UAT: override to 7 in that env's global-values.yaml.
-  backup_min_retention_days: 7             # vault lock floor; must be <= backup_retention_days (7 also covers the dev/UAT override above)
-  backup_max_retention_days: 35            # vault lock ceiling; must be >= backup_retention_days
-  backup_start_window: 60                  # minutes before an unstarted job is marked failed
-  backup_completion_window: 300            # minutes before a running job is marked failed
-  backup_enable_s3: false                  # only if an S3-backed PVC (not EBS) is in scope
-
-  # Key becomes suffix: <building_block>-<environment>-<account_id>-<key>
-  # The `public` bucket is the ONLY app bucket — the aggregator writes to it.
-  buckets:
-    public:
-      type: private
-      cors_enabled: true
-    # private:
-    #   type: private
-    #   versioning_enabled: true
-
-  cors_max_age_seconds: 3000
-
   # Days campaign exports are kept: S3 lifecycle expiry for campaign-exports/ and the download link TTL (× 86400).
   campaignExportExpiryDays: 1
 
-  bulkUploadRetentionDays: 30
-
-  # Subjects allowed to assume the single app_sa IRSA role (S3 + SES).
-  service_account_subjects:
-    - "system:serviceaccount:aggregator:aggregator-api"
-    - "system:serviceaccount:aggregator:aggregator-worker"
-    # s3-export reuses app_sa for now (full app-bucket access); temporary.
-    - "system:serviceaccount:s3-export:signals-s3-export"
-
   # One mailbox for notification-service, aggregator and keycloak; password is smtp_password.
   smtp_user: *smtp_user
-
-  # CloudWatch observability (Container Insights add-on)
-  enable_cloudwatch_observability: false
-  cloudwatch_enabled_log_types:
-    - api
-    - controllerManager
-    - scheduler
-    # - audit
-    # - authenticator
-  # Retention (days) for the EKS control-plane log group; 0 = never expire (AWS default).
-  cloudwatch_log_retention_in_days: 30
 
   # ── Charts: read as .Values.global.* by the umbrella charts, not by terragrunt ──
   publicHosts: *signals_public_hosts

@@ -13,7 +13,7 @@
 # its own (`SanketikaWorkloadBoundary`, `AcmeWorkloadBoundary`, …) so two teams
 # sharing these modules can never collide on one policy, and nobody creates a
 # second copy of somebody else's. Whatever you pass here goes verbatim into
-# `global.permissions_boundary_policy_name` in <env>/global-values.yaml.
+# `aws.permissions_boundary_policy_name` in deploy/<instance>/infra.yaml.
 #
 # ── What the policy does ─────────────────────────────────────────────────────
 # Deny-only: it allows `*` and denies just the privilege-escalation set (IAM
@@ -160,8 +160,8 @@ if [[ -n "$POLICY_EXISTS" ]]; then
     log "  --verify   compare the live policy against $(basename "$POLICY_DOC")"
     log "  --update   publish a new default version (deliberate, admin-only)"
     log ""
-    log "Nothing else to do: put the name in <env>/global-values.yaml —"
-    log "  permissions_boundary_policy_name: \"$NAME\""
+    log "Nothing else to do: put the name in deploy/<instance>/infra.yaml —"
+    log "  aws: { permissions_boundary_policy_name: \"$NAME\" }"
     exit 0
   fi
 
@@ -213,8 +213,8 @@ aws iam create-policy \
 
 log "done: created $POLICY_ARN"
 log ""
-log "Next: set the name in <env>/global-values.yaml so the modules attach it —"
-log "  _permissions_boundary_policy_name: &permissions_boundary_policy_name \"$NAME\""
+log "Next: set the name in deploy/<instance>/infra.yaml so the modules attach it —"
+log "  aws: { permissions_boundary_policy_name: \"$NAME\" }"
 log ""
 log "Then grant the deploy principal iam:CreateRole (and friends) CONDITIONED on"
 log "this boundary, so roles can only ever be created with it attached:"

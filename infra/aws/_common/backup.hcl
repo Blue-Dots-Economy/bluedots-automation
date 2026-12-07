@@ -1,8 +1,8 @@
 locals {
-  global_vars    = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
-  environment    = local.global_vars.global.environment
-  building_block = local.global_vars.global.building_block
-  aws_region     = local.global_vars.global.cloud_storage_region
+  infra          = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  environment    = local.infra.environment
+  building_block = local.infra.name
+  aws_region     = local.infra.region
 }
 
 terraform {
@@ -25,17 +25,17 @@ inputs = {
 
   eks_cluster_arn = dependency.eks.outputs.cluster_arn
 
-  permissions_boundary_policy_name = lookup(local.global_vars.global, "permissions_boundary_policy_name", null)
+  permissions_boundary_policy_name = try(local.infra.aws.permissions_boundary_policy_name, null)
 
-  # backup_schedule / backup_retention_days have NO real default here — try() only keeps
-  # `terragrunt run --all` from erroring on environments where backup_enabled is still false and
-  # these keys don't exist in global-values.yaml yet. Once backup_enabled is true, the module's
+  # backup.schedule / backup.retention_days have NO real default here — try() only keeps
+  # `terragrunt run --all` from erroring on environments where backup.enabled is still false and
+  # these keys don't exist in infra.yaml yet. Once backup.enabled is true, the module's
   # own precondition rejects "" / 0 with a clear message.
-  backup_schedule           = try(local.global_vars.global.backup_schedule, "")
-  backup_retention_days     = try(local.global_vars.global.backup_retention_days, 0)
-  backup_min_retention_days = lookup(local.global_vars.global, "backup_min_retention_days", 7)
-  backup_max_retention_days = lookup(local.global_vars.global, "backup_max_retention_days", 35)
-  backup_start_window       = lookup(local.global_vars.global, "backup_start_window", 60)
-  backup_completion_window  = lookup(local.global_vars.global, "backup_completion_window", 300)
-  backup_enable_s3          = lookup(local.global_vars.global, "backup_enable_s3", false)
+  backup_schedule           = try(local.infra.backup.schedule, "")
+  backup_retention_days     = try(local.infra.backup.retention_days, 0)
+  backup_min_retention_days = try(local.infra.backup.min_retention_days, 7)
+  backup_max_retention_days = try(local.infra.backup.max_retention_days, 35)
+  backup_start_window       = try(local.infra.backup.start_window, 60)
+  backup_completion_window  = try(local.infra.backup.completion_window, 300)
+  backup_enable_s3          = try(local.infra.backup.include_s3, false)
 }

@@ -58,7 +58,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GLOBAL_VALUES="${GLOBAL_VALUES:-${INSTANCE_DIR:-$PWD}/global-values.yaml}"
+INFRA_VALUES="${INFRA_VALUES:-${INSTANCE_DIR:-$PWD}/infra.yaml}"
+_infra_value() { sed -nE "s/^$1:[[:space:]]*\"?([^\"#]*[^\"#[:space:]])\"?.*/\1/p" "$INFRA_VALUES" | head -1; }
 
 # AmazonEKSClusterAdminPolicy = full admin, matching what the bastion gets and
 # what the manual step granted. AmazonEKSAdminPolicy (no "Cluster") is the
@@ -99,16 +100,13 @@ else
     CLUSTER_NAME="${BASH_REMATCH[3]}"
     : "${AWS_REGION:=${BASH_REMATCH[1]}}"
     log "cluster: $CLUSTER_NAME (from the current kubeconfig context)"
-  elif [[ -f "$GLOBAL_VALUES" ]]; then
-    # Anchors at the top of global-values.yaml; the eks module composes
-    # cluster_name as "${building_block}-${environment}". Quotes optional in YAML,
-    # so strip both. Not a YAML parser — these two lines are fixed by convention
-    # and a mismatch fails loudly at the describe-cluster check below.
-    _bb="$(sed -n 's/^_building_block:[[:space:]]*&building_block[[:space:]]*//p' "$GLOBAL_VALUES" | tr -d '"'"'" | head -1)"
-    _env="$(sed -n 's/^_environment:[[:space:]]*&environment[[:space:]]*//p' "$GLOBAL_VALUES" | tr -d '"'"'" | head -1)"
+  elif [[ -f "$INFRA_VALUES" ]]; then
+    # The eks module names the cluster "<name>-<environment>".
+    _bb="$(_infra_value name)"
+    _env="$(_infra_value environment)"
     if [[ -n "$_bb" && -n "$_env" ]]; then
       CLUSTER_NAME="${_bb}-${_env}"
-      log "cluster: $CLUSTER_NAME (derived from $(basename "$GLOBAL_VALUES") anchors)"
+      log "cluster: $CLUSTER_NAME (derived from $(basename "$INFRA_VALUES"))"
     fi
   fi
 fi
@@ -116,26 +114,17 @@ fi
 if [[ -z "${CLUSTER_NAME:-}" ]]; then
   log "ERROR: could not determine the cluster name."
   log "       No CLUSTER_NAME set, no EKS kubeconfig context, and no readable"
-  log "       $GLOBAL_VALUES. Pass it explicitly:"
+  log "       $INFRA_VALUES. Pass it explicitly:"
   log "         CLUSTER_NAME=<name> $0"
   exit 1
 fi
 
-# Region: explicit env -> the context ARN parsed above -> global-values.yaml ->
-# whatever the CLI resolves on its own (profile / AWS_DEFAULT_REGION).
-#
-# `global.cloud_storage_region` is a YAML ALIAS (*cloud_storage_region), not a
-# literal — everything under `global:` references the anchors at the top of the
-# file. So read the ANCHOR definition, which is the only place the real string
-# lives. Sanity-checked against the region shape rather than trusted blindly:
-# a stray `*alias` reaching the AWS CLI produces a confusing endpoint error
-# instead of a clean fall-through to the CLI's own region resolution.
-if [[ -z "${AWS_REGION:-}" && -f "$GLOBAL_VALUES" ]]; then
-  _r="$(sed -n 's/^_cloud_storage_region:[[:space:]]*&cloud_storage_region[[:space:]]*//p' \
-          "$GLOBAL_VALUES" | tr -d '"'"'"'' | head -1)"
+# Region: explicit env -> the context ARN parsed above -> infra.yaml -> the CLI's own resolution.
+if [[ -z "${AWS_REGION:-}" && -f "$INFRA_VALUES" ]]; then
+  _r="$(_infra_value region)"
   if [[ "$_r" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]$ ]]; then
     AWS_REGION="$_r"
-    log "region:  $AWS_REGION (from $(basename "$GLOBAL_VALUES"))"
+    log "region:  $AWS_REGION (from $(basename "$INFRA_VALUES"))"
   fi
 fi
 if [[ -n "${AWS_REGION:-}" ]]; then

@@ -1,25 +1,19 @@
 locals {
-  global_vars    = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
-  environment    = local.global_vars.global.environment
-  building_block = local.global_vars.global.building_block
-  aws_region     = local.global_vars.global.cloud_storage_region
-  instance_type  = try(local.global_vars.global.pritunl_instance_type, "t3.small")
+  infra          = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  environment    = local.infra.environment
+  building_block = local.infra.name
+  aws_region     = local.infra.region
+  instance_type  = try(local.infra.aws.vpn_instance_type, "t3.small")
   # Shares the deployment's admin key pair (the one created for the bastion) so you can
   # SSH in for the one-time Pritunl setup. null = no SSH access to the Pritunl host.
-  key_name = try(local.global_vars.global.bastion_key_name, null)
+  key_name = try(local.infra.aws.key_pair_name, null)
   # Same public-key list as the bastion — lets the same developers SSH in for setup.
-  authorized_keys = try(local.global_vars.global.bastion_authorized_keys, [])
+  authorized_keys = try(local.infra.bastion.authorized_keys, [])
   # Two lists, because 1194 and 22/443 are different risks — see modules/pritunl/variables.tf.
   # 1194 is open by default: Pritunl authenticates each connection with a per-user certificate,
   # so a source-IP gate there only locks out home/mobile users whose ISP lease moved.
-  vpn_ingress_cidrs = try(local.global_vars.global.pritunl_vpn_ingress_cidrs, ["0.0.0.0/0"])
-  # SSH + the web admin UI. Falls back to the legacy single-list key so an <env>/global-values.yaml
-  # written before the split keeps its curated office CIDRs on the admin ports (and only there) with
-  # no edit. The VPC CIDR is added inside the module, so [] still leaves both reachable over the VPN.
-  admin_ingress_cidrs = try(
-    local.global_vars.global.pritunl_admin_ingress_cidrs,
-    try(local.global_vars.global.pritunl_ingress_cidrs, []),
-  )
+  vpn_ingress_cidrs = try(local.infra.vpn.ingress_cidrs, ["0.0.0.0/0"])
+  admin_ingress_cidrs = try(local.infra.vpn.admin_ingress_cidrs, [])  # SSH + admin UI; the VPC CIDR is added in the module
 }
 
 terraform {
@@ -52,8 +46,8 @@ inputs = {
   # Name of an IAM policy in this account attached as the permissions boundary on every role
   # this module creates. Optional: absent/empty attaches none. See modules/<m>/variables.tf.
   # try(..., null) not lookup(..., ""): null means the key is ABSENT (a
-  # global-values.yaml written before the boundary existed), "" means an
+  # infra.yaml written before the boundary existed), "" means an
   # operator deliberately chose no boundary. Both attach nothing, but only the
   # first is a mistake — the module warns on it via a check block.
-  permissions_boundary_policy_name = try(local.global_vars.global.permissions_boundary_policy_name, null)
+  permissions_boundary_policy_name = try(local.infra.aws.permissions_boundary_policy_name, null)
 }

@@ -37,7 +37,7 @@ variable "permissions_boundary_policy_name" {
 # ---------------------------------------------------------------------------------------------------------------------
 # Schedule / retention — no defaults asserted here on purpose. Prod and dev/UAT cadence and
 # retention differ, so the module itself takes no position; set explicitly per environment in
-# global-values.yaml.
+# infra.yaml (backup.*).
 # ---------------------------------------------------------------------------------------------------------------------
 
 variable "backup_schedule" {

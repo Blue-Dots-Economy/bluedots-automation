@@ -140,13 +140,13 @@ resource "aws_backup_vault_lock_configuration" "eks" {
   lifecycle {
     precondition {
       condition     = var.backup_min_retention_days <= var.backup_retention_days && var.backup_retention_days <= var.backup_max_retention_days
-      error_message = "backup_retention_days (${var.backup_retention_days}) must sit between backup_min_retention_days (${var.backup_min_retention_days}) and backup_max_retention_days (${var.backup_max_retention_days}) — otherwise every backup job fails against this vault's lock. Fix the values in global-values.yaml."
+      error_message = "backup_retention_days (${var.backup_retention_days}) must sit between backup_min_retention_days (${var.backup_min_retention_days}) and backup_max_retention_days (${var.backup_max_retention_days}) — otherwise every backup job fails against this vault's lock. Fix backup.* in infra.yaml."
     }
   }
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Backup plan — one rule, schedule/retention entirely driven by global-values.yaml so the same
+# Backup plan — one rule, schedule/retention entirely driven by infra.yaml so the same
 # module serves a daily-prod / weekly-dev/UAT split without forking. No cold_storage_after: AWS
 # requires delete_after >= cold_storage_after + 90, which no retention value under discussion for
 # this fleet clears — warm storage only.
@@ -173,7 +173,7 @@ resource "aws_backup_plan" "eks" {
   lifecycle {
     precondition {
       condition     = var.backup_retention_days > 0 && var.backup_schedule != ""
-      error_message = "backup_schedule and backup_retention_days must both be set explicitly in global-values.yaml before backup_enabled is turned on — there is no default."
+      error_message = "backup.schedule and backup.retention_days must both be set explicitly in infra.yaml before backup.enabled is turned on — there is no default."
     }
   }
 }

@@ -1,12 +1,12 @@
 locals {
-  global_vars    = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
-  environment    = local.global_vars.global.environment
-  building_block = local.global_vars.global.building_block
-  aws_region     = local.global_vars.global.cloud_storage_region
+  infra          = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  environment    = local.infra.environment
+  building_block = local.infra.name
+  aws_region     = local.infra.region
   # Optional AWS key pair; null when access is granted via authorized_keys (the default path).
-  key_name        = try(local.global_vars.global.bastion_key_name, null)
-  authorized_keys = try(local.global_vars.global.bastion_authorized_keys, [])
-  instance_type   = try(local.global_vars.global.bastion_instance_type, "t3.medium")
+  key_name        = try(local.infra.aws.key_pair_name, null)
+  authorized_keys = try(local.infra.bastion.authorized_keys, [])
+  instance_type   = try(local.infra.aws.bastion_instance_type, "t3.medium")
 }
 
 terraform {
@@ -47,8 +47,8 @@ inputs = {
   # Name of an IAM policy in this account attached as the permissions boundary on every role
   # this module creates. Optional: absent/empty attaches none. See modules/<m>/variables.tf.
   # try(..., null) not lookup(..., ""): null means the key is ABSENT (a
-  # global-values.yaml written before the boundary existed), "" means an
+  # infra.yaml written before the boundary existed), "" means an
   # operator deliberately chose no boundary. Both attach nothing, but only the
   # first is a mistake — the module warns on it via a check block.
-  permissions_boundary_policy_name = try(local.global_vars.global.permissions_boundary_policy_name, null)
+  permissions_boundary_policy_name = try(local.infra.aws.permissions_boundary_policy_name, null)
 }

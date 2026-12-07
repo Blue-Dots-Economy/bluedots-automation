@@ -1,0 +1,124 @@
+# Cloud infrastructure for this instance, read by ../provision_infra.sh <cloud>.
+# Top-level sections are cloud-neutral; cloud-specific names live under the cloud's own block (aws:).
+
+name: "purple-dots"     # prefix of every cloud resource: <name>-<environment>-...
+environment: "dev"      # 1-9 lowercase letters/digits
+region: "ap-south-1"
+
+network:
+  create: true                # false = use an existing network (set vpc_id + subnet ids)
+  # vpc_id: ""
+  # private_subnet_ids: []
+  # public_subnet_ids: []
+  cidr: "10.0.0.0/22"         # /16 to /22
+  nat_gateway: true
+  # ingress_cidrs: ["0.0.0.0/0"]   # allowed HTTP/HTTPS sources
+  # Each subnet defaults to /24 and cidr_netnum is its block index (/22: 0..3); with prefix_length, blocks of that size.
+  subnet_config:
+    public-a:
+      type: public
+      availability_zone: "a"
+      cidr_netnum: 1
+      prefix_length: 24
+    public-b:
+      type: public
+      availability_zone: "b"
+      cidr_netnum: 2
+      prefix_length: 24
+    # Private subnets for the RDS DB subnet group (RDS needs ≥2 AZs). Sized /28 here
+    # (11 usable IPs — plenty for RDS). Remove `prefix_length: 28` to make them /24.
+    private-a:
+      type: private
+      availability_zone: "a"
+      cidr_netnum: 0
+      prefix_length: 28
+    private-b:
+      type: private
+      availability_zone: "b"
+      cidr_netnum: 1
+      prefix_length: 28
+    # ── Private EKS node subnets ─────────────────────────────────────────────
+    private-eks-a:
+      type: private
+      availability_zone: "a"
+      cidr_netnum: 3
+      prefix_length: 24
+    private-eks-b:
+      type: private
+      availability_zone: "b"
+      cidr_netnum: 4
+      prefix_length: 24
+
+cluster:
+  version: "1.35"
+  node_disk_gb: 40
+  nodes_min: 2              # 2 for multi-zone (one node per zone)
+  nodes_max: 6
+  # nodes_desired: 3
+  # Pin nodes to subnet(s); disks are zone-locked, so a single-node cluster stays in one zone.
+  # node_subnets: ["private-eks-a"]
+  public_endpoint: false    # cluster API reachable from the internet
+  private_endpoint: true
+
+database:
+  version: "17"
+  storage_gb: 20
+  max_storage_gb: 50        # storage autoscaling cap (0 disables)
+  multi_az: false           # true for prod HA
+  backup_days: 7            # automated backups + point-in-time restore
+  # deletion_protection: true
+  # skip_final_snapshot: false
+  # force_ssl: false
+
+# Cluster backups (state + volumes; the database has its own). Prod below; dev/UAT use weekly / 7 days.
+backup:
+  enabled: true
+  schedule: "cron(30 18 ? * * *)"   # UTC = 00:00 IST daily. Dev/UAT: "cron(30 18 ? * SUN *)"
+  retention_days: 30
+  min_retention_days: 7     # vault lock floor, <= retention_days
+  max_retention_days: 35    # vault lock ceiling, >= retention_days
+  start_window: 60          # minutes
+  completion_window: 300    # minutes
+  include_s3: false
+
+vpn:
+  enabled: true
+  ingress_cidrs: ["0.0.0.0/0"]   # VPN port; each user's certificate is the access control
+  admin_ingress_cidrs: []        # SSH + admin UI; the VPC is always allowed, add a public CIDR only to bootstrap
+
+bastion:
+  enabled: true
+  # SSH keys for bastion + VPN hosts; add/remove a line and re-apply to grant/revoke.
+  authorized_keys:
+    - "ssh-ed25519 AAAA... alice@laptop"
+    - "ssh-ed25519 AAAA... bob@laptop"
+
+storage:
+  # Bucket name: <name>-<environment>-<account_id>-<key>; `public` is the app bucket.
+  buckets:
+    public:
+      type: private
+      cors_enabled: true
+  cors_max_age_seconds: 3000
+  bulk_upload_retention_days: 30
+
+aws:
+  # IAM policy name used as the permissions boundary on every role; "" = none needed.
+  # Create it once per account with scripts/create-permissions-boundary.sh --name <PolicyName>.
+  permissions_boundary_policy_name: ""
+  node_instance_type: "m6a.xlarge"
+  node_capacity_type: "ON_DEMAND"
+  # ebs_csi_addon_version: "v1.28.0-eksbuild.1"
+  database_instance_class: "db.t4g.micro"   # db.t4g.small (+ multi_az) for prod
+  vpn_instance_type: "t3.small"             # MongoDB needs ~1 GB RAM
+  bastion_instance_type: "t3.medium"        # runs helm/kubectl; smaller OOMs on helm template
+  # key_pair_name: "my-key-pair"            # optional; not needed with bastion.authorized_keys
+  # Service accounts allowed to use the app IAM role (S3 + SES).
+  service_account_subjects:
+    - "system:serviceaccount:aggregator:aggregator-api"
+    - "system:serviceaccount:aggregator:aggregator-worker"
+    - "system:serviceaccount:s3-export:signals-s3-export"
+  cloudwatch:
+    enabled: false
+    log_types: [api, controllerManager, scheduler]   # also: audit, authenticator
+    log_retention_days: 30

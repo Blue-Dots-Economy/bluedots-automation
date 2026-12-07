@@ -1,9 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-# Check if global-values.yaml exists
-if [[ ! -f "global-values.yaml" ]]; then
-  echo "Error: global-values.yaml file does not exist!"
+if [[ ! -f "infra.yaml" ]]; then
+  echo "Error: infra.yaml does not exist; run this from deploy/<instance>."
   exit 1
 fi
 
@@ -25,21 +24,13 @@ if ! aws sts get-caller-identity &> /dev/null; then
   exit 1
 fi
 
-# Read values from global-values.yaml.
-# global-values.yaml stores each value once as a YAML anchor (&environment) and
-# references it as an alias (environment: *environment). mikefarah yq does NOT
-# resolve aliases when selecting a node directly — it returns the literal text
-# "*environment". explode(.) expands all anchors/aliases first so we get the
-# real value ("prod"). (Terragrunt's yamldecode resolves aliases natively, so
-# only these yq reads need it.)
-building_block=$(yq -r 'explode(.) | .global.building_block' global-values.yaml)
-environment_name=$(yq -r 'explode(.) | .global.environment' global-values.yaml)
-aws_region=$(yq -r 'explode(.) | .global.cloud_storage_region' global-values.yaml)
+building_block=$(yq -r '.name // ""' infra.yaml)
+environment_name=$(yq -r '.environment // ""' infra.yaml)
+aws_region=$(yq -r '.region // ""' infra.yaml)
 
 # Validate required values
 if [[ -z "$building_block" || -z "$environment_name" || -z "$aws_region" ]]; then
-  echo "Error: Unable to extract required values from global-values.yaml"
-  echo "Ensure building_block, environment, and cloud_storage_region are set"
+  echo "Error: name, environment and region must be set in infra.yaml"
   exit 1
 fi
 

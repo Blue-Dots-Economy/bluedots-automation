@@ -1,6 +1,7 @@
 locals {
   global_vars          = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
-  cloud_storage_region = local.global_vars.global.cloud_storage_region
+  infra                = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  cloud_storage_region = local.infra.region
 
   # ── Signals hosts (host-routed served binding) ─────────────────────────────
   # signals_public_hosts is the SOLE source of the served hostnames (UI + /api).

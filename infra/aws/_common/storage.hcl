@@ -1,8 +1,9 @@
 locals {
   global_vars     = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
-  environment     = local.global_vars.global.environment
-  building_block  = local.global_vars.global.building_block
-  aws_region      = local.global_vars.global.cloud_storage_region
+  infra           = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  environment     = local.infra.environment
+  building_block  = local.infra.name
+  aws_region      = local.infra.region
 
   # Domain buckets should be reachable from. Drives both the CORS allow-list and the
   # public-read aws:Referer scope so buckets are NOT open to "*".
@@ -21,7 +22,7 @@ inputs = {
   environment          = local.environment
   building_block       = local.building_block
   aws_region           = local.aws_region
-  cors_max_age_seconds = lookup(local.global_vars.global, "cors_max_age_seconds", 3000)
+  cors_max_age_seconds = try(local.infra.storage.cors_max_age_seconds, 3000)
 
   # Restrict cross-origin + public-read access to the aggregator domain only (never "*").
   cors_allowed_origins = local.cors_allowed_origins
@@ -32,20 +33,20 @@ inputs = {
   # (× 86400) in helm, so the S3 file expiry and the download-link expiry stay in lockstep.
   campaign_export_expiry_days = lookup(local.global_vars.global, "campaignExportExpiryDays", 1)
 
-  bulk_upload_retention_days = lookup(local.global_vars.global, "bulkUploadRetentionDays", 30)
+  bulk_upload_retention_days = try(local.infra.storage.bulk_upload_retention_days, 30)
 
   # Bucket-wide cleanup of orphaned multipart parts (billed but unreachable). Separate knob
   # because it is NOT prefix-scoped and is unrelated to PII retention — see the storage module.
-  abort_incomplete_multipart_days = lookup(local.global_vars.global, "abortIncompleteMultipartDays", 7)
+  abort_incomplete_multipart_days = try(local.infra.storage.abort_incomplete_multipart_days, 7)
 
   # Which `buckets` entry is THE application bucket (feeds global.s3.bucket and the
   # app_sa S3 policy). Default "public" for backward compatibility; set
-  # global.app_bucket_key to match whatever key this environment actually uses.
-  app_bucket_key = lookup(local.global_vars.global, "app_bucket_key", "public")
+  # storage.app_bucket_key to match whatever key this environment actually uses.
+  app_bucket_key = try(local.infra.storage.app_bucket_key, "public")
 
-  # Bucket definitions — override in global-values.yaml under global.buckets
+  # Bucket definitions — set in infra.yaml under storage.buckets
   # Each entry: { type = "public"|"private", versioning_enabled = bool, cors_enabled = bool }
-  buckets = lookup(local.global_vars.global, "buckets", {
+  buckets = try(local.infra.storage.buckets, {
     public = {
       type         = "private"
       cors_enabled = true

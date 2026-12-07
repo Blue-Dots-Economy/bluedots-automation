@@ -225,7 +225,7 @@ resource "aws_eip_association" "pritunl" {
   allocation_id = aws_eip.pritunl.id
 }
 
-# Warns (does not fail) when the key is absent from <env>/global-values.yaml, as it
+# Warns (does not fail) when the key is absent from deploy/<instance>/infra.yaml, as it
 # is in every per-deployment branch written before the boundary existed. Absent
 # silently attaches no boundary, and in an account whose iam:CreateRole grant is
 # conditioned on one the next role creation fails with "no identity-based policy
@@ -234,6 +234,6 @@ resource "aws_eip_association" "pritunl" {
 check "permissions_boundary_configured" {
   assert {
     condition     = var.permissions_boundary_policy_name != null
-    error_message = "permissions_boundary_policy_name is not set in global-values.yaml — no permissions boundary will be attached. Set it to your account's boundary policy name, or to \"\" to state explicitly that this account needs none."
+    error_message = "aws.permissions_boundary_policy_name is not set in infra.yaml — no permissions boundary will be attached. Set it to your account's boundary policy name, or to \"\" to state explicitly that this account needs none."
   }
 }
