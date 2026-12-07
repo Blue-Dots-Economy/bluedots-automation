@@ -157,6 +157,10 @@ affinity: {}
 # Runtime config.js values injected as window.__DPG_UI_CONFIG__.
 # Rendered into a ConfigMap and mounted at /usr/share/nginx/html/config.js,
 # overriding the image default.
+# Mappls web (browser) key → runtimeConfig.VITE_MAP_PROVIDER_API_KEY, set only
+# when runtimeConfig.VITE_MAP_PROVIDER is mappls (signals-dpg#954).
+mapplsWebKey: ""
+
 runtimeConfig:
   VITE_API_URL: ""
   VITE_API_URLS: ""

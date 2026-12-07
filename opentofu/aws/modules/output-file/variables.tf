@@ -210,6 +210,23 @@ variable "aggregator_google_maps_api_key" {
   default     = "UPDATE_THIS_VALUE"
 }
 
+# Mappls (MapmyIndia) keys, used only when the map provider is mappls
+# (signals-dpg#954). The web key goes to both browsers, so whitelist the signals
+# hosts and the aggregator host on it; the cloud key stays on the servers.
+variable "mappls_web_key" {
+  description = "Mappls web (browser) key → signals ui VITE_MAP_PROVIDER_API_KEY and aggregator web MAPPLS_WEB_KEY. Whitelist the signals and aggregator public hosts."
+  type        = string
+  sensitive   = true
+  default     = "UPDATE_THIS_VALUE"
+}
+
+variable "mappls_cloud_key" {
+  description = "Mappls cloud (server) key with the coordinates add-on → signals api and aggregator web MAP_PROVIDER_API_KEY."
+  type        = string
+  sensitive   = true
+  default     = "UPDATE_THIS_VALUE"
+}
+
 # Discord webhooks stay URL-shaped: Alertmanager validates webhook_url as a URL
 # at config load, so a bare placeholder would break the alertmanager config.
 variable "discord_critical_webhook" {

@@ -239,6 +239,10 @@ extraEnv: []
 
 # Secrets rendered into a Secret resource and loaded via envFrom.
 # Leave blank ("") to omit a key.
+# Mappls cloud (server) key → Secret MAP_PROVIDER_API_KEY, set only when
+# config.MAP_PROVIDER is mappls (signals-dpg#954).
+mapplsCloudKey: ""
+
 secrets:
   # If create=false, point existingSecret at a pre-created Secret containing
   # the same keys.
