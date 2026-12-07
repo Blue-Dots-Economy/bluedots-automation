@@ -71,18 +71,20 @@ data:
 {{- with .Values.mapProvider }}
   MAP_PROVIDER: {{ . | quote }}
 {{- end }}
-{{- if eq (.Values.mapProvider | default "") "mappls" }}
+{{- if eq (.Values.mapProvider | default "" | toString | lower) "mappls" }}
 {{- $mapplsWebKey := .Values.mapplsWebKey | default "" }}
 {{- if and $mapplsWebKey (ne $mapplsWebKey "UPDATE_THIS_VALUE") }}
   MAPPLS_WEB_KEY: {{ $mapplsWebKey | quote }}
 {{- end }}
-{{- with .Values.geoPlace.perMinute }}
-  GEO_PLACE_PER_MINUTE: {{ . | quote }}
+{{- /* Numbers via int64 so 1000000 doesn't render as 1e+06. */ -}}
+{{- $gp := .Values.geoPlace | default dict }}
+{{- with $gp.perMinute }}
+  GEO_PLACE_PER_MINUTE: {{ ternary . (int64 .) (kindIs "string" .) | toString | quote }}
 {{- end }}
-{{- with .Values.geoPlace.dailyCap }}
-  GEO_PLACE_DAILY_CAP: {{ . | quote }}
+{{- with $gp.dailyCap }}
+  GEO_PLACE_DAILY_CAP: {{ ternary . (int64 .) (kindIs "string" .) | toString | quote }}
 {{- end }}
-{{- with .Values.geoPlace.timeoutMs }}
-  GEO_PLACE_TIMEOUT_MS: {{ . | quote }}
+{{- with $gp.timeoutMs }}
+  GEO_PLACE_TIMEOUT_MS: {{ ternary . (int64 .) (kindIs "string" .) | toString | quote }}
 {{- end }}
 {{- end }}

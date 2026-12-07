@@ -71,7 +71,7 @@ spec:
                   name: {{ include "web.secretName" . }}
                   key: BFF_SERVICE_CLIENT_SECRET
             {{- /* Mappls cloud key, only for mapProvider mappls. */}}
-            {{- if eq (.Values.mapProvider | default "") "mappls" }}
+            {{- if eq (.Values.mapProvider | default "" | toString | lower) "mappls" }}
             - name: MAP_PROVIDER_API_KEY
               valueFrom:
                 secretKeyRef:

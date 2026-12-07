@@ -210,6 +210,16 @@ Set in `opentofu/aws/<env>/global-values.yaml` (anchors) unless noted.
 
   Both are rendered only when the provider is `mappls`, so a Google deployment is
   unaffected. Optional aggregator limits: `web.geoPlace.{perMinute,dailyCap,timeoutMs}`.
+
+  An existing `global-values.yaml` that predates the `_map_provider` anchor must
+  also reference it in three places, or adding the anchor changes nothing:
+  `api.config.MAP_PROVIDER: *map_provider`, `ui.runtimeConfig.VITE_MAP_PROVIDER:
+  *map_provider` (replacing the literal `"google-maps"`) and
+  `web.mapProvider: *map_provider`.
+
+  With an operator-managed Secret (signals `api.secrets.create: false`, or
+  aggregator `global.existingSecret` / `secrets.existingSecret`) the charts do not
+  inject the cloud key — add `MAP_PROVIDER_API_KEY` to that Secret yourself.
 - **Other** — `_alert_email`, `_aggregator_admin_emails`,
   `global.orgHierarchyEnabled` (default `true`).
 

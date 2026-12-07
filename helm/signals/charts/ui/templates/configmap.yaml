@@ -11,7 +11,7 @@ data:
   config.js: |
     {{- $rc := deepCopy (.Values.runtimeConfig | default dict) }}
     {{- $mapplsWebKey := .Values.mapplsWebKey | default "" }}
-    {{- if and (eq (toString ($rc.VITE_MAP_PROVIDER | default "")) "mappls") $mapplsWebKey (ne $mapplsWebKey "UPDATE_THIS_VALUE") }}
+    {{- if and (eq (lower (toString ($rc.VITE_MAP_PROVIDER | default ""))) "mappls") $mapplsWebKey (ne $mapplsWebKey "UPDATE_THIS_VALUE") }}
     {{- $_ := set $rc "VITE_MAP_PROVIDER_API_KEY" $mapplsWebKey }}
     {{- end }}
     {{- if .Values.hostBindings }}
