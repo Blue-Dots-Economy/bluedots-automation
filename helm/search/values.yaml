@@ -1,0 +1,13 @@
+global:
+  publicHost: dpg.example.com  # the instance's global-values.yaml sets the real hosts
+  publicHosts: []
+  keycloak:
+    realm: ""
+    publicBaseUrl: ""
+    internalBaseUrl: http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth
+
+search:
+  enabled: true
+
+search-embeddings:
+  enabled: true

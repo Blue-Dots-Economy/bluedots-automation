@@ -23,7 +23,7 @@ GLOBAL_VALUES="${GLOBAL_VALUES:-$SCRIPT_DIR/global-values.yaml}"
 APP_CONFIGS="${APP_CONFIGS:-$SCRIPT_DIR/app-configs.yaml}"
 APP_CONFIGS_DIR="$SCRIPT_DIR/app-configs"
 # Optional per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml when present, passed right after global-values.yaml.
-for _rel in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
+for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export; do
     _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
     if [[ -f "$SCRIPT_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$SCRIPT_DIR/$_rel-overrides.yaml"; fi
 done
@@ -64,6 +64,8 @@ EXTRA_HELM_ARGS="${EXTRA_HELM_ARGS:-}"
 # Namespaces.
 CS_NS="${CS_NS:-common-services}"
 SIGNALS_NS="${SIGNALS_NS:-signals}"
+NOTIF_NS="${NOTIF_NS:-notification-service}"
+SEARCH_NS="${SEARCH_NS:-search}"
 AGG_NS="${AGG_NS:-aggregator}"
 MON_NS="${MON_NS:-monitoring}"
 CM_NS="${CM_NS:-campaign-manager}"
@@ -75,6 +77,8 @@ KC_NS="${KC_NS:-$CS_NS}"
 # Helm release names.
 CS_REL="${CS_REL:-common-services}"
 SIGNALS_REL="${SIGNALS_REL:-signals}"
+NOTIF_REL="${NOTIF_REL:-notification-service}"  # also the Service name keycloak and the signals api call
+SEARCH_REL="${SEARCH_REL:-search}"
 AGG_REL="${AGG_REL:-aggregator}"
 MON_REL="${MON_REL:-monitoring}"
 KC_REL="${KC_REL:-keycloak}"
@@ -84,6 +88,8 @@ S3E_REL="${S3E_REL:-s3-export}"
 # Chart directories.
 CS_DIR="$REPO_ROOT/helm/common-services"
 SIGNALS_DIR="$REPO_ROOT/helm/signals"
+NOTIF_DIR="$REPO_ROOT/helm/notification-service"
+SEARCH_DIR="$REPO_ROOT/helm/search"
 AGG_DIR="$REPO_ROOT/helm/aggregator"
 MON_DIR="$REPO_ROOT/helm/monitoring"
 KC_DIR="$REPO_ROOT/helm/keycloak"
@@ -224,10 +230,10 @@ function destroy_tf_resources() {
 }
 
 # ═══ helm: namespaces + image-pull secret ═════════════════════════════════════
-# Create the 3 namespaces (common-services, signals, aggregator) if missing.
+# Create the app namespaces if missing.
 function create_namespaces() {
-    echo -e "\nCreating namespaces: $CS_NS $SIGNALS_NS $AGG_NS"
-    for ns in "$CS_NS" "$SIGNALS_NS" "$AGG_NS"; do
+    echo -e "\nCreating namespaces: $CS_NS $NOTIF_NS $SIGNALS_NS $SEARCH_NS $AGG_NS"
+    for ns in "$CS_NS" "$NOTIF_NS" "$SIGNALS_NS" "$SEARCH_NS" "$AGG_NS"; do
         kubectl get ns "$ns" >/dev/null 2>&1 || kubectl create ns "$ns"
     done
 }
@@ -247,7 +253,7 @@ function create_image_pull_secret() {
     local namespaces=("${3:-}")
     if [[ -z "${3:-}" ]]; then
         namespaces=()
-        for ns in "$CS_NS" "$SIGNALS_NS" "$AGG_NS" "$CM_NS" "$S3E_NS"; do
+        for ns in "$CS_NS" "$NOTIF_NS" "$SIGNALS_NS" "$SEARCH_NS" "$AGG_NS" "$CM_NS" "$S3E_NS"; do
             kubectl get ns "$ns" >/dev/null 2>&1 && namespaces+=("$ns")
         done
     fi
@@ -466,6 +472,9 @@ function use_app_configs() {
           "$h"/signals/charts/ui/files/reference/*.json "$h"/aggregator/charts/web/files/reference/*.json \
           "$h"/aggregator/files/consent/consent.json "$h"/aggregator/files/network-config/aggregator.config.yaml
     cp -R "$APP_CONFIGS_DIR/signals" "$APP_CONFIGS_DIR/aggregator" "$h/"
+    mkdir -p "$h/search/charts/search/files/networks"  # search indexes the same network schemas
+    rm -f "$h"/search/charts/search/files/networks/*.json
+    cp "$h"/signals/charts/api/files/networks/*.json "$h/search/charts/search/files/networks/"
     echo "App configs: $(grep '^schemas=' "$APP_CONFIGS_DIR/SOURCE")"
     APP_CONFIGS_APPLIED=1
 }
@@ -496,6 +505,19 @@ function deploy_keycloak() {
         --wait --timeout 10m
 }
 
+function deploy_notification_service() {
+    echo -e "\nDeploying notification-service"
+    helm upgrade --install "$NOTIF_REL" "$NOTIF_DIR" \
+        -n "$NOTIF_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" \
+        -f "$GLOBAL_IMAGES" \
+        -f "$GLOBAL_VALUES" ${OV_NOTIFICATION_SERVICE:+-f "$OV_NOTIFICATION_SERVICE"} \
+        -f "$GLOBAL_CLOUD_VALUES" \
+        -f "$GLOBAL_SECRETS" \
+        $EXTRA_HELM_ARGS \
+        --wait --timeout 10m
+}
+
 function deploy_signals() {
     echo -e "\nDeploying signals"
     use_app_configs
@@ -504,6 +526,21 @@ function deploy_signals() {
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
         -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} \
+        -f "$GLOBAL_CLOUD_VALUES" \
+        -f "$GLOBAL_SECRETS" \
+        $EXTRA_HELM_ARGS \
+        --wait --timeout 10m
+}
+
+# After signals: the search worker needs the item_search table the signals migrate job creates.
+function deploy_search() {
+    echo -e "\nDeploying search"
+    use_app_configs
+    helm upgrade --install "$SEARCH_REL" "$SEARCH_DIR" \
+        -n "$SEARCH_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" \
+        -f "$GLOBAL_IMAGES" \
+        -f "$GLOBAL_VALUES" ${OV_SEARCH:+-f "$OV_SEARCH"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $EXTRA_HELM_ARGS \
@@ -592,18 +629,20 @@ function deploy_s3_exporter() {
 
 # ═══ helm: deploy everything ══════════════════════════════════════════════════
 # 3) Full stack, in dependency order: namespaces+secrets → common-services →
-#    signals → aggregator → campaign-manager.
+#    keycloak → notification-service → signals → search → aggregator → campaign-manager.
 function deploy_all_services() {
     preflight
     create_namespaces_and_secrets
     deploy_monitoring
     deploy_common_services
     deploy_keycloak
+    deploy_notification_service
     deploy_signals
+    deploy_search
     deploy_aggregator
     deploy_campaign_manager
     fix_acme_issuer_uri
-    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, signals, aggregator, campaign-manager"
+    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, notification-service, signals, search, aggregator, campaign-manager"
 }
 
 # cert-manager v1.20.2 bug (cert-manager/cert-manager#7846): the controller
@@ -643,7 +682,7 @@ function fix_acme_issuer_uri() {
     # Orders/challenges created during the loop are signed with a bad kid and
     # can't recover; delete the whole chain (incl. certs + secrets) so
     # ingress-shim recreates everything against the now-stable account.
-    for ns in "$SIGNALS_NS" "$AGG_NS"; do
+    for ns in "$SIGNALS_NS" "$SEARCH_NS" "$AGG_NS"; do
         kubectl delete order,certificaterequest,challenge,certificate -n "$ns" --all --ignore-not-found 2>/dev/null || true
         kubectl delete secret -n "$ns" --field-selector type=kubernetes.io/tls --ignore-not-found 2>/dev/null || true
     done
@@ -705,6 +744,18 @@ function cleanup_cert_manager_leftovers() {
     kubectl delete secret letsencrypt-prod-account-key -n "$CS_NS" --ignore-not-found 2>/dev/null || true
 }
 
+function destroy_search() {
+    echo -e "\nDestroying search"
+    helm uninstall "$SEARCH_REL" -n "$SEARCH_NS" || true
+    kubectl delete namespace "$SEARCH_NS" --wait=true --timeout=120s || true
+}
+
+function destroy_notification_service() {
+    echo -e "\nDestroying notification-service"
+    helm uninstall "$NOTIF_REL" -n "$NOTIF_NS" || true
+    kubectl delete namespace "$NOTIF_NS" --wait=true --timeout=120s || true
+}
+
 function destroy_signals() {
     echo -e "\nDestroying signals"
     helm uninstall "$SIGNALS_REL" -n "$SIGNALS_NS" || true
@@ -712,10 +763,12 @@ function destroy_signals() {
 }
 
 # ═══ helm: cleanup everything ═════════════════════════════════════════════════
-# 5) Tear down all 4 in reverse dependency order.
+# 5) Tear down everything in reverse dependency order.
 function cleanup_all_services() {
     destroy_aggregator
+    destroy_search
     destroy_signals
+    destroy_notification_service
     destroy_keycloak
     destroy_common_services
     destroy_monitoring
@@ -743,11 +796,13 @@ function preflight() {
     echo "config  : $GLOBAL_VALUES (user-edited non-secret config)"
 }
 
-# helm lint all 6 charts.
+# helm lint every chart.
 function lint() {
     helm lint "$MON_DIR"
     helm lint "$CS_DIR"
+    helm lint "$NOTIF_DIR"
     helm lint "$SIGNALS_DIR"
+    helm lint "$SEARCH_DIR"
     # Keycloak guards its secrets the same way the aggregator does, AND requires a
     # realm name with no literal default (the realm is per-instance). Static
     # renders have neither, so supply both.
@@ -777,7 +832,7 @@ function lint() {
     helm lint "$S3E_DIR"
 }
 
-# helm --dry-run all 6 charts against the current cluster (renders + server-side checks,
+# helm --dry-run every chart against the current cluster (renders + server-side checks,
 # installs nothing). Runs preflight first.
 function dry_run() {
     preflight
@@ -790,8 +845,12 @@ function dry_run() {
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$KC_REL" "$KC_DIR" -n "$KC_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_KEYCLOAK:+-f "$OV_KEYCLOAK"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+    helm upgrade --install "$NOTIF_REL" "$NOTIF_DIR" -n "$NOTIF_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_NOTIFICATION_SERVICE:+-f "$OV_NOTIFICATION_SERVICE"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+    helm upgrade --install "$SEARCH_REL" "$SEARCH_DIR" -n "$SEARCH_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SEARCH:+-f "$OV_SEARCH"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$AGG_REL" "$AGG_DIR" -n "$AGG_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$CM_REL" "$CM_DIR" -n "$CM_NS" --create-namespace \
@@ -803,7 +862,7 @@ function dry_run() {
 #   - CI can only `helm lint` signals (its `helm template` needs the network
 #     schemas use_app_configs puts in place at deploy time), so a full render of
 #     this chart is never validated automatically — only here.
-#   - `dry_run` walks all 6 charts and stops at the first failure, so an
+#   - `dry_run` walks every chart and stops at the first failure, so an
 #     unrelated break in monitoring/common-services hides signals entirely.
 # Unlike `lint`, this loads the env values files, so it catches YAML anchor and
 # values-layering breakage that lint cannot see.

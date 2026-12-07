@@ -1,0 +1,5 @@
+# notification-service release settings for this instance; install.sh passes this file right after global-values.yaml.
+notification-service:
+  config:
+    SMS_PROVIDER: msg91  # msg91 | pinnacle; an unknown value crashloops the whole service at boot
+    SMTP_SECURE: "false"   # STARTTLS on 587; set "true" only for a 465 endpoint

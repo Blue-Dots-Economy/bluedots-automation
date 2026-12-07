@@ -248,7 +248,7 @@ config:
   GEO_RESOLVE_CLIENT_IDS: "signals-search-client"
   # Consent is read from the NETWORK_CONFIG_LOCAL_FILE directory.
   CONSENT_CONFIG_SOURCE: local
-  NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
+  NOTIFICATION_SERVICE_ENDPOINT: "http://notification-service.notification-service.svc.cluster.local:3000"
   NOTIFICATION_FROM_EMAIL: ""
   SELF_SIGNUP_MODE: "gated"        # gated = public self-signup off; allowed = on
   LOGIN_CHANNELS: "phone,email"    # subset of: email, phone
@@ -284,16 +284,16 @@ secrets:
     # `apikey` table on every install/upgrade; updating this value and
     # re-running `helm upgrade` rotates the key in place.
     AGGREGATOR_DPG_API_KEY: ""
-    NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
+    NOTIFICATION_SERVICE_ENDPOINT: "http://notification-service.notification-service.svc.cluster.local:3000"
     NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"
     NOTIFICATION_SERVICE_SECRET: ""
     SMS_TEMPLATE_ID: ""
     MATCH_SCORE_PROVIDER: "signals_search"
     # match-score → signals-search /v1/relevance; x-api-key seeded by the migrate-job.
-    SIGNALS_SEARCH_ENDPOINT: "http://signals-search:3100"
+    SIGNALS_SEARCH_ENDPOINT: "http://search.search.svc.cluster.local:3100"
     SIGNALS_SEARCH_API_KEY: ""
     # Discover BFF → signals-search (signals-dpg#203); shares SIGNALS_SEARCH_API_KEY.
-    SIGNALS_SEARCH_URL: "http://signals-search:3100"
+    SIGNALS_SEARCH_URL: "http://search.search.svc.cluster.local:3100"
     # Raw apikey for the raya voice bot calling INTO the signals api. Min 32 chars.
     # The migrate-job upserts a SHA-256(value) hash into the signals `apikey`
     # table on every install/upgrade; updating this value and re-running

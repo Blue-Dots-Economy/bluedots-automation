@@ -49,7 +49,7 @@ data:
   stops being duplicated between here and NS.
   */}}
   {{- if eq .Values.smsProvider "http" }}
-  SMS_HTTP_URL: "{{ .Values.smsHttp.url | default (printf "http://%s-notification-service.%s.svc.cluster.local:3000/notify" (coalesce .Values.global.signalsRelease .Values.signalsRelease) (coalesce .Values.global.signalsNamespace .Values.signalsNamespace)) }}"
+  SMS_HTTP_URL: "{{ .Values.smsHttp.url | default (printf "http://%s.%s.svc.cluster.local:3000/notify" (coalesce .Values.global.notificationRelease .Values.notificationRelease) (coalesce .Values.global.notificationNamespace .Values.notificationNamespace)) }}"
   SMS_HTTP_TEMPLATE_ID: "{{ .Values.smsHttp.templateId }}"
   SMS_HTTP_OTP_VAR_NAME: "{{ .Values.smsHttp.otpVarName }}"
   SMS_HTTP_KEY_ID: "{{ .Values.smsHttp.keyId }}"

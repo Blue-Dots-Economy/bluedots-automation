@@ -1,5 +1,5 @@
 {{- define "search.name" -}}search{{- end -}}
-{{- define "search.fullname" -}}{{ .Release.Name }}-search{{- end -}}
+{{- define "search.fullname" -}}{{ if hasSuffix "search" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-search{{ end }}{{- end -}}
 {{- define "search.labels" -}}
 app.kubernetes.io/name: {{ include "search.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
@@ -14,7 +14,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{/* Reuse the api subchart's network-schema ConfigMap (single source of network
 configs; no duplication). Defaults to the api fullname pattern; override via
 .Values.networkSchemasConfigMap if the api is named differently. */}}
-{{- define "search.schemasConfigMapName" -}}{{ .Values.networkSchemasConfigMap | default (printf "%s-api-schemas" .Release.Name) }}{{- end -}}
+{{- define "search.schemasConfigMapName" -}}{{ .Values.networkSchemasConfigMap | default (printf "%s-schemas" (include "search.fullname" .)) }}{{- end -}}
 
 {{/* Pull secret for this image, only when imagePullSecret.private is true; old list keys fail the render. */}}
 {{- define "search.imagePullSecrets" -}}

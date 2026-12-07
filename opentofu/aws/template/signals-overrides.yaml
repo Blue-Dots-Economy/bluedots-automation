@@ -36,8 +36,3 @@ ui:
     enabled: true  # false = use the college datasets baked into the UI image
   service:
     targetPort: 80  # must match nginx `listen` in the ui image, or the probes hit a dead port
-
-notification-service:
-  config:
-    SMS_PROVIDER: msg91  # msg91 | pinnacle; an unknown value crashloops the whole service at boot
-    SMTP_SECURE: "false"   # STARTTLS on 587; set "true" only for a 465 endpoint

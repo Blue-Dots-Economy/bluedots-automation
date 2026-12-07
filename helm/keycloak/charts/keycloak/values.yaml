@@ -140,9 +140,7 @@ msg91OtpVarName: ''
 # Only read when smsProvider=http. The shared secret is a Secret key
 # (SMS_HTTP_SECRET), not a value here.
 smsHttp:
-  # Left empty so the template derives it from global.signalsNamespace, the way
-  # every other cross-namespace reference in this chart does. Set explicitly
-  # only to point at something other than this cluster's notification service.
+  # Empty = this cluster's notification service (notificationRelease/notificationNamespace).
   url: ''
   # NS-named template. NS owns both its vendor id and its body, which is why
   # nothing here carries message text.
@@ -212,6 +210,6 @@ dataPlatform:
   postgresHost: ""
   postgresService: common-services-postgresql
 
-# Release and namespace of the signals chart, for the notification-service URL.
-signalsRelease: signals
-signalsNamespace: signals
+# Release (= Service name) and namespace of the notification-service chart, for the SMS URL.
+notificationRelease: notification-service
+notificationNamespace: notification-service

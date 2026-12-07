@@ -14,9 +14,9 @@ tests:
     # floor exists for: a couple of messages walking the retry ladder, which
     # produces a 100% failure RATIO while nothing is actually wrong.
     input_series:
-      - series: 'ns_sms_send_total{namespace="signals",provider="pinnacle",result="failed"}'
+      - series: 'ns_sms_send_total{namespace="notification-service",provider="pinnacle",result="failed"}'
         values: '0+1x40'
-      - series: 'ns_sms_send_total{namespace="signals",provider="pinnacle",result="ok"}'
+      - series: 'ns_sms_send_total{namespace="notification-service",provider="pinnacle",result="ok"}'
         values: '0+0x40'
     alert_rule_test:
       - eval_time: 35m
@@ -26,9 +26,9 @@ tests:
   - interval: 1m
     name: a real outage at volume does page
     input_series:
-      - series: 'ns_sms_send_total{namespace="signals",provider="pinnacle",result="failed"}'
+      - series: 'ns_sms_send_total{namespace="notification-service",provider="pinnacle",result="failed"}'
         values: '0+10x40'
-      - series: 'ns_sms_send_total{namespace="signals",provider="pinnacle",result="ok"}'
+      - series: 'ns_sms_send_total{namespace="notification-service",provider="pinnacle",result="ok"}'
         values: '0+0x40'
     alert_rule_test:
       - eval_time: 35m
@@ -36,7 +36,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
-              namespace: signals
+              namespace: notification-service
               provider: pinnacle
             exp_annotations:
               summary: "SMS failures on pinnacle above 0.25"
@@ -45,9 +45,9 @@ tests:
   - interval: 1m
     name: healthy traffic at volume does not page
     input_series:
-      - series: 'ns_sms_send_total{namespace="signals",provider="pinnacle",result="failed"}'
+      - series: 'ns_sms_send_total{namespace="notification-service",provider="pinnacle",result="failed"}'
         values: '0+0x40'
-      - series: 'ns_sms_send_total{namespace="signals",provider="pinnacle",result="ok"}'
+      - series: 'ns_sms_send_total{namespace="notification-service",provider="pinnacle",result="ok"}'
         values: '0+10x40'
     alert_rule_test:
       - eval_time: 35m
@@ -61,7 +61,7 @@ tests:
   - interval: 1m
     name: draining the DLQ does not itself fire the DLQ alert
     input_series:
-      - series: 'ns_queue_depth{namespace="signals",queue="dlq"}'
+      - series: 'ns_queue_depth{namespace="notification-service",queue="dlq"}'
         values: '0+2x30 60 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
     alert_rule_test:
       - eval_time: 55m
@@ -71,7 +71,7 @@ tests:
   - interval: 1m
     name: a genuinely growing DLQ still fires
     input_series:
-      - series: 'ns_queue_depth{namespace="signals",queue="dlq"}'
+      - series: 'ns_queue_depth{namespace="notification-service",queue="dlq"}'
         values: '0+2x70'
     alert_rule_test:
       - eval_time: 65m
@@ -79,7 +79,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              namespace: signals
+              namespace: notification-service
               queue: dlq
             exp_annotations:
               summary: "Notification DLQ grew by more than 10 in an hour"
@@ -91,7 +91,7 @@ tests:
   - interval: 5m
     name: a stalled balance poller is reported
     input_series:
-      - series: 'ns_provider_balance_updated_at{namespace="signals",provider="pinnacle"}'
+      - series: 'ns_provider_balance_updated_at{namespace="notification-service",provider="pinnacle"}'
         values: '0x40'
     alert_rule_test:
       - eval_time: 120m
@@ -99,7 +99,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              namespace: signals
+              namespace: notification-service
               provider: pinnacle
             exp_annotations:
               summary: "SMS provider pinnacle balance has not been polled recently"
@@ -109,7 +109,7 @@ tests:
   - interval: 1m
     name: a dead scrape is reported rather than read as silence
     input_series:
-      - series: 'ns_queue_depth{namespace="signals",queue="dlq"}'
+      - series: 'ns_queue_depth{namespace="notification-service",queue="dlq"}'
         values: '0x5 _x40'
     alert_rule_test:
       - eval_time: 40m
@@ -117,7 +117,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              namespace: signals
+              namespace: notification-service
             exp_annotations:
               summary: "notification-service is not reporting metrics"
               description: "The scrape is failing, so every other notification alert is blind."

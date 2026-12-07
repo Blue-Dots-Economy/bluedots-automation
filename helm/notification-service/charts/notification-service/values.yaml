@@ -216,7 +216,7 @@ metrics:
     # more attempts than that) still does. A lower value does NOT filter the
     # case this exists for: one retried message is ~5/600 = 0.008/s, so any
     # floor at or below that is decorative. Verified by the promtool tests in
-    # helm/signals/tests/.
+    # helm/notification-service/tests/.
     smsMinRatePerSecond: 0.02
     # How long ns_provider_balance may go unrefreshed before the balance alert
     # is treated as reading a stale value.
