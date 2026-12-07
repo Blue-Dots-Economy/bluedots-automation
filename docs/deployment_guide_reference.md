@@ -200,8 +200,7 @@ Set in `opentofu/aws/<env>/global-values.yaml` (anchors) unless noted.
   egress is the node's own auto-assigned public IP, which changes on node
   replacement — prefer referrer restriction there, or give them a fixed egress.
   `PHOTON_URL` defaults to the public Photon.
-- **Mappls (MapmyIndia)** — set `_map_provider: "mappls"` and `_mappls_plan: "premium"`
-  in `global-values.yaml`, plus two keys in `secrets.yaml` (signals-dpg#954):
+- **Mappls (MapmyIndia)** — set `_map_provider: "mappls"` in `global-values.yaml`, plus two keys in `secrets.yaml` (signals-dpg#954):
   - `mappls_web_key` → signals `ui.mapplsWebKey` (`VITE_MAP_PROVIDER_API_KEY`) and
     aggregator `web.mapplsWebKey` (`MAPPLS_WEB_KEY`). Browser key; whitelist the
     signals and aggregator hosts.

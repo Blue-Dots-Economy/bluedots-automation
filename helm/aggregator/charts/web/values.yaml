@@ -95,8 +95,6 @@ phoneCountries: ""
 # rule (Google when googleMapsApiKey is set, Photon otherwise). Set from the
 # _map_provider anchor in <env>/global-values.yaml.
 mapProvider: ""
-# mappls only: must be "premium".
-mapplsPlan: ""
 # mappls only: browser key, from mappls_web_key in <env>/secrets.yaml. The
 # server key is secrets.mapplsCloudKey in the umbrella chart.
 # mapplsWebKey: ""

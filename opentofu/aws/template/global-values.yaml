@@ -157,10 +157,9 @@ _phone_countries: &phone_countries "IN:+91"
 # Map provider for signals (map, search, server geocoder) and the aggregator
 # address search (signals-dpg#954): leaflet | google-maps | mappls. Feeds
 # api.config.MAP_PROVIDER, ui.runtimeConfig.VITE_MAP_PROVIDER and
-# web.mapProvider. mappls also needs _mappls_plan "premium" and the
-# mappls_web_key / mappls_cloud_key entries in secrets.yaml.
+# web.mapProvider. mappls also needs the mappls_web_key / mappls_cloud_key
+# entries in secrets.yaml.
 _map_provider: &map_provider "google-maps"
-_mappls_plan: &mappls_plan ""
 
 # ── SMTP Configuration ────────────────────────────────────────────────────
 _smtp_host:         &smtp_host         "smtp.gmail.com"
@@ -654,7 +653,6 @@ web:
   geoCountry: *geo_country
   phoneCountries: *phone_countries
   mapProvider: *map_provider
-  mapplsPlan: *mappls_plan
 
 aggregator-api:
   adminEmails: *aggregator_admin_emails
@@ -735,7 +733,6 @@ api:
     PHONE_COUNTRIES: *phone_countries       # see _phone_countries above; a bad entry stops the api
     MARKERS_MAX_LIMIT: "25000"              # most map listings per request; keep it above ui VITE_MAP_MARKER_CAP
     MAP_PROVIDER: *map_provider             # see _map_provider above
-    MAPPLS_PLAN: *mappls_plan
   postgres:
     host: common-services-postgresql.common-services.svc.cluster.local
   redis:
@@ -757,7 +754,6 @@ ui:
   runtimeConfig:
     VITE_DEFAULT_VIEW_MODE: "map"
     VITE_MAP_PROVIDER: *map_provider
-    VITE_MAPPLS_PLAN: *mappls_plan
     VITE_ACTION_POLL_INTERVAL_MS: "30000"
     VITE_NETWORK_NAME: *network
     VITE_BRAND_NAME: *brand
