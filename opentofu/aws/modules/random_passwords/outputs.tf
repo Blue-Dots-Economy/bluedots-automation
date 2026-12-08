@@ -84,6 +84,12 @@ output "keycloak_postgres_password" {
   sensitive   = true
 }
 
+output "registry_postgres_password" {
+  description = "Exchange registry Postgres role password (credentials.registryPassword == secrets.exchangeRegistryPostgresPassword)"
+  value       = random_id.registry_postgres_password.hex
+  sensitive   = true
+}
+
 output "signals_api_client_secret" {
   description = "signals-api Keycloak client secret (keycloak secrets.signalsApiSecret == signals KEYCLOAK_API_CLIENT_SECRET)"
   value       = random_id.signals_api_client_secret.hex

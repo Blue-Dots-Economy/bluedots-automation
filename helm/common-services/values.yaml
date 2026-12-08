@@ -350,6 +350,9 @@ credentials:
   # bootstrap Job (creates/syncs the role) AND by the keycloak release's Secret —
   # generate it ONCE in global-secrets.yaml and reference it from both.
   keycloakPassword: ""  # KEYCLOAK_PG_PW
+  # Login password for the exchange registry's Postgres role. Same value as the
+  # exchange release's secrets.exchangeRegistryPostgresPassword.
+  registryPassword: ""
   redisPassword: ""  # REDIS_PW
 
 # -----------------------------------------------------------------------------
@@ -422,6 +425,14 @@ postgresBootstrap:
   keycloakRole:
     enabled: true
     name: keycloak
+  # Role + database for the exchange release's Sunbird RC registry (helm/exchange).
+  # Off unless the environment runs the exchange layer (_exchange_enabled); the
+  # database is created here rather than in `databases` so it follows this switch.
+  # Needs credentials.registryPassword.
+  registryRole:
+    enabled: false
+    name: registry
+    database: registry
   # Read-only, column-level-only Signals role for Campaign Manager platform-sync
   # (needs credentials.campaignManagerSignalsRoPassword).
   campaignManagerSignalsRole:

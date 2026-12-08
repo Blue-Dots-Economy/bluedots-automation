@@ -99,6 +99,10 @@ _campaign_manager_enabled:          &campaign_manager_enabled          false
 _campaign_manager_raya_enabled:     &campaign_manager_raya_enabled     false
 _campaign_manager_platform_enabled: &campaign_manager_platform_enabled false
 _campaign_manager_instance_id:      &campaign_manager_instance_id      ""   # never change once set
+
+# Exchange layer (helm/external-secrets, helm/openbao, helm/exchange). Also makes
+# common-services' bootstrap Job create the registry's Postgres role + database.
+_exchange_enabled: &exchange_enabled false
 _s3_export_enabled: &s3_export_enabled false
 
 # ── Keycloak's own hostname ────────────────────────────────────────────────────
@@ -534,6 +538,13 @@ smtp:
 postgres:
   username: keycloak
   database: keycloak
+
+# common-services: the exchange registry's `registry` role + database, created by
+# the bootstrap Job (RDS). Deep-merges with the postgresBootstrap.enabled that
+# global-cloud-values.yaml sets.
+postgresBootstrap:
+  registryRole:
+    enabled: *exchange_enabled
 
 # ── keycloak subchart ─────────────────────────────────────────────────────────
 # This root `keycloak:` key is the SUBCHART of the keycloak release (umbrella

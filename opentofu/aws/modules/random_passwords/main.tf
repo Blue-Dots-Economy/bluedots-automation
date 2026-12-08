@@ -77,6 +77,14 @@ resource "random_id" "keycloak_postgres_password" {
   byte_length = var.keycloak_postgres_password_bytes
 }
 
+# ── Exchange registry (helm/exchange) ────────────────────────────────────────
+# Postgres login for the Sunbird RC registry's `registry` DB role. Feeds BOTH
+# credentials.registryPassword (common-services creates/syncs the role) AND
+# secrets.exchangeRegistryPostgresPassword (the registry logs in).
+resource "random_id" "registry_postgres_password" {
+  byte_length = var.registry_postgres_password_bytes
+}
+
 # `signals-api` confidential client. Feeds the realm render in the keycloak
 # release AND signals' KEYCLOAK_API_CLIENT_SECRET — must be one value.
 resource "random_id" "signals_api_client_secret" {

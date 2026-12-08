@@ -91,6 +91,11 @@ variable "keycloak_postgres_password_bytes" {
   default = 24
 }
 
+variable "registry_postgres_password_bytes" {
+  type    = number
+  default = 24
+}
+
 variable "signals_api_client_secret_bytes" {
   type    = number
   default = 32

@@ -28,6 +28,11 @@ postgres:
   host: ${postgres_host}
 postgresBootstrap:
   enabled: true
+
+# ─── exchange chart — the registry connects to the same RDS instance ─────────
+exchange-registry:
+  database:
+    host: ${postgres_host}
 %{ endif ~}
 
 # IRSA service account annotations — pods assume the S3/SES role via SA token.
