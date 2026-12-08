@@ -3,6 +3,12 @@ locals {
   environment    = local.infra.environment
   building_block = local.infra.name
   aws_region     = local.infra.region
+
+  secrets_file = "${get_env("INSTANCE_DIR")}/secrets.yaml" # ../generate_secrets.sh writes it; SOPS or plain
+  secrets_raw  = file(local.secrets_file)
+  admin_password = (length(regexall("(?m)^sops:", local.secrets_raw)) > 0
+    ? yamldecode(sops_decrypt_file(local.secrets_file)).global.secrets.postgres.adminPassword
+  : yamldecode(local.secrets_raw).global.secrets.postgres.adminPassword)
 }
 
 terraform {
@@ -29,15 +35,6 @@ dependency "eks" {
   }
 }
 
-# Master password (shared with the helm `data-postgres` secret the bootstrap Job uses).
-dependency "random_passwords" {
-  config_path                            = "../random_passwords"
-  mock_outputs_merge_strategy_with_state = "shallow"
-  mock_outputs = {
-    postgres_admin_password = "0000000000000000000000000000000c"
-  }
-}
-
 inputs = {
   environment    = local.environment
   building_block = local.building_block
@@ -48,7 +45,7 @@ inputs = {
   allowed_security_group_ids = [dependency.eks.outputs.cluster_security_group_id]
 
   master_username = try(local.infra.database.admin_username, "postgres")
-  master_password = dependency.random_passwords.outputs.postgres_admin_password
+  master_password = local.admin_password
 
   # Sizing / engine — set in infra.yaml under database (+ aws.database_instance_class)
   engine_version        = try(local.infra.database.version, "17")

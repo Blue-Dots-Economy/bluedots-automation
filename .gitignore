@@ -31,13 +31,11 @@ deploy/**/monitoring-values.yaml
 deploy/**/cloud-values.yaml
 !deploy/template/cloud-values.yaml
 deploy/**/global-cloud-values.yaml
-# Generated secrets file (written by output-file/main.tf) — never commit.
+# Old generated secrets file (before secrets.yaml).
 deploy/**/global-secrets.yaml
-# Hand-entered secrets INPUT (seeded from the committed secrets.example.yaml).
-# Path-scoped on purpose: a bare `secrets.yaml` would also swallow the charts'
-# committed helm/**/templates/secrets.yaml files.
+# Instance secrets; only the empty template is committed. Path-scoped: helm/**/templates/secrets.yaml stays tracked.
 deploy/**/secrets.yaml
-!deploy/**/secrets.example.yaml
+!deploy/template/secrets.yaml
 deploy/**/tf.sh
 
 # Editor / OS junk

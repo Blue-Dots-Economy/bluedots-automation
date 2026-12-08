@@ -7,6 +7,7 @@ INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"
 for f in global-values.yaml infra.yaml; do
     [[ -f "$INSTANCE_DIR/$f" ]] || { echo "ERROR: no $f in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
 done
+[[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run ../generate_secrets.sh first" >&2; exit 1; }
 export INSTANCE_DIR
 
 STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"

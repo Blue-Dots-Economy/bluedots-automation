@@ -6,11 +6,15 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"  # the instance's settings folder
 [[ -f "$INSTANCE_DIR/global-values.yaml" ]] || { echo "ERROR: no global-values.yaml in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
 
-# Per-chart values files produced by opentofu (modules/output-file). Each holds
-# its chart's overrides at ROOT level, so a single `-f` feeds helm directly —
-# no slicing/yq projection needed.
-# Generated credential file — secrets only; shared by all charts.
-GLOBAL_SECRETS="${GLOBAL_SECRETS:-$INSTANCE_DIR/global-secrets.yaml}"
+# All secrets (../generate_secrets.sh); a SOPS-encrypted file is decrypted to a private temp copy for this run.
+SECRETS_FILE="${SECRETS_FILE:-$INSTANCE_DIR/secrets.yaml}"
+GLOBAL_SECRETS="$SECRETS_FILE"
+if [[ -f "$SECRETS_FILE" ]] && grep -q '^sops:' "$SECRETS_FILE"; then
+    _SECRETS_DIR=$(umask 077 && mktemp -d)
+    trap 'rm -rf -- "$_SECRETS_DIR"' EXIT
+    sops decrypt "$SECRETS_FILE" > "$_SECRETS_DIR/secrets.yaml" || { echo "ERROR: cannot decrypt $SECRETS_FILE (SOPS key missing?)" >&2; exit 1; }
+    GLOBAL_SECRETS="$_SECRETS_DIR/secrets.yaml"
+fi
 # Generated cloud infra file — S3 bucket/region + IRSA ARN; non-secret but
 # generated (depends on provisioned resources).
 CLOUD_VALUES="${CLOUD_VALUES:-$INSTANCE_DIR/cloud-values.yaml}"
@@ -107,11 +111,9 @@ function create_namespaces() {
 
 # create_image_pull_secret [<user> <pat> <namespace> <secret-name>]; defaults: secrets.yaml login, every existing app namespace, _image_pull_secret from global-images.yaml.
 function create_image_pull_secret() {
-    local sf="$INSTANCE_DIR/secrets.yaml" secrets="" ns strict=$(( $# > 0 ))
+    local secrets="" ns strict=$(( $# > 0 ))
     local v=$'[[:space:]]*["\']?([^"\'#[:space:]]*).*'   # value after the key, quotes stripped
-    if [[ -f "$sf" ]]; then
-        if grep -q '^sops:' "$sf"; then secrets=$(sops -d "$sf"); else secrets=$(cat "$sf"); fi
-    fi
+    [[ ! -f "$GLOBAL_SECRETS" ]] || secrets=$(cat "$GLOBAL_SECRETS")
     local user="${1:-$(sed -nE "s/^ghcr_username:${v}/\1/p" <<<"$secrets")}"
     local pat="${2:-$(sed -nE "s/^ghcr_pat:${v}/\1/p" <<<"$secrets")}"
     local name="${4:-}"
@@ -651,19 +653,17 @@ function preflight() {
     command -v helm    >/dev/null || { echo "ERROR: helm not installed"    >&2; exit 1; }
     command -v kubectl >/dev/null || { echo "ERROR: kubectl not installed" >&2; exit 1; }
     kubectl cluster-info >/dev/null 2>&1 || { echo "ERROR: cluster unreachable; check kubeconfig" >&2; exit 1; }
-    for f in "$GLOBAL_SECRETS" "$CLOUD_VALUES"; do
-        test -f "$f" || {
-            echo "ERROR: values file not found: $f" >&2
-            echo "       Run ../provision_infra.sh aws from $INSTANCE_DIR first." >&2
-            exit 1
-        }
-    done
+    test -f "$GLOBAL_SECRETS" && ! grep -Eq '^[[:space:]]+adminPassword:[[:space:]]*""' "$GLOBAL_SECRETS" || {
+        echo "ERROR: $SECRETS_FILE is missing or not generated; run ../generate_secrets.sh from $INSTANCE_DIR." >&2
+        exit 1
+    }
+    test -f "$CLOUD_VALUES" || { echo "ERROR: $CLOUD_VALUES not found; run ../provision_infra.sh aws, or copy it from deploy/template and fill it in." >&2; exit 1; }
     grep -Eq '^[[:space:]]+bucket:[[:space:]]*("[^"]+"|[^"#[:space:]]+)' "$CLOUD_VALUES" || {  # the template copy ships empty
         echo "ERROR: global.s3.bucket is empty in $CLOUD_VALUES; run ../provision_infra.sh aws, or fill it in by hand." >&2
         exit 1
     }
     echo "context : $(kubectl config current-context)"
-    echo "secrets : $GLOBAL_SECRETS"
+    echo "secrets : $SECRETS_FILE"
     echo "cloud   : $CLOUD_VALUES"
     echo "config  : $GLOBAL_VALUES (user-edited non-secret config)"
 }
@@ -689,7 +689,7 @@ function lint() {
     # Aggregator secrets are guarded (aggregator.requireSecret fails the render on
     # empty / `change-me` placeholders). A bare `helm lint` has no real creds, so
     # point it at a placeholder existingSecret to skip the secret block — a real
-    # deploy still validates its actual values from global-secrets.yaml.
+    # deploy still validates its actual values from secrets.yaml.
     # NOTE: no networkConfigDelivery override needed here. The network-config
     # template's `fail` fires when the fetched aggregator.config.yaml is absent, but
     # `helm lint` only logs it as [INFO] and still exits 0 — unlike `helm template`,

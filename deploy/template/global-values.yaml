@@ -65,7 +65,7 @@ _aggregator_otp_per_minute: &aggregator_otp_per_minute 20   # login flow ≈ 3 P
 
 
 global:
-  # ── Also read by the infra code (infra/aws/_common): hosts, export expiry, SMTP user ──
+  # ── Also read by the infra code (infra/aws/_common): hosts, export expiry ──
   # Feeds output-file's CORS/network locals (signals_allowed_origins, network).
   signals_public_hosts:   *signals_public_hosts
   signals_host_bindings:  *signals_host_bindings
@@ -75,11 +75,12 @@ global:
   # S3 bucket CORS origin (storage.hcl); also the charts' publicHost.
   aggregator_host: *aggregator_host
 
+  # One mailbox for notification-service, aggregator and keycloak; its password is in secrets.yaml.
+  secrets:
+    smtp:
+      user: *smtp_user
   # Days campaign exports are kept: S3 lifecycle expiry for campaign-exports/ and the download link TTL (× 86400).
   campaignExportExpiryDays: 1
-
-  # One mailbox for notification-service, aggregator and keycloak; password is smtp_password.
-  smtp_user: *smtp_user
 
   # ── Charts: read as .Values.global.* by the umbrella charts, not by terragrunt ──
   publicHosts: *signals_public_hosts
@@ -134,8 +135,8 @@ global:
     port: 5432
     name: campaign_manager
     user: campaign_manager
-    password: ""                 # set by global-secrets.yaml
-  rayaApiKey: ""                 # set by global-secrets.yaml
+    password: ""                 # set by secrets.yaml
+  rayaApiKey: ""                 # set by secrets.yaml
 
 # keycloak release (umbrella): root smtp/postgres go to the umbrella, keycloak.* to its subchart.
 smtp:
@@ -164,7 +165,7 @@ prometheus:
           hosts:
             - *grafana_host
 
-# Non-secret alerting config; the SMTP password and Discord webhooks come from global-secrets.yaml.
+# Non-secret alerting config; the SMTP password and Discord webhooks come from secrets.yaml.
 alerting:
   email:
     # Split host/port so these follow the anchors; the chart joins them.
