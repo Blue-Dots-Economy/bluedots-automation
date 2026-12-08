@@ -8,10 +8,14 @@ for f in global-values.yaml infra.yaml; do
     [[ -f "$INSTANCE_DIR/$f" ]] || { echo "ERROR: no $f in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
 done
 [[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run ../generate_secrets.sh first" >&2; exit 1; }
+_d="$INSTANCE_DIR"; while [[ ! -f "$_d/.sops.yaml" && "$_d" != / ]]; do _d=$(dirname "$_d"); done
+if [[ -f "$_d/.sops.yaml" ]] && ! grep -q '^sops:' "$INSTANCE_DIR/secrets.yaml"; then
+    echo "ERROR: secrets.yaml is not encrypted but $_d/.sops.yaml turns SOPS on; run ../generate_secrets.sh to encrypt it" >&2; exit 1
+fi
 export INSTANCE_DIR
 
 # Default StorageClass from infra.yaml cluster.storage_class (gp3 when absent).
-STORAGE_CLASS_TYPE=$(awk '/^[^[:space:]#]/ { in_b = ($0 ~ /^cluster:/) } in_b && /^  storage_class:/ { sub(/^  storage_class:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["\047]/, ""); print; exit }' "$INSTANCE_DIR/infra.yaml")
+STORAGE_CLASS_TYPE=$(awk '/^[^[:space:]#]/ { in_b = ($0 ~ /^cluster:/) } in_b && /^  storage_class:/ { sub(/^  storage_class:[[:space:]]*/, ""); sub(/[[:space:]]*#.*$/, ""); sub(/[[:space:]]+$/, ""); gsub(/["\047]/, ""); print; exit }' "$INSTANCE_DIR/infra.yaml")
 STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 
 usage() {

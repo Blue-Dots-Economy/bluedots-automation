@@ -9,7 +9,12 @@ INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"  # the instance's settings f
 # All secrets (../generate_secrets.sh); a SOPS-encrypted file is decrypted to a private temp copy for this run.
 SECRETS_FILE="${SECRETS_FILE:-$INSTANCE_DIR/secrets.yaml}"
 GLOBAL_SECRETS="$SECRETS_FILE"
+_d="$INSTANCE_DIR"; while [[ ! -f "$_d/.sops.yaml" && "$_d" != / ]]; do _d=$(dirname "$_d"); done
+if [[ -f "$_d/.sops.yaml" && -f "$SECRETS_FILE" ]] && ! grep -q '^sops:' "$SECRETS_FILE"; then
+    echo "ERROR: $SECRETS_FILE is not encrypted but $_d/.sops.yaml turns SOPS on; run ../generate_secrets.sh to encrypt it" >&2; exit 1
+fi
 if [[ -f "$SECRETS_FILE" ]] && grep -q '^sops:' "$SECRETS_FILE"; then
+    command -v sops >/dev/null || { echo "ERROR: $SECRETS_FILE is SOPS-encrypted and sops is not installed" >&2; exit 1; }
     _SECRETS_DIR=$(umask 077 && mktemp -d)
     trap 'rm -rf -- "$_SECRETS_DIR"' EXIT
     sops decrypt "$SECRETS_FILE" > "$_SECRETS_DIR/secrets.yaml" || { echo "ERROR: cannot decrypt $SECRETS_FILE (SOPS key missing?)" >&2; exit 1; }
@@ -22,10 +27,13 @@ CLOUD_VALUES="${CLOUD_VALUES:-$INSTANCE_DIR/cloud-values.yaml}"
 GLOBAL_VALUES="${GLOBAL_VALUES:-$INSTANCE_DIR/global-values.yaml}"
 # App configs (schemas, consent, email/SMS copy, college lists, aggregator config): settings and the saved copy.
 APP_CONFIGS_DIR="$INSTANCE_DIR/app-configs"
-# Optional per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml when present, passed right after global-values.yaml.
+# Per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml, passed right after global-values.yaml; required when deploy/template has one.
 for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export; do
     _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
-    if [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$INSTANCE_DIR/$_rel-overrides.yaml"; fi
+    if [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$INSTANCE_DIR/$_rel-overrides.yaml"
+    elif [[ -f "$REPO_ROOT/deploy/template/$_rel-overrides.yaml" ]]; then
+        echo "ERROR: no $_rel-overrides.yaml in $INSTANCE_DIR; copy it from deploy/template" >&2; exit 1
+    fi
 done
 
 
@@ -133,9 +141,16 @@ function create_image_pull_secret() {
     for ns in "${namespaces[@]}"; do
         echo "Creating image pull secret $name in $ns"
         kubectl get ns "$ns" >/dev/null 2>&1 || kubectl create ns "$ns"
-        kubectl create secret docker-registry "$name" \
-            --docker-server=ghcr.io --docker-username="$user" --docker-password="$pat" \
-            -n "$ns" --dry-run=client -o yaml | kubectl apply -f -
+        # The token goes through stdin only (printf is a builtin), never argv; `tr -d '\n'` keeps base64 one line on Linux and macOS.
+        kubectl apply -n "$ns" -f - <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: $name
+type: kubernetes.io/dockerconfigjson
+data:
+  .dockerconfigjson: $(printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s","auth":"%s"}}}' "$user" "$pat" "$(printf '%s:%s' "$user" "$pat" | base64 | tr -d '\n')" | base64 | tr -d '\n')
+EOF
     done
 }
 
@@ -249,7 +264,7 @@ function _app_config_inputs() {
 # Commit a ref points at (branch or tag), or the ref itself when it is already a commit.
 function _resolve_ref() {
     local sha
-    sha=$(git ls-remote "https://github.com/$1" "$2" "$2^{}" 2>/dev/null | tail -n1 | cut -f1)
+    sha=$(GIT_TERMINAL_PROMPT=0 git ls-remote "https://github.com/$1" "$2" "$2^{}" 2>/dev/null | tail -n1 | cut -f1)
     if [[ -n "$sha" ]]; then echo "$sha"; elif [[ "$2" =~ ^[0-9a-f]{7,40}$ ]]; then echo "$2"; else echo unresolved; fi
 }
 
@@ -615,18 +630,34 @@ function cleanup_all_services() {
 
 # ═══ helm: static checks / dev helpers ════════════════════════════════════════
 
+# Scalar at a dotted path (block mappings only), quotes and comment stripped; empty when absent.
+function _yaml_get() {
+    awk -v want="$2" '
+        { sub(/\r$/, "") }
+        match($0, /^ *[A-Za-z0-9_-]+:/) {
+            end = RLENGTH; ind = match($0, /[^ ]/) - 1; key = substr($0, ind + 1, end - ind - 1)
+            while (d > 0 && indent[d] >= ind) d--
+            name[++d] = key; indent[d] = ind
+            p = name[1]; for (i = 2; i <= d; i++) p = p "." name[i]
+            if (p == want) {
+                v = substr($0, end + 1); sub(/^[ \t]+/, "", v); sub(/^#.*/, "", v); sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v)
+                gsub(/^["\047]|["\047]$/, "", v); print v; exit
+            }
+        }' "$1"
+}
+
 # Verify tooling + cluster reachable + the 3 generated values files exist.
 # yq is no longer needed (no slicing) — only helm + kubectl.
 function preflight() {
     command -v helm    >/dev/null || { echo "ERROR: helm not installed"    >&2; exit 1; }
     command -v kubectl >/dev/null || { echo "ERROR: kubectl not installed" >&2; exit 1; }
     kubectl cluster-info >/dev/null 2>&1 || { echo "ERROR: cluster unreachable; check kubeconfig" >&2; exit 1; }
-    test -f "$GLOBAL_SECRETS" && ! grep -Eq '^[[:space:]]+adminPassword:[[:space:]]*""' "$GLOBAL_SECRETS" || {
-        echo "ERROR: $SECRETS_FILE is missing or not generated; run ../generate_secrets.sh from $INSTANCE_DIR." >&2
+    [[ -f "$GLOBAL_SECRETS" && -n "$(_yaml_get "$GLOBAL_SECRETS" global.secrets.postgres.adminPassword)" ]] || {
+        echo "ERROR: $SECRETS_FILE is missing, in the old format, or not generated (global.secrets.postgres.adminPassword is empty); run ../generate_secrets.sh from $INSTANCE_DIR." >&2
         exit 1
     }
     test -f "$CLOUD_VALUES" || { echo "ERROR: $CLOUD_VALUES not found; run ../provision_infra.sh aws, or copy it from deploy/template and fill it in." >&2; exit 1; }
-    grep -Eq '^[[:space:]]+bucket:[[:space:]]*("[^"]+"|[^"#[:space:]]+)' "$CLOUD_VALUES" || {  # the template copy ships empty
+    [[ -n "$(_yaml_get "$CLOUD_VALUES" global.s3.bucket)" ]] || {  # the template copy ships empty
         echo "ERROR: global.s3.bucket is empty in $CLOUD_VALUES; run ../provision_infra.sh aws, or fill it in by hand." >&2
         exit 1
     }
@@ -680,7 +711,7 @@ function dry_run() {
     helm upgrade --install "$MON_REL" "$MON_DIR" -n "$MON_NS" --create-namespace \
         -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} -f "$GLOBAL_SECRETS" --dry-run
     helm upgrade --install "$CS_REL" "$CS_DIR" -n "$CS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_COMMON_SERVICES:+-f "$OV_COMMON_SERVICES"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$KC_REL" "$KC_DIR" -n "$KC_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_KEYCLOAK:+-f "$OV_KEYCLOAK"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$NOTIF_REL" "$NOTIF_DIR" -n "$NOTIF_NS" --create-namespace \
@@ -693,6 +724,8 @@ function dry_run() {
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$CM_REL" "$CM_DIR" -n "$CM_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_CAMPAIGN_MANAGER:+-f "$OV_CAMPAIGN_MANAGER"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+    helm upgrade --install "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" --create-namespace \
+        -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
 }
 
 # helm --dry-run ONLY signals, with the same -f layering as deploy_signals.
