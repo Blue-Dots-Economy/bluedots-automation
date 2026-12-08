@@ -7,16 +7,37 @@ INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"
 for f in global-values.yaml infra.yaml; do
     [[ -f "$INSTANCE_DIR/$f" ]] || { echo "ERROR: no $f in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
 done
-[[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run ../generate_secrets.sh first" >&2; exit 1; }
-_d="$INSTANCE_DIR"; while [[ ! -f "$_d/.sops.yaml" && "$_d" != / ]]; do _d=$(dirname "$_d"); done
-if [[ -f "$_d/.sops.yaml" ]] && ! grep -q '^sops:' "$INSTANCE_DIR/secrets.yaml"; then
-    echo "ERROR: secrets.yaml is not encrypted but $_d/.sops.yaml turns SOPS on; run ../generate_secrets.sh to encrypt it" >&2; exit 1
-fi
+[[ "$INSTANCE_DIR" != "$REPO_ROOT/deploy/template" ]] || { echo "ERROR: deploy/template is the starting copy, not an instance; copy it to deploy/<instance>" >&2; exit 1; }
 export INSTANCE_DIR
 
+# Scalar at a dotted path (block mappings only), quotes and comment stripped; empty when absent.
+_yaml_get() {
+    awk -v want="$2" '
+        { sub(/\r$/, "") }
+        match($0, /^ *[A-Za-z0-9_-]+:/) {
+            end = RLENGTH; ind = match($0, /[^ ]/) - 1; key = substr($0, ind + 1, end - ind - 1)
+            while (d > 0 && indent[d] >= ind) d--
+            name[++d] = key; indent[d] = ind
+            p = name[1]; for (i = 2; i <= d; i++) p = p "." name[i]
+            if (p == want) {
+                v = substr($0, end + 1); sub(/^[ \t]+/, "", v); sub(/^#.*/, "", v); sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v)
+                gsub(/^["\047]|["\047]$/, "", v); print v; exit
+            }
+        }' "$1"
+}
+
 # Default StorageClass from infra.yaml cluster.storage_class (gp3 when absent).
-STORAGE_CLASS_TYPE=$(awk '/^[^[:space:]#]/ { in_b = ($0 ~ /^cluster:/) } in_b && /^  storage_class:/ { sub(/^  storage_class:[[:space:]]*/, ""); sub(/[[:space:]]*#.*$/, ""); sub(/[[:space:]]+$/, ""); gsub(/["\047]/, ""); print; exit }' "$INSTANCE_DIR/infra.yaml")
+STORAGE_CLASS_TYPE=$(_yaml_get "$INSTANCE_DIR/infra.yaml" cluster.storage_class)
 STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
+
+# The RDS password comes from secrets.yaml; only needed when infra.yaml database.enabled is not false.
+need_secrets() {
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
+    [[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run ../generate_secrets.sh first" >&2; exit 1; }
+    if [[ -f "$INSTANCE_DIR/.sops.yaml" ]] && ! grep -q '^sops:' "$INSTANCE_DIR/secrets.yaml"; then
+        echo "ERROR: secrets.yaml is not encrypted but $INSTANCE_DIR/.sops.yaml turns SOPS on; run ../generate_secrets.sh to encrypt it" >&2; exit 1
+    fi
+}
 
 usage() {
     cat >&2 <<EOF
@@ -73,6 +94,7 @@ aws_piece() {
 # Makes $STORAGE_CLASS_TYPE the cluster default; creates it only when it is gp3, the one class defined here.
 aws_default_sc() {
     local sc="$STORAGE_CLASS_TYPE" other
+    echo "Default StorageClass $sc on kube context: $(kubectl config current-context)"
     if kubectl get sc "$sc" >/dev/null 2>&1; then
         echo "StorageClass \"$sc\" already exists -- marking it default"
     elif [[ "$sc" == "gp3" ]]; then
@@ -97,6 +119,10 @@ case "$cloud" in
     *) usage ;;
 esac
 
+case "${1:-}" in
+    backend|default_sc|-h|--help) ;;
+    *) need_secrets ;;
+esac
 case "${1:-}" in
     "")          aws_env; aws_all apply; aws_default_sc ;;
     plan|destroy) aws_all "$1" ;;

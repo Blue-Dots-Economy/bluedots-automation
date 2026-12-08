@@ -5,13 +5,13 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"  # the instance's settings folder
 [[ -f "$INSTANCE_DIR/global-values.yaml" ]] || { echo "ERROR: no global-values.yaml in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
+[[ "$INSTANCE_DIR" != "$REPO_ROOT/deploy/template" ]] || { echo "ERROR: deploy/template is the starting copy, not an instance; copy it to deploy/<instance>" >&2; exit 1; }
 
 # All secrets (../generate_secrets.sh); a SOPS-encrypted file is decrypted to a private temp copy for this run.
 SECRETS_FILE="${SECRETS_FILE:-$INSTANCE_DIR/secrets.yaml}"
 GLOBAL_SECRETS="$SECRETS_FILE"
-_d="$INSTANCE_DIR"; while [[ ! -f "$_d/.sops.yaml" && "$_d" != / ]]; do _d=$(dirname "$_d"); done
-if [[ -f "$_d/.sops.yaml" && -f "$SECRETS_FILE" ]] && ! grep -q '^sops:' "$SECRETS_FILE"; then
-    echo "ERROR: $SECRETS_FILE is not encrypted but $_d/.sops.yaml turns SOPS on; run ../generate_secrets.sh to encrypt it" >&2; exit 1
+if [[ -f "$INSTANCE_DIR/.sops.yaml" && -f "$SECRETS_FILE" ]] && ! grep -q '^sops:' "$SECRETS_FILE"; then
+    echo "ERROR: $SECRETS_FILE is not encrypted but $INSTANCE_DIR/.sops.yaml turns SOPS on; run ../generate_secrets.sh to encrypt it" >&2; exit 1
 fi
 if [[ -f "$SECRETS_FILE" ]] && grep -q '^sops:' "$SECRETS_FILE"; then
     command -v sops >/dev/null || { echo "ERROR: $SECRETS_FILE is SOPS-encrypted and sops is not installed" >&2; exit 1; }
@@ -37,26 +37,8 @@ for _rel in monitoring common-services keycloak notification-service signals sea
 done
 
 
-# Extra helm args appended to every app-chart upgrade, AFTER all the -f overlays,
-# so they win. This is the hook CI deployments use to override individual image
-# tags without editing global-images.yaml:
-#   EXTRA_HELM_ARGS="--set api.image.tag=sha-abc1234" ../deploy_services.sh deploy_signals
-# Anything not named keeps the tag pinned in global-images.yaml, and the override
-# lasts only for that run.
-#
-# The ${VAR:-} default is load-bearing: this script runs under `set -u`, so a
-# bare $EXTRA_HELM_ARGS would abort every deploy with "unbound variable".
-#
-# The key is the SUBCHART ALIAS, not the service name — see helm/*/Chart.yaml.
-# Notably aggregator's api is aliased `aggregator-api` so it does not collide
-# with signals' `api` in the shared global-images.yaml.
-#
-# Applied to the four APP charts only — deploy_monitoring is deliberately
-# excluded because it takes no -f "$GLOBAL_IMAGES", so it has no pinned tag to
-# override. Adding it there would suggest an override that cannot take effect.
-#
-# In deploy_aggregator this sits AFTER the two --set global.networkSource.*
-# flags, so it can override those too; helm takes the last --set for a key.
+# Extra helm args appended after every -f overlay on the app charts (not monitoring), e.g. one image tag for one run:
+#   EXTRA_HELM_ARGS="--set api.image.tag=sha-abc1234" ../deploy_services.sh deploy_signals   (keys are subchart aliases)
 EXTRA_HELM_ARGS="${EXTRA_HELM_ARGS:-}"
 
 
@@ -120,6 +102,7 @@ function create_image_pull_secret() {
     [[ ! -f "$GLOBAL_SECRETS" ]] || secrets=$(cat "$GLOBAL_SECRETS")
     local user="${1:-$(sed -nE "s/^ghcr_username:${v}/\1/p" <<<"$secrets")}"
     local pat="${2:-$(sed -nE "s/^ghcr_pat:${v}/\1/p" <<<"$secrets")}"
+    local ju="${user//\\/\\\\}" jp="${pat//\\/\\\\}"; ju="${ju//\"/\\\"}"; jp="${jp//\"/\\\"}"  # JSON-escaped for the docker config
     local name="${4:-}"
     [[ -n "$name" || ! -f "$GLOBAL_IMAGES" ]] || name=$(sed -nE "s/^_image_pull_secret:[[:space:]]*&[A-Za-z_]+${v}/\1/p" "$GLOBAL_IMAGES")
     name="${name:-ghcr-pull}"
@@ -149,7 +132,7 @@ metadata:
   name: $name
 type: kubernetes.io/dockerconfigjson
 data:
-  .dockerconfigjson: $(printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s","auth":"%s"}}}' "$user" "$pat" "$(printf '%s:%s' "$user" "$pat" | base64 | tr -d '\n')" | base64 | tr -d '\n')
+  .dockerconfigjson: $(printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s","auth":"%s"}}}' "$ju" "$jp" "$(printf '%s:%s' "$user" "$pat" | base64 | tr -d '\n')" | base64 | tr -d '\n')
 EOF
     done
 }
@@ -161,9 +144,7 @@ function create_namespaces_and_secrets() {
 }
 
 # ═══ helm: deploy individual services ═════════════════════════════════════════
-# Each helm upgrade layers the chart's own values.yaml first, then the
-# opentofu-generated per-chart overlay (-f order = precedence). The overlay
-# already holds values at root level, so it feeds helm directly — no slicing.
+# Each release layers its chart values, then the instance files with -f (later wins).
 
 # 2a-pre) monitoring (Prometheus + Alertmanager + Loki + Alloy + Grafana)
 # Deployed before app charts so metrics and alerts are live from first deploy.
@@ -178,28 +159,9 @@ function deploy_monitoring() {
         --wait --timeout 10m
 }
 
-# Same Helm limitation as Kong (see apply_kong_crds below): CRDs vendored inside
-# a subchart (kube-prometheus-stack's charts/crds/) are laid down by Helm ONLY
-# on first install, never on upgrade. Bumping kube-prometheus-stack across a
-# CRD-bearing version (e.g. 65.1.1 -> 88.5.2, operator 0.77.1 -> 0.93.1) then
-# leaves an existing cluster's CRDs behind: the apiserver silently PRUNES any
-# field the old CRD schema doesn't know about on a structural CRD, with no
-# error — pods stay Ready, new spec fields just don't take effect.
-#
-# The chart's own opt-in remedy (`crds.upgradeJob.enabled`) is marked preview
-# upstream; applying the manifests directly, same as Kong, avoids taking a
-# dependency on that. MUST be --server-side: a plain `kubectl apply` writes a
-# client-side last-applied-configuration annotation capped at 256 KB, and
-# crd-prometheuses.yaml / crd-alertmanagers.yaml alone are 833 KB / 621 KB.
-#
-# NOT vendored as a committed helm/monitoring/crds/ directory the way Kong's
-# is: Helm bundles a chart's own top-level crds/ into the packaged Chart
-# object, which is what gets stored (gzipped) in the release Secret — kube-
-# prometheus-stack's ~4.3 MB of CRDs pushed that Secret past etcd's 1 MiB
-# object limit on the very first upgrade attempt (`Too long: may not be more
-# than 1048576 bytes`). Extracted straight out of the already-vendored
-# charts/kube-prometheus-stack-*.tgz into a throwaway tempdir instead, so
-# nothing new is committed and nothing new is bundled into the release.
+# Helm installs subchart CRDs only on first install, so kube-prometheus-stack's CRDs are applied server-side (too big
+# for the client-side annotation) from the vendored .tgz before each deploy; not kept in crds/ because Helm would
+# bundle them into the release Secret, past etcd's 1 MiB limit.
 function apply_prometheus_crds() {
     echo -e "\nApplying prometheus-operator CRDs (helm skips subchart/upgrade CRDs)"
     local tgz tmp
@@ -215,10 +177,7 @@ function apply_prometheus_crds() {
 }
 
 # 2a) common-services (Kong + cert-manager + ClusterIssuer + Postgres + Redis)
-# Postgres and Redis name no StorageClass of their own, so their PVCs bind to the
-# cluster default. That default is set once at cluster creation by
-# `provision_infra.sh <cloud> default_sc`, NOT here — run it if PVCs come
-# up Pending on a cluster that never had one.
+# Postgres/Redis PVCs use the cluster default StorageClass, set by `../provision_infra.sh <cloud> default_sc`.
 function deploy_common_services() {
     apply_kong_crds
     echo -e "\nDeploying common-services"
@@ -233,13 +192,8 @@ function deploy_common_services() {
         --wait --timeout 5m
 }
 
-# Kong's CRDs ship inside the vendored subchart (charts/kong/crds/), but Helm
-# installs CRDs ONLY from the top-level chart's crds/ dir and ONLY on first
-# install — never from a subchart, never on upgrade. So a plain `helm upgrade`
-# of an existing release will NOT lay down (or update) the Kong CRDs, and the
-# ingress controller then crash-watches missing KongClusterPlugin/KongPlugin
-# kinds. Apply them explicitly here (idempotent, server-side) before every
-# common-services deploy. Source of truth: helm/common-services/crds/.
+# Helm never installs subchart CRDs on upgrade, so Kong's CRDs (helm/common-services/crds/) are applied
+# server-side before every common-services deploy; without them the ingress controller crash-loops.
 function apply_kong_crds() {
     echo -e "\nApplying Kong CRDs (helm skips subchart/upgrade CRDs)"
     kubectl apply --server-side -f "$CS_DIR/crds/"
@@ -247,17 +201,17 @@ function apply_kong_crds() {
 
 # One key from the app_configs: block of global-values.yaml, quotes and trailing comment stripped; fails when missing.
 function app_config() {
-    local line
-    line=$(awk -v k="$1" '/^[^[:space:]#]/ { in_b = ($0 ~ /^app_configs:/) } in_b && $0 ~ "^  " k ":" { print; exit }' "$GLOBAL_VALUES")
-    [[ -n "$line" ]] || { echo "ERROR: app_configs.$1 is missing in $GLOBAL_VALUES" >&2; return 1; }
-    sed -E "s/^  $1:[[:space:]]*//; s/[[:space:]]+#.*$//; s/^[\"']//; s/[\"']$//" <<<"$line"
+    local v
+    v=$(_yaml_get "$GLOBAL_VALUES" "app_configs.$1")
+    [[ -n "$v" ]] || { echo "ERROR: app_configs.$1 is missing or empty in $GLOBAL_VALUES" >&2; return 1; }
+    echo "$v"
 }
 
 # _network / _brand / _college_dataset from global-values.yaml, the inputs the app configs are fetched for.
 function _app_config_inputs() {
     local k
     for k in _network _brand _college_dataset; do
-        printf '%s=%s\n' "${k#_}" "$(grep -E "^$k:" "$GLOBAL_VALUES" | sed -E "s/^$k:[^\"]*\"([^\"]*)\".*/\1/" | head -n1)"
+        printf '%s=%s\n' "${k#_}" "$(grep -E "^$k:" "$GLOBAL_VALUES" | head -n1 | sed -E "s/\r$//; s/^$k:[[:space:]]*(&[A-Za-z0-9_-]+[[:space:]]*)?//; s/[[:space:]]+#.*$//; s/^[\"']//; s/[\"']$//")"
     done
 }
 
@@ -332,19 +286,8 @@ function use_app_configs() {
     APP_CONFIGS_APPLIED=1
 }
 
-# Shared Keycloak — its OWN release, in the common-services namespace.
-#
-# WHY A SEPARATE RELEASE and not a subchart of common-services: the `keycloak`
-# database is created by common-services' postgres-bootstrap-job, which is a
-# post-install HOOK (weight 0). Helm with --wait installs main resources, waits
-# for them to be Ready, and only THEN runs post-install hooks. A Keycloak
-# Deployment inside that release would crash-loop on the missing database while
-# the hook that creates it never runs — the release deadlocks and times out.
-# Keeping it a later release means the database already exists by the time
-# Keycloak starts. Do not "simplify" this back into common-services.
-#
-# Must run AFTER deploy_common_services and BEFORE deploy_signals: signals' api
-# asserts its Keycloak config at boot once AUTH_PROVIDER=keycloak.
+# Shared Keycloak: its own release in the common-services namespace, after common-services and before signals.
+# Not a common-services subchart: its database comes from a post-install hook, which would deadlock with --wait.
 function deploy_keycloak() {
     echo -e "\nDeploying keycloak (shared realm, both DPGs) into $KC_NS"
     helm upgrade --install "$KC_REL" "$KC_DIR" \
@@ -422,12 +365,8 @@ function deploy_aggregator() {
     restart_aggregator_config_consumers
 }
 
-# Roll the workloads that subPath-mount the {release}-network-config /
-# {release}-consent ConfigMaps, so a config-only change takes effect. Safe to re-run.
-#
-# Non-fatal by design: this runs under `set -euo pipefail` as the last statement in
-# deploy_aggregator, so propagating a slow rollout would abort deploy_all_services
-# and skip the steps after it (fix_acme_issuer_uri). Failures warn and return 0.
+# Restarts the workloads that subPath-mount the network-config / consent ConfigMaps so config changes apply.
+# Never fails (warns and returns 0), so deploy_all_services still reaches fix_acme_issuer_uri.
 function restart_aggregator_config_consumers() {
     local dep failed=""
     echo "Restarting aggregator config consumers (subPath mounts don't hot-update)"
@@ -498,14 +437,8 @@ function deploy_all_services() {
     echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, notification-service, signals, search, aggregator, campaign-manager"
 }
 
-# cert-manager v1.20.2 bug (cert-manager/cert-manager#7846): the controller
-# never persists status.acme.uri on the ClusterIssuer, which triggers a ~2s
-# "Re-checking ACME account registration" loop. Orders/challenges signed during
-# that churn fail with "No Key ID in JWS header" / "Account not found" and
-# certificates stay READY=False. Until an upstream fix ships (v1.20.2 is the
-# latest stable as of 2026-06), recover the account URI from any challenge URL
-# (boulder embeds the account id: /acme/chall/<acct>/...) and patch it into the
-# issuer status, then clear the poisoned cert chains so they reissue cleanly.
+# Works around cert-manager#7846 (v1.20.2 never stores the ClusterIssuer's ACME account URI, so orders fail):
+# recovers the URI from a challenge URL, patches the issuer status and clears the stuck certificate chains.
 function fix_acme_issuer_uri() {
     local uri server acct chall
     uri=$(kubectl get clusterissuer letsencrypt-prod -o jsonpath='{.status.acme.uri}' 2>/dev/null || true)
@@ -557,12 +490,8 @@ function destroy_aggregator() {
     kubectl delete namespace "$AGG_NS" --wait=true --timeout=120s || true
 }
 
-# Remove ONLY the keycloak release. It shares the common-services namespace, so
-# this must NOT delete the namespace — that would take Postgres/Redis/Kong with it.
-#
-# DANGER: uninstalling Keycloak does not drop the `keycloak` database, so users
-# survive a re-install. Deleting the common-services NAMESPACE does destroy it,
-# and that now wipes identity for BOTH DPGs, not just the aggregator.
+# Removes only the keycloak release; it shares the common-services namespace, which must stay.
+# The keycloak database survives; deleting the common-services namespace would wipe identity for both DPGs.
 function destroy_keycloak() {
     echo -e "\nDestroying keycloak (release only — namespace $KC_NS is left intact)"
     helm uninstall "$KC_REL" -n "$KC_NS" || true
@@ -575,11 +504,8 @@ function destroy_common_services() {
     cleanup_cert_manager_leftovers
 }
 
-# cert-manager CRDs carry a "keep" resource policy, so helm uninstall leaves
-# them (and every Certificate/Issuer/Order/Challenge CR) behind. The
-# ClusterIssuer is a helm hook resource, so it also survives uninstall —
-# carrying stale ACME status that bricks the issuer on the next install
-# ("no registrations with public key"). Wipe everything cert-manager owns.
+# Removes what helm uninstall leaves of cert-manager: kept CRDs, their CRs and the hook ClusterIssuer
+# whose stale ACME status breaks the next install.
 function cleanup_cert_manager_leftovers() {
     echo -e "\nCleaning up cert-manager leftovers (CRDs, webhooks, ACME account key)"
     kubectl delete crd \
@@ -685,14 +611,7 @@ function lint() {
     # parked inside a `\`-continued command, which silently truncates that command's
     # arguments. Checks the shared scripts AND this env's own deploy_services.sh.
     bash "$REPO_ROOT/scripts/assert-shell.sh"
-    # Aggregator secrets are guarded (aggregator.requireSecret fails the render on
-    # empty / `change-me` placeholders). A bare `helm lint` has no real creds, so
-    # point it at a placeholder existingSecret to skip the secret block — a real
-    # deploy still validates its actual values from secrets.yaml.
-    # NOTE: no networkConfigDelivery override needed here. The network-config
-    # template's `fail` fires when the fetched aggregator.config.yaml is absent, but
-    # `helm lint` only logs it as [INFO] and still exits 0 — unlike `helm template`,
-    # which errors (hence the flag in .github/workflows/ci.yml's template step).
+    # Placeholder existingSecret skips the secret guard; lint only logs (not fails) on the missing fetched config.
     helm lint "$AGG_DIR" --set global.existingSecret=lint-only
     # Dummies for the chart's required values so lint runs without creds.
     helm lint "$CM_DIR" \
@@ -728,15 +647,8 @@ function dry_run() {
         -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
 }
 
-# helm --dry-run ONLY signals, with the same -f layering as deploy_signals.
-# Installs nothing. Two reasons this exists next to `dry_run`:
-#   - CI can only `helm lint` signals (its `helm template` needs the network
-#     schemas use_app_configs puts in place at deploy time), so a full render of
-#     this chart is never validated automatically — only here.
-#   - `dry_run` walks every chart and stops at the first failure, so an
-#     unrelated break in monitoring/common-services hides signals entirely.
-# Unlike `lint`, this loads the env values files, so it catches YAML anchor and
-# values-layering breakage that lint cannot see.
+# helm --dry-run of signals alone, with the deploy's file layering: CI can't render signals (needs fetched
+# schemas) and dry_run stops at the first failing chart.
 function dry_run_signals() {
     preflight
     use_app_configs
@@ -753,6 +665,7 @@ function invoke_functions() {
         if [[ "$func" == "create_image_pull_secret" ]]; then
             while [[ $# -gt 0 ]] && ! declare -F "$1" >/dev/null; do args+=("$1"); shift; done
         fi
+        declare -F "$func" >/dev/null && [[ "$func" != _* ]] || { echo "ERROR: unknown function '$func'" >&2; exit 2; }
         "$func" ${args[@]+"${args[@]}"}
     done
 }

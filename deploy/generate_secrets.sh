@@ -7,10 +7,10 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"
 SECRETS="$INSTANCE_DIR/secrets.yaml"
 [[ -f "$INSTANCE_DIR/global-values.yaml" ]] || { echo "ERROR: no global-values.yaml in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
+[[ "$INSTANCE_DIR" != "$REPO_ROOT/deploy/template" ]] || { echo "ERROR: deploy/template is the starting copy, not an instance; copy it to deploy/<instance>" >&2; exit 1; }
 command -v openssl >/dev/null || { echo "ERROR: openssl not installed" >&2; exit 1; }
-# SOPS is on when .sops.yaml sits in the instance folder or a parent; sops runs from there so path_regex sees the relative path.
-SOPS_DIR="$INSTANCE_DIR"; while [[ ! -f "$SOPS_DIR/.sops.yaml" && "$SOPS_DIR" != / ]]; do SOPS_DIR=$(dirname "$SOPS_DIR"); done
-[[ -f "$SOPS_DIR/.sops.yaml" ]] || SOPS_DIR=""
+# SOPS is on only when the instance folder has a .sops.yaml (its creation_rules name the age recipients).
+SOPS_ON=""; [[ ! -f "$INSTANCE_DIR/.sops.yaml" ]] || SOPS_ON=1
 
 # path  format (hex:<bytes> | alnum:<length> | base64:<bytes>)
 GENERATED="
@@ -73,7 +73,7 @@ while read -r path fmt; do
     [[ -n "$path" ]] && printf '%s\t%s\n' "$path" "$(generate "$fmt")"
 done <<<"$GENERATED" > "$WORK/values.tsv"
 
-# Walk the YAML by indentation; fill an empty value ("", '' or none) on a listed path. Records the filled paths, never the values.
+# Walk the YAML by indentation; fill an empty value ("", '', ~, null or none) on a listed path. Records the filled paths, never the values.
 awk -v filled="$WORK/filled" -v present="$WORK/present" '
     FNR == NR { split($0, kv, "\t"); val[kv[1]] = kv[2]; next }
     {
@@ -87,8 +87,8 @@ awk -v filled="$WORK/filled" -v present="$WORK/present" '
             if (path in val) {
                 print path > present
                 rest = substr($0, end + 1)
-                if (rest ~ /^[ \t]*(""|\047\047)?[ \t]*(#.*)?$/) {
-                    match(rest, /^[ \t]*(""|\047\047)?/); tail = substr(rest, RLENGTH + 1)
+                if (rest ~ /^[ \t]*(""|\047\047|~|null)?[ \t]*(#.*)?$/) {
+                    match(rest, /^[ \t]*(""|\047\047|~|null)?/); tail = substr(rest, RLENGTH + 1)
                     $0 = substr($0, 1, end) " \"" val[path] "\"" (tail ~ /^#/ ? " " : "") tail
                     print path > filled
                 }
@@ -100,26 +100,34 @@ awk -v filled="$WORK/filled" -v present="$WORK/present" '
 touch "$WORK/filled" "$WORK/present"
 
 missing=$(cut -f1 "$WORK/values.tsv" | grep -vxF -f "$WORK/present" || true)
-[[ -z "$missing" ]] || { echo "WARNING: keys missing in secrets.yaml (copy them from deploy/template/secrets.yaml, then re-run):"; sed 's/^/  /' <<<"$missing"; }
 
 sed 's/^/Generated: /' "$WORK/filled"
 
-if [[ -n "$encrypted" ]]; then
-    [[ -s "$WORK/filled" ]] || { echo "Nothing to fill; secrets.yaml unchanged."; exit 0; }
+if [[ -n "$encrypted" && ! -s "$WORK/filled" ]]; then
+    echo "Nothing to fill; secrets.yaml unchanged."
+elif [[ -n "$encrypted" ]]; then
     # One `sops set` per filled key: keeps the file's own recipients and changes only that key; the value goes through stdin.
     while IFS=$'\t' read -r path value; do
         grep -qxF "$path" "$WORK/filled" || continue
         printf '"%s"' "$value" | sops set --value-stdin "$SECRETS" "[\"${path//./\"][\"}\"]"
     done < "$WORK/values.tsv"
     echo "secrets.yaml updated (SOPS-encrypted)."
-elif [[ -n "$SOPS_DIR" ]]; then
-    (cd "$SOPS_DIR" && sops encrypt --filename-override "${SECRETS#"$SOPS_DIR"/}" --input-type yaml --output-type yaml "$WORK/new.yaml") > "$WORK/enc.yaml" ||
-        { echo "ERROR: sops could not encrypt secrets.yaml; does a creation_rules path_regex in $SOPS_DIR/.sops.yaml match it?" >&2; exit 1; }
+elif [[ -n "$SOPS_ON" ]]; then
+    (cd "$INSTANCE_DIR" && sops encrypt --filename-override secrets.yaml --input-type yaml --output-type yaml "$WORK/new.yaml") > "$WORK/enc.yaml" ||
+        { echo "ERROR: sops could not encrypt secrets.yaml; does a creation_rules path_regex in $INSTANCE_DIR/.sops.yaml match secrets.yaml?" >&2; exit 1; }
+    sops decrypt --input-type yaml --output-type yaml "$WORK/enc.yaml" >/dev/null ||
+        { echo "ERROR: the encrypted secrets.yaml can't be decrypted with a key on this machine; left $SECRETS unchanged" >&2; exit 1; }
     mv "$WORK/enc.yaml" "$SECRETS"
-    echo "secrets.yaml written SOPS-encrypted (recipients from $SOPS_DIR/.sops.yaml)."
+    echo "secrets.yaml written SOPS-encrypted (recipients from $INSTANCE_DIR/.sops.yaml)."
 elif [[ -s "$WORK/filled" || ! -f "$SECRETS" ]]; then
     mv "$WORK/new.yaml" "$SECRETS"
-    echo "WARNING: secrets.yaml written UNENCRYPTED (no .sops.yaml in $INSTANCE_DIR or a parent folder)."
+    echo "WARNING: secrets.yaml written UNENCRYPTED (no .sops.yaml in $INSTANCE_DIR)."
 else
     echo "Nothing to fill; secrets.yaml unchanged."
+fi
+
+if [[ -n "$missing" ]]; then
+    echo "ERROR: keys missing in secrets.yaml (copy them from deploy/template/secrets.yaml, then re-run):" >&2
+    sed 's/^/  /' <<<"$missing" >&2
+    exit 1
 fi
