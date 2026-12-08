@@ -34,9 +34,6 @@ STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 need_secrets() {
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
     [[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run ../generate_secrets.sh first" >&2; exit 1; }
-    if [[ -f "$INSTANCE_DIR/.sops.yaml" ]] && ! grep -q '^sops:' "$INSTANCE_DIR/secrets.yaml"; then
-        echo "ERROR: secrets.yaml is not encrypted but $INSTANCE_DIR/.sops.yaml turns SOPS on; run ../generate_secrets.sh to encrypt it" >&2; exit 1
-    fi
 }
 
 usage() {

@@ -7,19 +7,9 @@ INSTANCE_DIR="$(cd "${INSTANCE_DIR:-$PWD}" && pwd)"  # the instance's settings f
 [[ -f "$INSTANCE_DIR/global-values.yaml" ]] || { echo "ERROR: no global-values.yaml in $INSTANCE_DIR; run this from deploy/<instance>" >&2; exit 1; }
 [[ "$INSTANCE_DIR" != "$REPO_ROOT/deploy/template" ]] || { echo "ERROR: deploy/template is the starting copy, not an instance; copy it to deploy/<instance>" >&2; exit 1; }
 
-# All secrets (../generate_secrets.sh); a SOPS-encrypted file is decrypted to a private temp copy for this run.
+# All secrets for this instance (../generate_secrets.sh).
 SECRETS_FILE="${SECRETS_FILE:-$INSTANCE_DIR/secrets.yaml}"
 GLOBAL_SECRETS="$SECRETS_FILE"
-if [[ -f "$INSTANCE_DIR/.sops.yaml" && -f "$SECRETS_FILE" ]] && ! grep -q '^sops:' "$SECRETS_FILE"; then
-    echo "ERROR: $SECRETS_FILE is not encrypted but $INSTANCE_DIR/.sops.yaml turns SOPS on; run ../generate_secrets.sh to encrypt it" >&2; exit 1
-fi
-if [[ -f "$SECRETS_FILE" ]] && grep -q '^sops:' "$SECRETS_FILE"; then
-    command -v sops >/dev/null || { echo "ERROR: $SECRETS_FILE is SOPS-encrypted and sops is not installed" >&2; exit 1; }
-    _SECRETS_DIR=$(umask 077 && mktemp -d)
-    trap 'rm -rf -- "$_SECRETS_DIR"' EXIT
-    sops decrypt "$SECRETS_FILE" > "$_SECRETS_DIR/secrets.yaml" || { echo "ERROR: cannot decrypt $SECRETS_FILE (SOPS key missing?)" >&2; exit 1; }
-    GLOBAL_SECRETS="$_SECRETS_DIR/secrets.yaml"
-fi
 # Generated cloud infra file — S3 bucket/region + IRSA ARN; non-secret but
 # generated (depends on provisioned resources).
 CLOUD_VALUES="${CLOUD_VALUES:-$INSTANCE_DIR/cloud-values.yaml}"

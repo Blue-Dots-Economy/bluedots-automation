@@ -4,12 +4,8 @@ locals {
   building_block = local.infra.name
   aws_region     = local.infra.region
 
-  secrets_file = "${get_env("INSTANCE_DIR")}/secrets.yaml" # ../generate_secrets.sh writes it; SOPS or plain
-  db_enabled   = try(local.infra.database.enabled, true)
-  secrets_raw  = local.db_enabled ? file(local.secrets_file) : ""
-  admin_password = !local.db_enabled ? "" : (length(regexall("(?m)^sops:", local.secrets_raw)) > 0
-    ? yamldecode(sops_decrypt_file(local.secrets_file)).global.secrets.postgres.adminPassword
-  : yamldecode(local.secrets_raw).global.secrets.postgres.adminPassword)
+  db_enabled     = try(local.infra.database.enabled, true)
+  admin_password = local.db_enabled ? yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword : "" # ../generate_secrets.sh writes it
 }
 
 terraform {
