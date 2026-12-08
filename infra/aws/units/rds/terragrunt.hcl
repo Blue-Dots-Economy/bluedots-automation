@@ -1,5 +1,9 @@
+locals {
+  infra = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+}
+
 exclude {
-  if      = false
+  if      = !try(local.infra.database.enabled, true) # infra.yaml database.enabled: false skips RDS
   actions = ["all"]
 }
 
