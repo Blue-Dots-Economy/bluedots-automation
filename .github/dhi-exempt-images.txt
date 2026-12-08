@@ -65,3 +65,22 @@ postgres:16-alpine
 # keys — same blind spot class as cert-manager's acmesolver (mirrored, not
 # exempted, since that one genuinely runs on every ACME challenge).
 quay.io/thanos/thanos:v0.42.4
+
+# ── Exchange layer (helm/external-secrets, helm/openbao, helm/exchange) ──────
+# Ported from OpenAgriNet/helmcharts at the versions OAN runs; DHI equivalents
+# not evaluated yet -- that is "nobody looked yet", not "none exists". The
+# candidates are listed in .github/dhi-candidate-images.txt.
+#
+# OpenBao server + its tls-reloader sidecar (same image). Vendored upstream chart.
+quay.io/openbao/openbao:2.6.3
+# External Secrets controller, webhook and cert-controller (one image). 0.10.7
+# is the last line serving external-secrets.io/v1beta1, which the ported
+# ClusterSecretStore uses; 2.x serves only v1.
+oci.external-secrets.io/external-secrets/external-secrets:v0.10.7
+# Sunbird RC registry: a third-party application image, like kong.
+ghcr.io/sunbird-rc/sunbird-rc-core:v2.1.0
+# registry-seed: a one-shot Job running a stdlib-only Python script; serves nothing.
+docker.io/python:3.13-slim
+# The registry's wait-for-database init container and its `helm test` pod.
+# dhi/busybox:1.38-alpine is already on the mirror and could replace it.
+docker.io/busybox:1.37

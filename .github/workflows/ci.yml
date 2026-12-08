@@ -52,7 +52,7 @@ jobs:
 
       - name: helm lint (all charts)
         run: |
-          for chart in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak signals aggregator campaign-manager s3-export external-secrets openbao exchange; do
             echo "::group::helm lint $chart"
             # The aggregator chart guards its mandatory secrets (renders fail on
             # `change-me`/empty defaults); skip that block for the static check
@@ -69,6 +69,10 @@ jobs:
                   --set global.existingSecret=ci-smoke \
                   --set global.keycloakRealm=ci-smoke
                 ;;
+              exchange)
+                # Same guard: the registry's Postgres password is generated.
+                helm lint "helm/$chart" --set global.existingSecret=ci-smoke
+                ;;
               *)
                 helm lint "helm/$chart"
                 ;;
@@ -82,7 +86,7 @@ jobs:
           # schema files that install.sh fetches at deploy time
           # (fetch_signals_configs) and are not committed, so a bare `helm
           # template` fails on the missing files. `helm lint` above still covers it.
-          for chart in monitoring common-services keycloak aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak aggregator campaign-manager s3-export external-secrets openbao exchange; do
             echo "::group::helm template $chart"
             # aggregator: bypass the mandatory-secret guard + the fetched-config
             # requirement (see helm lint step). web.reference.enabled=false does
@@ -121,6 +125,10 @@ jobs:
                   --set s3-export.databaseUrl=postgresql://ci-smoke \
                   --set s3-export.aggDatabaseUrl=postgresql://ci-smoke >/dev/null
                 ;;
+              exchange)
+                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                  --set global.existingSecret=ci-smoke >/dev/null
+                ;;
               *)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml >/dev/null
                 ;;
@@ -141,7 +149,7 @@ jobs:
             echo "::endgroup::"
           done
 
-      # Renders all 5 charts once, shared by both drift checks below. Layers
+      # Renders all 8 charts once, shared by both drift checks below. Layers
       # the template env's own committed global-images.yaml/global-values.yaml
       # (non-secret, no cluster needed) rather than chart defaults only:
       # flag-gated components (postgresBootstrap, rdsRelay, clusterAutoscaler)
@@ -155,7 +163,7 @@ jobs:
         run: |
           set -euo pipefail
           : > /tmp/all-rendered.yaml
-          for chart in monitoring common-services signals aggregator keycloak; do
+          for chart in monitoring common-services signals aggregator keycloak external-secrets openbao exchange; do
             echo "::group::render $chart"
             case "$chart" in
               common-services)
@@ -214,6 +222,17 @@ jobs:
                   -f opentofu/aws/template/global-values.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.keycloakRealm=ci-smoke \
+                  >> /tmp/all-rendered.yaml
+                ;;
+              external-secrets|openbao|exchange)
+                # With the env values, like the real deploy: global-values.yaml
+                # sets global.enabled (the Campaign Manager switch), which the
+                # vendored openbao chart reads as its master switch -- on chart
+                # defaults alone this would check a different set of images.
+                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                  -f opentofu/aws/template/global-images.yaml \
+                  -f opentofu/aws/template/global-values.yaml \
+                  --set global.existingSecret=ci-smoke \
                   >> /tmp/all-rendered.yaml
                 ;;
               *)

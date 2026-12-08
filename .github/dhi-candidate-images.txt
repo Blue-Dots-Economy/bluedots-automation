@@ -36,3 +36,9 @@ kong:3.9.3
 # as ITS entrypoint too, i.e. it ships a shell by necessity. Booted against a
 # real Postgres with both authenticator provider ids the shared realm's
 # browser flows bind to registered.
+
+# Exchange layer (helm/external-secrets, helm/openbao, helm/exchange): running
+# upstream images today, exempted in dhi-exempt-images.txt until checked here.
+openbao
+external-secrets
+python
