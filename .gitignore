@@ -35,6 +35,10 @@ opentofu/aws/**/global-secrets.yaml
 # committed helm/**/templates/secrets.yaml files.
 opentofu/aws/**/secrets.yaml
 !opentofu/aws/**/secrets.example.yaml
+# Pinnacle event-template rows (real DLT ids + approved SMS wording): per-deployment,
+# not for this shared repo's history. deploy_signals layers it only when present.
+opentofu/aws/**/pinnacle-templates.yaml
+!opentofu/aws/**/pinnacle-templates.example.yaml
 opentofu/aws/**/tf.sh
 
 # Editor / OS junk

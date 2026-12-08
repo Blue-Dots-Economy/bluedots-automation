@@ -168,4 +168,17 @@ ns="$(signals --show-only charts/notification-service/templates/internal-secret.
 grep -q 'dpg-api-client' <<<"$ns" || fail "Part A must keep dpg-api-client in internal-secrets"
 grep -q '"dpg-api-client"' ../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl \
   || fail "Part A must keep dpg-api-client in the generated internal-secrets"
+# Pinnacle event templates: nothing without rows; ConfigMap + env + mount with them.
+ex="../../../opentofu/aws/template/pinnacle-templates.example.yaml"
+out="$(render)"
+grep -q 'PINNACLE_TEMPLATES_FILE\|pinnacle-templates' <<<"$out" && fail "pinnacle templates rendered without rows"
+out="$(render -f <(sed 's/^notification-service://; s/^  //' "$ex"))"
+grep -q 'name: PINNACLE_TEMPLATES_FILE' <<<"$out" || fail "PINNACLE_TEMPLATES_FILE not set with rows"
+grep -q 'mountPath: /app/pinnacle' <<<"$out" || fail "pinnacle templates not mounted"
+grep -q 'checksum/pinnacle-templates' <<<"$out" || fail "pinnacle templates change would not roll NS"
+cm="$(render -f <(sed 's/^notification-service://; s/^  //' "$ex") --show-only templates/configmap-pinnacle-templates.yaml)"
+yq '.data."pinnacle-templates.json"' <<<"$cm" | jq -e 'length == 2 and .[0].template_key == "profile_created_sms" and .[0].body_text == "Your profile on Example Dots has been created. View it: {{url}} - Team Example"' >/dev/null \
+  || fail "pinnacle templates ConfigMap is not the rows as JSON, byte-for-byte"
+out="$(signals -f "$ex" --show-only charts/notification-service/templates/deployment.yaml)"
+grep -q 'name: PINNACLE_TEMPLATES_FILE' <<<"$out" || fail "the example file does not reach NS through the umbrella"
 echo "render_test: ok"

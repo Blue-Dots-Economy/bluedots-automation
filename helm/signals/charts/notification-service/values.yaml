@@ -223,6 +223,12 @@ internalSecrets:
 # required (render fails without it); a numeric version is rendered as a string.
 content: {}
 
+# Pinnacle event templates (profile, welcome, connections, guardian OTP, ...):
+# rows in the same shape as the PINNACLE_TEMPLATE_* OTP rows above. Rendered as
+# a JSON file NS reads via PINNACLE_TEMPLATES_FILE and seeds into its template
+# table at boot (absent rows only). Empty = nothing rendered or mounted.
+pinnacleTemplates: []
+
 podDisruptionBudget:
   enabled: false
   minAvailable: 1

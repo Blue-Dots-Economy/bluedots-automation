@@ -24,6 +24,9 @@ spec:
         {{- if .Values.content }}
         checksum/content: {{ include (print $.Template.BasePath "/configmap-content.yaml") . | sha256sum }}
         {{- end }}
+        {{- if .Values.pinnacleTemplates }}
+        checksum/pinnacle-templates: {{ include (print $.Template.BasePath "/configmap-pinnacle-templates.yaml") . | sha256sum }}
+        {{- end }}
         {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
         checksum/catalogue: {{ include (print $.Template.BasePath "/configmap-catalogue.yaml") . | sha256sum }}
         {{- end }}
@@ -55,9 +58,15 @@ spec:
                 name: {{ include "dpg-notification-service.fullname" . }}
             - secretRef:
                 name: {{ include "dpg-notification-service.secretName" . }}
-          {{- with .Values.extraEnv }}
+          {{- if or .Values.extraEnv .Values.pinnacleTemplates }}
           env:
+            {{- if .Values.pinnacleTemplates }}
+            - name: PINNACLE_TEMPLATES_FILE
+              value: /app/pinnacle/pinnacle-templates.json
+            {{- end }}
+            {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           {{- with .Values.livenessProbe }}
           livenessProbe:
@@ -82,6 +91,12 @@ spec:
               mountPath: /app/content
               readOnly: true
             {{- end }}
+            {{- if .Values.pinnacleTemplates }}
+            # Read once at boot. Own directory: under /app/config it would hide internal-secrets.
+            - name: pinnacle-templates
+              mountPath: /app/pinnacle
+              readOnly: true
+            {{- end }}
             {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
             # Read once at boot (seed). Not under /app/config (internal-secrets) or /app/content.
             - name: catalogue
@@ -99,6 +114,11 @@ spec:
         - name: content
           configMap:
             name: {{ include "dpg-notification-service.fullname" . }}-content
+        {{- end }}
+        {{- if .Values.pinnacleTemplates }}
+        - name: pinnacle-templates
+          configMap:
+            name: {{ include "dpg-notification-service.fullname" . }}-pinnacle-templates
         {{- end }}
         {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
         - name: catalogue

@@ -187,6 +187,8 @@ entered in `<env>/secrets.yaml` as `pinnacle_*` and rendered into the generated
 Splitting them across `global-values.yaml` and `secrets.yaml` is how half of a
 vendor's configuration goes stale.
 
+**Pinnacle event templates are a list, not env vars.** `notification-service.pinnacleTemplates` (rows in the OTP row shape) renders `<fullname>-pinnacle-templates`, mounted at `/app/pinnacle/pinnacle-templates.json`, and the deployment sets `PINNACLE_TEMPLATES_FILE` to it. Empty (the default) renders nothing. The rows live in the gitignored `<env>/pinnacle-templates.yaml` (seed it from the committed `pinnacle-templates.example.yaml`), which `deploy_signals`, `dry_run` and `dry_run_signals` layer only when it exists: real DLT ids and approved wording are per-deployment, like `secrets.yaml`. NS seeds the rows into its template table at boot and inserts only rows it does not already have, so the file must be in place before the first deploy of an NS image with persistence; a later edit restarts NS (`checksum/pinnacle-templates`) but does not change a live template, which is edited through the NS admin API. The four `PINNACLE_TEMPLATE_*_OTP` env vars are separate.
+
 **Those inputs default to `""`, not `UPDATE_THIS_VALUE`.** The charts filter empty
 values out of the ConfigMap/Secret, so an unfilled `secrets.yaml` leaves them
 genuinely *unset* and every "not configured" guard downstream fires. A non-empty
