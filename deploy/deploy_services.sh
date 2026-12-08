@@ -17,7 +17,6 @@ CLOUD_VALUES="${CLOUD_VALUES:-$INSTANCE_DIR/cloud-values.yaml}"
 # Non-sensitive config passed directly to Helm via -f (keys match chart schemas).
 GLOBAL_VALUES="${GLOBAL_VALUES:-$INSTANCE_DIR/global-values.yaml}"
 # App configs (schemas, consent, email/SMS copy, college lists, aggregator config): settings and the saved copy.
-APP_CONFIGS="${APP_CONFIGS:-$INSTANCE_DIR/app-configs.yaml}"
 APP_CONFIGS_DIR="$INSTANCE_DIR/app-configs"
 # Optional per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml when present, passed right after global-values.yaml.
 for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export; do
@@ -261,11 +260,12 @@ function apply_kong_crds() {
     kubectl apply --server-side -f "$CS_DIR/crds/"
 }
 
-# One "key: value" from app-configs.yaml, quotes and trailing comment stripped; fails when the key is missing.
+# One key from the app_configs: block of global-values.yaml, quotes and trailing comment stripped; fails when missing.
 function app_config() {
     local line
-    line=$(grep -E "^$1:" "$APP_CONFIGS" 2>/dev/null | head -n1) || { echo "ERROR: $1 is missing in $APP_CONFIGS" >&2; return 1; }
-    sed -E "s/^$1:[[:space:]]*//; s/[[:space:]]+#.*$//; s/^[\"']//; s/[\"']$//" <<<"$line"
+    line=$(awk -v k="$1" '/^[^[:space:]#]/ { in_b = ($0 ~ /^app_configs:/) } in_b && $0 ~ "^  " k ":" { print; exit }' "$GLOBAL_VALUES")
+    [[ -n "$line" ]] || { echo "ERROR: app_configs.$1 is missing in $GLOBAL_VALUES" >&2; return 1; }
+    sed -E "s/^  $1:[[:space:]]*//; s/[[:space:]]+#.*$//; s/^[\"']//; s/[\"']$//" <<<"$line"
 }
 
 # _network / _brand / _college_dataset from global-values.yaml, the inputs the app configs are fetched for.
@@ -283,7 +283,7 @@ function _resolve_ref() {
     if [[ -n "$sha" ]]; then echo "$sha"; elif [[ "$2" =~ ^[0-9a-f]{7,40}$ ]]; then echo "$2"; else echo unresolved; fi
 }
 
-# Download the refs in app-configs.yaml into app-configs/ (replaced only when every file arrived) and write app-configs/SOURCE.
+# Download the refs in global-values.yaml app_configs: into app-configs/ (replaced only when every file arrived) and write app-configs/SOURCE.
 function fetch_app_configs() {
     local k tmp; local -A c
     for k in schemas_repo schemas_ref aggregator_config_repo aggregator_config_ref aggregator_config_dir aggregator_config_file \
@@ -325,7 +325,7 @@ function use_app_configs() {
     case "$source" in
         fetch) fetch_app_configs || return 1 ;;
         local) ;;
-        *) echo "ERROR: source in $APP_CONFIGS must be local or fetch (got '$source')" >&2; return 1 ;;
+        *) echo "ERROR: app_configs.source in $GLOBAL_VALUES must be local or fetch (got '$source')" >&2; return 1 ;;
     esac
     if [[ ! -f "$APP_CONFIGS_DIR/SOURCE" ]]; then
         echo "ERROR: no saved app configs in $APP_CONFIGS_DIR; run: ../deploy_services.sh fetch_app_configs" >&2; return 1
