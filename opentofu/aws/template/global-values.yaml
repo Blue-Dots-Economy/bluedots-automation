@@ -154,6 +154,10 @@ _geo_country: &geo_country "IN"
 # default region = the first country). "" = India only.
 _phone_countries: &phone_countries "IN:+91"
 
+# Map provider for signals and the aggregator: leaflet | google-maps | mappls.
+# mappls also needs mappls_web_key / mappls_cloud_key in secrets.yaml.
+_map_provider: &map_provider "google-maps"
+
 # ── SMTP Configuration ────────────────────────────────────────────────────
 _smtp_host:         &smtp_host         "smtp.gmail.com"
 _smtp_port:         &smtp_port         587
@@ -645,6 +649,7 @@ web:
   collegeDataset: *college_dataset
   geoCountry: *geo_country
   phoneCountries: *phone_countries
+  mapProvider: *map_provider
 
 aggregator-api:
   adminEmails: *aggregator_admin_emails
@@ -724,6 +729,7 @@ api:
     GEOCODING_COUNTRY: *geo_country         # see _geo_country above
     PHONE_COUNTRIES: *phone_countries       # see _phone_countries above; a bad entry stops the api
     MARKERS_MAX_LIMIT: "25000"              # most map listings per request; keep it above ui VITE_MAP_MARKER_CAP
+    MAP_PROVIDER: *map_provider             # see _map_provider above
   postgres:
     host: common-services-postgresql.common-services.svc.cluster.local
   redis:
@@ -744,7 +750,7 @@ ui:
   # blockedHostMessage: ""          # blank -> built-in default
   runtimeConfig:
     VITE_DEFAULT_VIEW_MODE: "map"
-    VITE_MAP_PROVIDER: "google-maps"
+    VITE_MAP_PROVIDER: *map_provider
     VITE_ACTION_POLL_INTERVAL_MS: "30000"
     VITE_NETWORK_NAME: *network
     VITE_BRAND_NAME: *brand

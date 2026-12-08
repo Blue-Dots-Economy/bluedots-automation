@@ -47,6 +47,10 @@ locals {
   # is a different origin from every signals host.
   aggregator_google_maps_api_key = try(local.manual_secrets.aggregator_google_maps_api_key, "UPDATE_THIS_VALUE")
 
+  # Mappls keys, used only when the map provider is mappls.
+  mappls_web_key   = try(local.manual_secrets.mappls_web_key, "UPDATE_THIS_VALUE")
+  mappls_cloud_key = try(local.manual_secrets.mappls_cloud_key, "UPDATE_THIS_VALUE")
+
   # Raya voice API key — aggregator WORKER -> Raya's hosted API (outbound). Same
   # shape as smtp_password/msg91_auth_key: a third-party credential no generator
   # can invent, so it is hand-entered in <env>/secrets.yaml and re-read on every
@@ -200,6 +204,9 @@ inputs = {
   discord_critical_webhook                     = local.discord_critical_webhook
   discord_warning_webhook                      = local.discord_warning_webhook
   discord_info_webhook                         = local.discord_info_webhook
+
+  mappls_web_key   = local.mappls_web_key
+  mappls_cloud_key = local.mappls_cloud_key
 
   monitoring_grafana_password = dependency.random_passwords.outputs.monitoring_grafana_password
 }
