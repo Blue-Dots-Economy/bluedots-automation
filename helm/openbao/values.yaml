@@ -1,0 +1,198 @@
+# =============================================================================
+# openbao umbrella — defaults (single pod, OAN's openbao.dev.yaml)
+#
+# Release openbao, namespace openbao. Names are pinned so they match what
+# scripts/openbao/*.sh and the TLS certificate expect: pod openbao-0,
+# container openbao, Service openbao.
+#
+# BEFORE INSTALLING, Secret openbao/openbao-unseal-key must exist (key
+# `unseal.key`, 32 random bytes). The pod does not start without it. The key
+# file is kept OFF the cluster -- lose it and the store cannot be unsealed.
+#
+# The pod is not Ready until scripts/openbao/openbao-configure.sh has
+# initialised the store, so the first install cannot use `helm --wait`.
+#
+# Resources come from helm/global-resources.yaml (key `openbao`).
+# =============================================================================
+
+# --- TLS: a private CA and the server certificate, issued by cert-manager ----
+openbao-tls:
+  # The openbao Service name; every DNS name on the certificate derives from it.
+  serviceName: openbao
+  ca:
+    commonName: Blue Dots OpenBao CA
+
+# --- OpenBao ----------------------------------------------------------------
+openbao:
+  fullnameOverride: openbao
+
+  global:
+    tlsDisable: false
+
+  injector:
+    enabled: false
+
+  server:
+    # Explicit, not left to the chart's "-" default: that defers to
+    # global.enabled, which <env>/global-values.yaml sets to the Campaign
+    # Manager switch (false by default). Globals reach every subchart, so
+    # without this the StatefulSet silently does not render.
+    enabled: true
+    image:
+      registry: quay.io
+      repository: openbao/openbao
+      tag: "2.6.3"
+
+    dataStorage:
+      enabled: true
+      size: 5Gi
+      # Cluster default (install.sh apply_default_sc makes it gp3).
+      storageClass: null
+    auditStorage:
+      enabled: true
+      size: 2Gi
+
+    # Upgrades roll only when a pod is deleted by hand, so a values change
+    # never restarts the store mid-request.
+    updateStrategyType: OnDelete
+
+    # 8200 (API) only from External Secrets and from inside this namespace;
+    # 8201 (raft) only from inside. The scripts reach it with `kubectl exec`,
+    # which goes through the kubelet, not the pod network. Nothing is exposed
+    # through Kong.
+    networkPolicy:
+      enabled: true
+      ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: external-secrets
+            - podSelector: {}
+          ports:
+            - port: 8200
+              protocol: TCP
+        - from:
+            - podSelector: {}
+          ports:
+            - port: 8201
+              protocol: TCP
+
+    volumes:
+      - name: unseal-key
+        secret:
+          secretName: openbao-unseal-key
+          defaultMode: 0400
+      - name: tls
+        secret:
+          secretName: openbao-server-tls
+          defaultMode: 0440
+    volumeMounts:
+      - name: unseal-key
+        mountPath: /openbao/unseal
+        readOnly: true
+      - name: tls
+        mountPath: /openbao/tls
+        readOnly: true
+    extraEnvironmentVars:
+      BAO_CACERT: /openbao/tls/ca.crt
+
+    # cert-manager renews the server certificate; OpenBao rereads it only on
+    # SIGHUP, so this sidecar sends one when the file changes.
+    shareProcessNamespace: true
+    extraContainers:
+      - name: tls-reloader
+        image: quay.io/openbao/openbao:2.6.3
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            f=/openbao/tls/tls.crt
+            last="$(sha256sum "$f")"
+            while sleep 60; do
+              now="$(sha256sum "$f")"
+              if [ "$now" != "$last" ] && pkill -HUP -o -x bao; then
+                echo "certificate changed; sent SIGHUP to bao"
+                last="$now"
+              fi
+            done
+        volumeMounts:
+          - name: tls
+            mountPath: /openbao/tls
+            readOnly: true
+        resources:
+          requests:
+            cpu: 5m
+            memory: 8Mi
+          limits:
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+
+    # Single pod. A 3-pod raft cluster (OAN's openbao.prod.yaml) needs three
+    # nodes, since its pod anti-affinity is required, and cannot be converted
+    # to from a running single node -- choose before first install.
+    standalone:
+      enabled: true
+      config: |
+        ui = true
+        listener "tcp" {
+          address = "[::]:8200"
+          cluster_address = "[::]:8201"
+          tls_cert_file = "/openbao/tls/tls.crt"
+          tls_key_file = "/openbao/tls/tls.key"
+        }
+        storage "raft" {
+          path = "/openbao/data"
+        }
+        # Unseals itself on restart from the mounted key.
+        seal "static" {
+          current_key_id = "bluedots-1"
+          current_key = "file:///openbao/unseal/unseal.key"
+        }
+        audit "file" "file" {
+          description = "Every request, to the audit volume"
+          options {
+            file_path = "/openbao/audit/audit.log"
+          }
+        }
+        audit "file" "stdout" {
+          description = "Every request, to the pod log"
+          options {
+            file_path = "stdout"
+          }
+        }
+
+    # Lets OpenBao call TokenReview, which Kubernetes auth needs.
+    authDelegator:
+      enabled: true
+
+  ui:
+    enabled: true
+    serviceType: ClusterIP
+
+  snapshotAgent:
+    enabled: false
+
+# --- How External Secrets reads OpenBao -------------------------------------
+openbao-cluster-secret-store:
+  name: openbao
+  server: https://openbao.openbao.svc.cluster.local:8200
+  caProvider:
+    type: Secret
+    name: openbao-server-tls
+    key: ca.crt
+    namespace: openbao
+  path: secret
+  version: v2
+  # Only ExternalSecrets in these namespaces may read the store. The OpenBao
+  # policy cannot tell namespaces apart, so this is the boundary.
+  allowedNamespaces:
+    - exchange
+  auth:
+    mountPath: kubernetes
+    role: external-secrets
+    serviceAccount:
+      name: external-secrets
+      namespace: external-secrets
