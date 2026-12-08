@@ -125,7 +125,7 @@ The two browser keys also need a **different API restriction** from the server o
 | `aggregator_google_maps_api_key` | aggregator `web.googleMapsApiKey` → the web pod's `GOOGLE_MAPS_API_KEY` (browser). Left at the placeholder, the web ConfigMap omits the key and the registration form falls back to a plain text address input |
 | `google_geocoding_api_key` | signals `api.secrets.data.GOOGLE_GEOCODING_API_KEY` (server) |
 | `mappls_web_key` | signals `ui.mapplsWebKey`, aggregator `web.mapplsWebKey` (browser). Rendered only when the map provider is `mappls` |
-| `mappls_cloud_key` | signals `api.mapplsCloudKey`, aggregator `secrets.mapplsCloudKey` (server, into a Secret). Rendered only when the map provider is `mappls` |
+| `mappls_cloud_key` | signals `api.mapplsCloudKey` (server, into a Secret). Rendered only when the map provider is `mappls` |
 | `discord_{critical,warning,info}_webhook` | monitoring `alerting.discord.*Webhook` |
 
 Two gotchas worth keeping: the Discord placeholders stay **URL-shaped** (`https://discord.com/api/webhooks/UPDATE_THIS_VALUE/...`) because Alertmanager validates `webhook_url` as a URL at config load — a bare placeholder bricks the whole alertmanager config when discord is enabled. And the `.gitignore` entry is **path-scoped** (`opentofu/aws/**/secrets.yaml`): a bare `secrets.yaml` pattern would also swallow the charts' committed `helm/**/templates/secrets.yaml`.

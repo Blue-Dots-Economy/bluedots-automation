@@ -96,15 +96,7 @@ phoneCountries: ""
 mapProvider: ""
 # mappls only: browser key, from mappls_web_key in <env>/secrets.yaml.
 # mapplsWebKey: ""
-# mappls only: limits and cache; empty = app defaults (60/min, 20000/day, 4000 ms,
-# 30 days / 1 hour; 0 turns a cache off).
-geoPlace:
-  perMinute: ""
-  dailyCap: ""
-  timeoutMs: ""
-  cacheTtlSeconds: ""
-  negativeTtlSeconds: ""
-# mappls only: browser search plugin timeout in ms. Empty = app default (8000).
+# mappls only: browser search/pin lookup timeout in ms. Empty = app default (8000).
 mapplsSearchTimeoutMs: ""
 
 # College/institute reference list delivered to the web pod as a ConfigMap

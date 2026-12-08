@@ -202,14 +202,14 @@ Set in `opentofu/aws/<env>/global-values.yaml` (anchors) unless noted.
   `PHOTON_URL` defaults to the public Photon.
 - **Mappls (MapmyIndia)** — set `_map_provider: "mappls"` in `global-values.yaml`, plus two keys in `secrets.yaml` (signals-dpg#954):
   - `mappls_web_key` → signals `ui.mapplsWebKey` (`VITE_MAP_PROVIDER_API_KEY`) and
-    aggregator `web.mapplsWebKey` (`MAPPLS_WEB_KEY`). Browser key; whitelist the
-    signals and aggregator hosts.
-  - `mappls_cloud_key` → signals `api.mapplsCloudKey` and aggregator
-    `secrets.mapplsCloudKey` (both `MAP_PROVIDER_API_KEY`, in a Secret). Server key
-    with the coordinates add-on.
+    aggregator `web.mapplsWebKey` (`MAPPLS_WEB_KEY`). Browser key for the map, the
+    search plugin and a picked place's point (`getPinDetails`); Mappls must enable
+    coordinates on it. Whitelist the signals and aggregator hosts.
+  - `mappls_cloud_key` → signals `api.mapplsCloudKey` (`MAP_PROVIDER_API_KEY`, in a
+    Secret). Server key with geocoding coordinates enabled, for typed addresses.
 
   Both are rendered only when the provider is `mappls`, so a Google deployment is
-  unaffected. Optional aggregator settings: `web.geoPlace.{perMinute,dailyCap,timeoutMs,cacheTtlSeconds,negativeTtlSeconds}` (defaults 60/min, 20000/day, 4000 ms, 30 days, 1 hour) and `web.mapplsSearchTimeoutMs` (default 8000).
+  unaffected. Optional aggregator setting: `web.mapplsSearchTimeoutMs` (default 8000).
 
   An existing `global-values.yaml` that predates the `_map_provider` anchor must
   also reference it in three places, or adding the anchor changes nothing:
@@ -217,9 +217,8 @@ Set in `opentofu/aws/<env>/global-values.yaml` (anchors) unless noted.
   *map_provider` (replacing the literal `"google-maps"`) and
   `web.mapProvider: *map_provider`.
 
-  With an operator-managed Secret (signals `api.secrets.create: false`, or
-  aggregator `global.existingSecret` / `secrets.existingSecret`) the charts do not
-  inject the cloud key — add `MAP_PROVIDER_API_KEY` to that Secret yourself.
+  With an operator-managed signals Secret (`api.secrets.create: false`) the chart
+  does not inject the cloud key — add `MAP_PROVIDER_API_KEY` to that Secret yourself.
 - **Other** — `_alert_email`, `_aggregator_admin_emails`,
   `global.orgHierarchyEnabled` (default `true`).
 

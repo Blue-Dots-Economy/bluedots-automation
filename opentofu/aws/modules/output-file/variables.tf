@@ -220,7 +220,7 @@ variable "mappls_web_key" {
 }
 
 variable "mappls_cloud_key" {
-  description = "Mappls cloud (server) key with the coordinates add-on → signals api and aggregator web MAP_PROVIDER_API_KEY."
+  description = "Mappls cloud (server) key with geocoding coordinates enabled → signals api MAP_PROVIDER_API_KEY."
   type        = string
   sensitive   = true
   default     = "UPDATE_THIS_VALUE"
