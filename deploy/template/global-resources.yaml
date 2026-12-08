@@ -1,15 +1,4 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# Global resource configuration — single source of truth for replica counts,
-# HPA, PDB, and container resources across every service.
-#
-# Keys map directly to subchart names/aliases — Helm forwards them to the
-# subchart as .Values.* (same mechanism as global-images.yaml).  No global.*
-# nesting or template-side lookup logic needed.
-#
-# Pass order in deploy_services.sh:  -f global-resources.yaml  -f global-images.yaml  -f <env-values>
-# Last file wins, so per-environment values can always override these defaults.
-# ─────────────────────────────────────────────────────────────────────────────
-
+# Replicas, HPA, PDB and container resources per service for this instance; keys are the chart/subchart names.
 
 # ── Signals (dpg) ─────────────────────────────────────────────────────────────
 # helm/signals/  →  subchart keys: api, ui, notification-service, search, search-embeddings

@@ -1,4 +1,13 @@
 # campaign-manager release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
+global:
+  enabled: false                # Campaign Manager master switch
+
 app:
   ingress:
     enabled: false              # UPDATE: true once app.image.tag is a real published image
+
+raya-sync:
+  enabled: false
+
+platform-sync:
+  enabled: false

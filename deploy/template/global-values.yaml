@@ -18,12 +18,8 @@ _aggregator_host:      &aggregator_host      "aggregator.domain.com"
 _grafana_host:         &grafana_host         "monitoring.domain.com"
 _campaign_manager_host: &campaign_manager_host "campaign-manager.domain.com"
 
-# Campaign Manager: app master switch + its two sync CronJobs.
-_campaign_manager_enabled:          &campaign_manager_enabled          false
-_campaign_manager_raya_enabled:     &campaign_manager_raya_enabled     false
-_campaign_manager_platform_enabled: &campaign_manager_platform_enabled false
-_campaign_manager_instance_id:      &campaign_manager_instance_id      ""   # never change once set
-_s3_export_enabled: &s3_export_enabled false
+# Campaign Manager instance id (aggregator dump, platform-sync, s3-export); on/off switches are in campaign-manager- and s3-export-overrides.yaml.
+_campaign_manager_instance_id: &campaign_manager_instance_id ""   # never change once set
 
 # Keycloak's own hostname, used as the token issuer; changing it logs everyone out (deploy keycloak, aggregator, signals together).
 # Needs DNS to the Kong proxy and keycloak.ingress.tls enabled (keycloak-overrides.yaml).
@@ -75,14 +71,14 @@ global:
   # S3 bucket CORS origin (storage.hcl); also the charts' publicHost.
   aggregator_host: *aggregator_host
 
-  # One mailbox for notification-service, aggregator and keycloak; its password is in secrets.yaml.
-  secrets:
-    smtp:
-      user: *smtp_user
   # Days campaign exports are kept: S3 lifecycle expiry for campaign-exports/ and the download link TTL (× 86400).
   campaignExportExpiryDays: 1
 
   # ── Charts: read as .Values.global.* by the umbrella charts, not by terragrunt ──
+  # One mailbox for notification-service, aggregator and keycloak; its password is in secrets.yaml.
+  secrets:
+    smtp:
+      user: *smtp_user
   publicHosts: *signals_public_hosts
   orgHierarchyEnabled: true
 
@@ -129,7 +125,6 @@ global:
     aggregatorMinute: *aggregator_otp_per_minute
 
   # ── campaign-manager (must stay in this one global: block) ──
-  enabled: *campaign_manager_enabled
   database:
     host: ""                     # set by cloud-values.yaml
     port: 5432
@@ -225,13 +220,17 @@ app:
   ingress:
     host: *campaign_manager_host
 
-raya-sync:
-  enabled: *campaign_manager_raya_enabled
-
 platform-sync:
-  enabled: *campaign_manager_platform_enabled
   config:
     INSTANCE_ID: *campaign_manager_instance_id
+    EXPORT_NETWORK: *network
+
+# ─── s3-export chart ─────────────────────────────────────────────────────────
+s3-export:
+  instances:
+    - id: *campaign_manager_instance_id
+      network: *network
+      schedule: "0 0,12 * * *"
 
 # ─── App configs (read by deploy_services.sh, not by the charts) ────────────
 # Network schemas, consent, email/SMS copy, college lists, aggregator config. source: local = deploy the
@@ -247,12 +246,3 @@ app_configs:
   aggregator_consent_repo: Blue-Dots-Economy/aggregator-dpg
   aggregator_consent_ref: main
   aggregator_consent_dir: config
-    EXPORT_NETWORK: *network
-
-# ─── s3-export chart ─────────────────────────────────────────────────────────
-s3-export:
-  enabled: *s3_export_enabled
-  instances:
-    - id: *campaign_manager_instance_id
-      network: *network
-      schedule: "0 0,12 * * *"

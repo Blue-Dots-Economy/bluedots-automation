@@ -29,10 +29,6 @@ for _rel in monitoring common-services keycloak notification-service signals sea
 done
 
 
-# ── Storage ───────────────────────────────────────────────────────────────────
-# The cluster-default StorageClass (set by provision_infra.sh); deploy_monitoring pins its PVCs to it.
-STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
-
 # Extra helm args appended to every app-chart upgrade, AFTER all the -f overlays,
 # so they win. This is the hook CI deployments use to override individual image
 # tags without editing global-images.yaml:
@@ -91,9 +87,9 @@ KC_DIR="$REPO_ROOT/helm/keycloak"
 CM_DIR="$REPO_ROOT/helm/campaign-manager"
 S3E_DIR="$REPO_ROOT/helm/s3-export"
 
-# Resource overrides (replica counts, HPA, PDB, container resources) — shared across environments.
-# Edit helm/global-resources.yaml to change settings across all environments.
-GLOBAL_RESOURCES="$REPO_ROOT/helm/global-resources.yaml"
+# Replicas, HPA, PDB and container resources for this instance.
+GLOBAL_RESOURCES="${GLOBAL_RESOURCES:-$INSTANCE_DIR/global-resources.yaml}"
+[[ -f "$GLOBAL_RESOURCES" ]] || { echo "ERROR: no global-resources.yaml in $INSTANCE_DIR; copy it from deploy/template" >&2; exit 1; }
 
 # Image overrides (repository, tag, pullPolicy) — lives per-environment so each
 # deployment can pin its own image tags independently.
@@ -154,44 +150,16 @@ function create_namespaces_and_secrets() {
 # opentofu-generated per-chart overlay (-f order = precedence). The overlay
 # already holds values at root level, so it feeds helm directly — no slicing.
 
-# Monitoring's PVCs name their class explicitly instead of inheriting the
-# cluster default the way postgres/redis do. That is not a preference: these
-# four were ALREADY deployed with the name written into their StatefulSet
-# volumeClaimTemplates and Grafana's PVC, and both are immutable, so a render
-# that omits it is rejected on every existing cluster.
-#
-# Set here rather than in the chart so the value stays platform-neutral, and
-# one path at a time because kube-prometheus-stack and loki expose no global
-# storage key. These four are the whole set: jaeger and otelcollector are
-# disabled, and alloy is a DaemonSet (it has a PVC only in statefulset mode).
-#
-# A FUNCTION, not inlined in deploy_monitoring, so dry_run's separate `helm
-# upgrade --dry-run` for monitoring (below) renders the SAME flags rather than
-# silently validating a manifest with no storageClassName on any of the four.
-function _monitoring_sc_args() {
-    local args="" p
-    for p in prometheus.grafana.persistence.storageClassName \
-             prometheus.prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName \
-             prometheus.alertmanager.alertmanagerSpec.storage.volumeClaimTemplate.spec.storageClassName \
-             loki.singleBinary.persistence.storageClass; do
-        args+=" --set $p=$STORAGE_CLASS_TYPE"
-    done
-    echo "$args"
-}
-
 # 2a-pre) monitoring (Prometheus + Alertmanager + Loki + Alloy + Grafana)
 # Deployed before app charts so metrics and alerts are live from first deploy.
 function deploy_monitoring() {
     apply_prometheus_crds
-    local sc_args
-    sc_args="$(_monitoring_sc_args)"
 
     echo -e "\nDeploying monitoring"
     helm upgrade --install "$MON_REL" "$MON_DIR" \
         -n "$MON_NS" --create-namespace \
         -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} \
         -f "$GLOBAL_SECRETS" \
-        $sc_args \
         --wait --timeout 10m
 }
 
@@ -474,7 +442,7 @@ function restart_aggregator_config_consumers() {
     return 0
 }
 
-# Renders nothing unless _campaign_manager_enabled / its sync toggles are on.
+# Renders nothing unless global.enabled / its sync toggles are on in campaign-manager-overrides.yaml.
 function deploy_campaign_manager() {
     echo -e "\nDeploying campaign-manager"
     local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_CAMPAIGN_MANAGER:+-f "$OV_CAMPAIGN_MANAGER"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
@@ -709,10 +677,8 @@ function lint() {
 function dry_run() {
     preflight
     use_app_configs
-    local mon_sc_args
-    mon_sc_args="$(_monitoring_sc_args)"
     helm upgrade --install "$MON_REL" "$MON_DIR" -n "$MON_NS" --create-namespace \
-        -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} -f "$GLOBAL_SECRETS" $mon_sc_args --dry-run
+        -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} -f "$GLOBAL_SECRETS" --dry-run
     helm upgrade --install "$CS_REL" "$CS_DIR" -n "$CS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$KC_REL" "$KC_DIR" -n "$KC_NS" --create-namespace \

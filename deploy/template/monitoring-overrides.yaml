@@ -2,6 +2,30 @@
 alerting:
   email:
     enabled: false
-    to: "CHANGE-ME"
+    to: "UPDATE-ME"
   discord:
     enabled: false
+
+# StorageClass of the monitoring disks; fixed once deployed (Kubernetes cannot change it on an existing disk).
+_storage_class: &storage_class gp3
+
+prometheus:
+  grafana:
+    persistence:
+      storageClassName: *storage_class
+  prometheus:
+    prometheusSpec:
+      storageSpec:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: *storage_class
+  alertmanager:
+    alertmanagerSpec:
+      storage:
+        volumeClaimTemplate:
+          spec:
+            storageClassName: *storage_class
+loki:
+  singleBinary:
+    persistence:
+      storageClass: *storage_class

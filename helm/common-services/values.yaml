@@ -565,7 +565,7 @@ redis:
     # instance fails writes loudly instead. Requires every producer to bound
     # its own keys: the Signals item-events stream is trimmed via XADD MAXLEN
     # (INGEST_STREAM_MAXLEN). Keep maxmemory below the container memory limit
-    # in helm/global-resources.yaml (currently 1Gi) to leave headroom.
+    # in deploy/<instance>/global-resources.yaml (currently 1Gi) to leave headroom.
     maxmemory-policy noeviction
   master:
     persistence:
