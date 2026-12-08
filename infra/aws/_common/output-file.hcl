@@ -47,7 +47,7 @@ dependency "rds" {
 }
 
 inputs = {
-  base_location        = "${get_env("INSTANCE_DIR")}/output-file"  # the module writes to base_location/..
+  base_location        = get_env("INSTANCE_DIR") # cloud-values.yaml is written here
   cloud_storage_region = local.cloud_storage_region
 
   # Signals computed config inputs

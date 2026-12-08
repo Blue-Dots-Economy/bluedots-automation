@@ -1,5 +1,5 @@
 locals {
-  values_dir = "${var.base_location}/.."
+  values_dir = var.base_location
 }
 
 # Secrets now live in the instance's secrets.yaml; forget the old generated file without deleting it.

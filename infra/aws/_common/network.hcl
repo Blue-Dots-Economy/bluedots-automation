@@ -24,8 +24,8 @@ inputs = {
   # VPC CIDR (optional override)
   vpc_cidr = try(local.infra.network.cidr, "10.0.0.0/16")
 
-  # Subnet definitions — set in infra.yaml under network.subnets
-  subnet_config = try(local.infra.network.subnets, {
+  # Subnet definitions — set in infra.yaml under network.subnet_config
+  subnet_config = try(local.infra.network.subnet_config, {
     public-a = { type = "public", availability_zone = "a", cidr_netnum = 0 }
     public-b = { type = "public", availability_zone = "b", cidr_netnum = 1 }
   })

@@ -1,5 +1,5 @@
 variable "base_location" {
-  description = "Absolute path of the terragrunt unit directory (used as the anchor for the generated yaml file location)"
+  description = "Absolute path of the instance folder; cloud-values.yaml is written there."
   type        = string
 }
 
