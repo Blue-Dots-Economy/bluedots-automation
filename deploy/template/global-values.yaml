@@ -236,7 +236,7 @@ s3-export:
 # Network schemas, consent, email/SMS copy, college lists, aggregator config. source: local = deploy the
 # saved copy in app-configs/; fetch = download the refs below first (branch, tag or commit; app-configs/SOURCE records it).
 app_configs:
-  source: local
+  source: fetch
   schemas_repo: Blue-Dots-Economy/bluedots-schemas
   schemas_ref: main
   aggregator_config_repo: Blue-Dots-Economy/aggregator-dpg
