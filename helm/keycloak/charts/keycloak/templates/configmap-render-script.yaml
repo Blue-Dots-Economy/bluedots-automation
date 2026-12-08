@@ -33,9 +33,11 @@ data:
     : "${SIGNALSTACK_CLIENT_SECRET:?SIGNALSTACK_CLIENT_SECRET must be set}"
     : "${VOICE_DPG_SIGNALS_SECRET:?VOICE_DPG_SIGNALS_SECRET must be set}"
     : "${CAMPAIGN_MANAGER_SECRET:?CAMPAIGN_MANAGER_SECRET must be set}"
+    : "${SIGNALS_SEARCH_CLIENT_SECRET:?SIGNALS_SEARCH_CLIENT_SECRET must be set}"
 
     # ── Optional: safe defaults ────────────────────────────────────────────
     : "${BRAND_LONG_NAME:=Blue Dots}"
+    : "${PHONE_DEFAULT_REGION:=IN}"
     : "${SMTP_HOST:=mailhog}"
     : "${SMTP_PORT:=1025}"
     : "${SMTP_FROM:=no-reply@bluedots.local}"
@@ -59,6 +61,7 @@ data:
         -e "s|__PUBLIC_BASE_URL__|$(escape "$PUBLIC_BASE_URL")|g" \
         -e "s|__KEYCLOAK_REALM__|$(escape "$KEYCLOAK_REALM")|g" \
         -e "s|__BRAND_LONG_NAME__|$(escape "$BRAND_LONG_NAME")|g" \
+        -e "s|__PHONE_DEFAULT_REGION__|$(escape "$PHONE_DEFAULT_REGION")|g" \
         -e "s|__AGGREGATOR_PORTAL_SECRET__|$(escape "$AGGREGATOR_PORTAL_SECRET")|g" \
         -e "s|__AGGREGATOR_API_SECRET__|$(escape "$AGGREGATOR_API_SECRET")|g" \
         -e "s|__AGGREGATOR_BFF_SECRET__|$(escape "$AGGREGATOR_BFF_SECRET")|g" \
@@ -66,6 +69,7 @@ data:
         -e "s|__SIGNALSTACK_CLIENT_SECRET__|$(escape "$SIGNALSTACK_CLIENT_SECRET")|g" \
         -e "s|__VOICE_DPG_SIGNALS_SECRET__|$(escape "$VOICE_DPG_SIGNALS_SECRET")|g" \
         -e "s|__CAMPAIGN_MANAGER_SECRET__|$(escape "$CAMPAIGN_MANAGER_SECRET")|g" \
+        -e "s|__SIGNALS_SEARCH_CLIENT_SECRET__|$(escape "$SIGNALS_SEARCH_CLIENT_SECRET")|g" \
         -e "s|__SMTP_HOST__|$(escape "$SMTP_HOST")|g" \
         -e "s|__SMTP_PORT__|$(escape "$SMTP_PORT")|g" \
         -e "s|__SMTP_FROM__|$(escape "$SMTP_FROM")|g" \

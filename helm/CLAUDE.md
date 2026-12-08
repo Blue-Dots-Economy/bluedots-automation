@@ -33,7 +33,7 @@ with `scripts/build-realm.sh <app-repo realm.json>` (applies the hardening
 transform) and gate with `scripts/assert-realm.sh` — which CI runs. Do **not** add
 a "drift from upstream" diff; it would fail on the intentional differences.
 
-**Three hardening steps that are invisible when they regress:**
+**Four hardening steps that are invisible when they regress:**
 - The local realms carry `localhost` entries in `redirectUris`, `webOrigins` and —
   easy to miss — the `##`-delimited `post.logout.redirect.uris` *attribute*. Those
   widen a production OAuth client's allow-lists. `assert-realm.sh` fails on any of
@@ -42,13 +42,41 @@ a "drift from upstream" diff; it would fail on the intentional differences.
   addresses, so the in-cluster init Job keeps working over plain HTTP while
   external callers must use HTTPS. A `kubectl port-forward` session comes from a
   non-private address and gets `403 HTTPS required` — expected, not a fault.
-- `aggregator_id`, `decision_made`, `aggregator_type` and `signalstack_org_id`
-  are declared **admin-only** in the user profile. Only service accounts write
-  them, through the admin API, and they feed token claims the apps act on.
-  `build-realm.sh` forces the declarations (H4), `assert-realm.sh` checks them
-  (A10), and `apply-user-profile.sh` re-applies them to existing realms and
-  fails the init Job unless all four are admin-only. `unmanagedAttributePolicy`
-  stays `ENABLED` for every other attribute.
+- `user_id`, `decision_made`, `aggregator_type` and `signalstack_org_id` are
+  declared **admin-only** in the user profile. Only
+  service accounts write them, through the admin API, and they feed token claims
+  the apps act on. `build-realm.sh` forces the declarations (H4),
+  `assert-realm.sh` checks them (A10), and `apply-user-profile.sh` re-applies
+  them to existing realms and fails the init Job unless all of them are
+  admin-only. `unmanagedAttributePolicy` stays `ENABLED` for every other
+  attribute.
+- `user_id` is the coordinator's `users.id` and the only id the apps read; it
+  replaces `aggregator_id`. `aggregator-portal` and `campaign-manager` map it,
+  no client maps `aggregator_id` (`assert-realm.sh` A12, A13), and the realm
+  does not declare `aggregator_id` (A10). On an existing realm,
+  `apply-user-profile.sh` adds the `user_id` mappers and removes both clients'
+  `aggregator_id` mappers. It keeps `aggregator_id` declared admin-only while
+  any user still stores a value, and drops the declaration on the first run
+  after none does. New coordinators get `user_id` at creation. Existing ones get
+  it from the aggregator's instance-upgrade Job
+  (`aggregator-api.instanceUpgrade.enabled=true`), run with the app up and
+  before users sign in again, in this order, each with `--dry-run` first and
+  again after until it reports nothing left to do:
+  `instanceUpgrade.args={backfill-user-id}` copies `aggregator_id` into
+  `user_id`, then, after a sign-in smoke test and a Keycloak database snapshot,
+  `instanceUpgrade.args={remove-aggregator-id}` removes `aggregator_id`; then
+  re-run `deploy_keycloak` so the init Job drops the declaration. Neither is
+  part of `run-all`. A coordinator without `user_id` cannot sign in, and once
+  `remove-aggregator-id` has run, rolling the app back needs the snapshot.
+  Full procedure: `docs/user-id-claim-rollout-runbook.md`.
+- `aggregator_type` is **multivalued**: a coordinator can serve several profile
+  types, and the aggregator reads them from the token as a JSON array. Both the
+  user-profile attribute and the `aggregator-portal` mapper must be multivalued.
+  `build-realm.sh` forces both (H4, H5), `assert-realm.sh` checks both (A11), and
+  `apply-user-profile.sh` switches an existing realm's mapper in place and fails
+  the init Job if the switch fails. Single-valued, every coordinator silently
+  keeps only one of their types. The `campaign-manager` mapper stays
+  single-valued; nothing reads that claim.
 
 **signals-ui lives on different hostnames to Keycloak.** `__PUBLIC_BASE_URL__` is
 the Keycloak/aggregator host; the signals UI is served from `global.publicHosts` (a
@@ -85,6 +113,15 @@ never CREATE a client — `ensure_acting_org_mapper` and `ensure_login_theme` bo
 predating a realm.json change keeps its missing clients while the Job still exits 0:
 a silent no-op. Reconciling clients first is what makes the rest effective.
 
+**Sign-out settings are reconciled, not imported (#322).** Step 7 of
+`apply-user-profile.sh` sets `backchannel.logout.url` (+ "session required") on
+`aggregator-portal` and `signals-ui`, and adds every Signals origin to
+signals-ui's post-logout list. The URLs are `init.backchannelLogout.*` in
+`helm/keycloak/values.yaml`: **in-cluster service addresses**, because Keycloak
+calls them directly, so they follow the aggregator/signals release and namespace
+names. Without them, signing out of one app leaves the other app's session alive
+until its token expires. Post-logout entries are only added, never removed.
+
 **Realm EVENT logging ships in realm.json only — an existing realm does not get
 it (#217).** `realm.json` now sets `eventsEnabled` + `adminEventsEnabled`
 (30-day event expiry, 90-day admin-event expiry via the `adminEventsExpiration`
@@ -98,7 +135,9 @@ empty on KA-Dharwad). Turn it on manually on existing realms, or add it to
 
 It uses Keycloak's own `partialImport` with `ifResourceExists: SKIP`, never
 OVERWRITE — re-creating an existing client changes its service-account user id, and
-those ids are referenced from the aggregator database. It also grants the
+those ids are referenced from the aggregator database. The one in-place change it
+makes to an existing client is switching `serviceAccountsEnabled` ON when realm.json
+has it (client id and secret unchanged); it never switches it off. It also grants the
 `realm-management` client roles each service account needs, because creating a
 client with `serviceAccountsEnabled` makes the SA user but grants it nothing.
 
@@ -167,6 +206,15 @@ into CI. Two defects it exists to catch, both of which passed `helm lint` and
 Keep `namespace` in every `sum by (...)`: Alertmanager's `group_by` and its
 `equal: [namespace, alertname]` inhibit rules both reference it.
 
+**Log-based alerts go through the Loki ruler, not promtool.** The aggregator has no
+`/metrics`, so its config alerts (`monitoring/templates/loki-rules-aggregator.yaml`,
+switch `lokiAlerts.aggregator.enabled`) are LogQL rules in a ConfigMap labelled
+`loki_rule`. Loki's sidecar writes them to `/rules/fake` (the ruler reads
+`<dir>/<tenant>`, and the tenant is `fake` with auth off) and the ruler sends to the
+same Alertmanager. They match log text: the voice bot alert keys on the aggregator's
+`"finding":"voice_bots_dropped"` and the load alert on `network-config.load` with
+`"status":"failure"`. Renaming either silently stops them; promtool does not cover them.
+
 ## Cluster Autoscaler (#1.6)
 
 `common-services/templates/cluster-autoscaler.yaml` (first-party, not a vendored subchart) ships the Kubernetes Cluster Autoscaler as SA + cluster-wide RBAC + Deployment, gated by `clusterAutoscaler.enabled` (**default OFF**). It scales the EKS managed node group's ASG between the OpenTofu `node_count_min`/`node_count_max` (raised to **2 / 6** via the `_eks_node_count_min`/`_eks_node_count_max` anchors in `opentofu/aws/template/global-values.yaml` — was 1 / 2, which left no headroom; `_common/eks.hcl` reads these anchors directly, so the module defaults in `modules/eks/variables.tf` are shadowed under Terragrunt and were a no-op) via ASG auto-discovery (`--node-group-auto-discovery=asg:tag=k8s.io/cluster-autoscaler/enabled,...`; the node group carries those discovery tags, and EKS propagates them to the ASG). AWS access is **IRSA**, not node creds: `modules/eks/main.tf` adds a `cluster_autoscaler_irsa` role (scoped `attach_cluster_autoscaler_policy`, bound to `common-services:cluster-autoscaler`) and exports **`cluster_autoscaler_role_arn`**.
@@ -234,6 +282,10 @@ Adding another means touching **four** places or it fails in a confusing way:
 **Operational note:** the `:?missing` guards make the migrate-job — and therefore the whole `signals` release — fail if a key is absent from the api Secret. So after pulling a change that adds a service apikey, run `bash install.sh apply_tf_output_file` to regenerate `global-secrets.yaml` **before** `deploy_signals`.
 
 **Every one of these orgs is `type = 'network_service'`, and that collides with `actingOrgId`.** The org row is inserted with a hardcoded `network_service` type, and because `now()` is *transaction* time and the whole loop is one `DO $$…$$`, all of them share a byte-identical `created_at`. So `SELECT id FROM organization WHERE type='network_service' ORDER BY created_at LIMIT 1` — what `get-signalstack-org-id.sh` used to run, and what several docs told operators to run by hand — is a **tie with no deterministic winner**: a plain `UPDATE organization SET name = name` on any of those rows reorders the heap and flips the answer (verified). The script now filters on `slug` (`ORG_SLUG`, default `aggregator-dpg`, the org `actingOrgId` is defined as). **Adding a service apikey adds another `network_service` org, so never reintroduce a type-only lookup.**
+
+## signals-search-client secret — upgrade order for EXISTING environments
+
+The `signals-search-client` Keycloak client adds ONE new generated secret (`secrets.signalsSearchClientSecret` == search `KEYCLOAK_CLIENT_SECRET`). The keycloak release (`requireSecret`) and the signals release (`search.geocode.enabled: true` render guard) both fail until it exists, so on an existing environment, in order: (1) apply the opentofu `random_passwords` module (creates the new `random_id`), (2) `bash install.sh apply_tf_output_file` to regenerate `global-secrets.yaml`, (3) only then `deploy_keycloak` and `deploy_signals`. The geocode vars are rendered on the search API Deployment only, never in the shared ConfigMap: the worker runs the same all-or-none config validation and would crash-loop on a partial set. With `search.secrets.create=false`, the pre-existing Secret must carry `KEYCLOAK_CLIENT_SECRET` or the API pod hits `CreateContainerConfigError` (add the key, or set `search.geocode.enabled=false`).
 
 ## Consent config is ConfigMap-delivered (not baked into images)
 
@@ -313,7 +365,7 @@ Boot logs the state — `sms templates: N cases loaded from M layer(s), K with a
 
 Same freshness model as consent and signals' network.json: `scripts/fetch-configs.sh aggregator` pulls it on every deploy into `helm/aggregator/files/network-config/aggregator.config.yaml` (gitignored), and `templates/network-config-configmap.yaml` renders it into `{release}-network-config`, subPath-mounted into api + worker **over the image-baked copy**. Net effect: update canonical, redeploy, config is live — **no image rebuild**.
 
-**Rendered verbatim.** No placeholder rewriting, no field edits — whatever canonical says is what the pods get. The only runtime override is the network.json URL, supplied as `AGGREGATOR_NETWORK_SOURCE` (below), so the file never needs editing to repoint schemas.
+**Rendered verbatim.** No placeholder rewriting, no field edits — whatever canonical says is what the pods get. One exception: a non-empty `global.voiceBots` / `global.defaultVoiceBots` replaces `aggregator.voice_bots` / `default_voice_bots` (the two-option QR link's voice-bot numbers, aggregator-dpg#1122), so a deployment can set its own numbers. Only then is the file parsed and re-serialised; comments are dropped, and an unparsable file fails the render. The only runtime override is the network.json URL, supplied as `AGGREGATOR_NETWORK_SOURCE` (below), so the file never needs editing to repoint schemas.
 
 **Its source is independent of the schemas repo.** Consent and network.json come from `bluedots-schemas`; `aggregator.config.yaml` lives in the `aggregator-dpg` `config/` tree. All four parts are configurable — flag > env > default:
 
@@ -398,6 +450,10 @@ The worker deployment's `secretKeyRef` carries `optional: true`, and **that only
 - **`rbac.catalogueRefreshMs`** (default 30 000) is how often each replica reloads roles from the database and re-publishes them to OPA (`RBAC_CATALOGUE_REFRESH_MS`); a restarted OPA refuses permission routes until the next publish.
 - **Fail closed.** OPA down refuses every request at the edge, public ones included; the liveness probe restarts it.
 - **The `roles` claim.** The deployment realm declares `roles` admin-only and maps it, multivalued, into the access token (`helm/keycloak/files/apply-user-profile.sh`, on every Keycloak boot). The api keeps it in step with its database; without it every user lacks every permission at the edge.
+
+## Owner self-add mode
+
+`aggregator-api.ownerSelfAddMode` (`owner` | `auto` | `off`, default `auto`) is the api's `OWNER_SELF_ADD_MODE` (aggregator-dpg#1165): how an organisation owner joins their own team. `owner` shows the "Add myself to My Team" button, `auto` adds the owner when they register the organisation, `off` hides the button. Only the api reads it; the web takes the mode from the api's `/v1/aggregator-config`. Any other value fails the render. A change needs an api restart, which `helm upgrade` does because the api ConfigMap checksum changes.
 
 ## Org hierarchy flag
 

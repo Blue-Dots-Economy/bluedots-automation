@@ -47,6 +47,10 @@ locals {
   # is a different origin from every signals host.
   aggregator_google_maps_api_key = try(local.manual_secrets.aggregator_google_maps_api_key, "UPDATE_THIS_VALUE")
 
+  # Mappls keys, used only when the map provider is mappls.
+  mappls_web_key   = try(local.manual_secrets.mappls_web_key, "UPDATE_THIS_VALUE")
+  mappls_cloud_key = try(local.manual_secrets.mappls_cloud_key, "UPDATE_THIS_VALUE")
+
   # Raya voice API key — aggregator WORKER -> Raya's hosted API (outbound). Same
   # shape as smtp_password/msg91_auth_key: a third-party credential no generator
   # can invent, so it is hand-entered in <env>/secrets.yaml and re-read on every
@@ -121,11 +125,13 @@ dependency "random_passwords" {
     signalstack_client_secret               = "0000000000000000000000000000000000000000000000000000000000000011"
     voice_dpg_signals_secret                = "0000000000000000000000000000000000000000000000000000000000000012"
     campaign_manager_secret                 = "0000000000000000000000000000000000000000000000000000000000000013"
+    signals_search_client_secret            = "0000000000000000000000000000000000000000000000000000000000000014"
     aggregator_kc_bootstrap_admin_password  = "0000000000000000000000000000000000000000000000000000000000000007"
     aggregator_keycloak_admin_client_secret = "0000000000000000000000000000000000000000000000000000000000000008"
     aggregator_approval_token_secret        = "0000000000000000000000000000000000000000000000000000000000000009"
     aggregator_session_key                  = "000000000000000000000000000000000000000000000000000000000000000a"
     aggregator_oidc_client_secret           = "000000000000000000000000000000000000000000000000000000000000000b"
+    sms_http_secret                         = "0000000000000000000000000000000000000000000000000000000000000018"
     monitoring_grafana_password             = "dummy-grafana-password"
   }
 }
@@ -174,11 +180,13 @@ inputs = {
   signalstack_client_secret               = dependency.random_passwords.outputs.signalstack_client_secret
   voice_dpg_signals_secret                = dependency.random_passwords.outputs.voice_dpg_signals_secret
   campaign_manager_secret                 = dependency.random_passwords.outputs.campaign_manager_secret
+  signals_search_client_secret            = dependency.random_passwords.outputs.signals_search_client_secret
   aggregator_kc_bootstrap_admin_password  = dependency.random_passwords.outputs.aggregator_kc_bootstrap_admin_password
   aggregator_keycloak_admin_client_secret = dependency.random_passwords.outputs.aggregator_keycloak_admin_client_secret
   aggregator_approval_token_secret        = dependency.random_passwords.outputs.aggregator_approval_token_secret
   aggregator_session_key                  = dependency.random_passwords.outputs.aggregator_session_key
   aggregator_oidc_client_secret           = dependency.random_passwords.outputs.aggregator_oidc_client_secret
+  sms_http_secret                         = dependency.random_passwords.outputs.sms_http_secret
 
   smtp_user = local.smtp_user
 
@@ -196,6 +204,9 @@ inputs = {
   discord_critical_webhook                     = local.discord_critical_webhook
   discord_warning_webhook                      = local.discord_warning_webhook
   discord_info_webhook                         = local.discord_info_webhook
+
+  mappls_web_key   = local.mappls_web_key
+  mappls_cloud_key = local.mappls_cloud_key
 
   monitoring_grafana_password = dependency.random_passwords.outputs.monitoring_grafana_password
 }

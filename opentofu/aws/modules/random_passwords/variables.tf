@@ -106,6 +106,11 @@ variable "voice_dpg_signals_secret_bytes" {
   default = 32
 }
 
+variable "signals_search_client_secret_bytes" {
+  type    = number
+  default = 32
+}
+
 variable "campaign_manager_secret_bytes" {
   type    = number
   default = 32
@@ -122,6 +127,11 @@ variable "aggregator_session_key_bytes" {
 }
 
 variable "aggregator_oidc_client_secret_bytes" {
+  type    = number
+  default = 32
+}
+
+variable "sms_http_secret_bytes" {
   type    = number
   default = 32
 }
