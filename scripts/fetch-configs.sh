@@ -17,15 +17,19 @@ CURL_OPTS=(--connect-timeout 5 --max-time 120 --speed-limit 1024 --speed-time 20
 
 # try_fetch <dest> <url>...: writes the first URL that returns content; raw URLs go through the API when SCHEMAS_PAT is set.
 try_fetch() {
-  local dest="$1" url fetch_url tmp auth=()
+  local dest="$1" url fetch_url tmp rr r f auth=()
   shift
   tmp="$(mktemp "${dest}.XXXXXX")"
   [ -n "$GH_TOKEN" ] && auth=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw")
   for url in "$@"; do
     fetch_url="$url"
-    if [ -n "$GH_TOKEN" ] && [[ "$url" =~ ^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$ ]]; then
-      fetch_url="https://api.github.com/repos/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}/contents/${BASH_REMATCH[4]}?ref=${BASH_REMATCH[3]}"
-    fi
+    # Match the known repo+ref prefix so a ref containing '/' (release/x) is split correctly.
+    [ -n "$GH_TOKEN" ] && for rr in "$REPO $REF" "$CFG_REPO $CFG_REF" "$CONSENT_REPO $CONSENT_REF"; do
+      r="${rr% *}"; f="${rr#* }"
+      case "$url" in "https://raw.githubusercontent.com/$r/$f/"*)
+        fetch_url="https://api.github.com/repos/$r/contents/${url#"https://raw.githubusercontent.com/$r/$f/"}?ref=$f"; break ;;
+      esac
+    done
     if curl -fsSL "${CURL_OPTS[@]}" "${auth[@]}" "$fetch_url" -o "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
       mv -f "$tmp" "$dest"
       echo "  <- ${url}"
@@ -94,7 +98,7 @@ normalize_support_email() {
 }
 
 read_anchor() { # <file> <anchor-name>: value of a `_name: &anchor "value"` line
-  grep -E "^${2}:" "$1" 2>/dev/null | sed -E "s/^${2}:[^\"]*\"([^\"]*)\".*/\1/" | head -n1 || true
+  grep -E "^${2}:" "$1" 2>/dev/null | head -n1 | sed -E "s/\r$//; s/^${2}:[[:space:]]*(&[A-Za-z0-9_-]+[[:space:]]*)?//; s/[[:space:]]+#.*$//; s/^[\"']//; s/[\"']$//" || true
 }
 
 TARGET="${1:-}"; shift 2>/dev/null || true
