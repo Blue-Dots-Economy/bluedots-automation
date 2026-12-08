@@ -1,0 +1,29 @@
+apiVersion: v2
+name: exchange
+description: >-
+  Blue Dots exchange layer: the exchange adapter and its own Sunbird RC
+  registry. Postgres and Redis come from the shared common-services release;
+  signing keys come from OpenBao through External Secrets.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - exchange
+  - umbrella
+maintainers:
+  - name: sanketika
+sources:
+  - https://github.com/Blue-Dots-Economy/exchange-adapter
+  - https://github.com/OpenAgriNet/helmcharts
+dependencies:
+  - name: common
+    version: 0.2.0
+    repository: file://charts/common
+  - name: registry
+    version: 0.6.1
+    repository: file://charts/registry
+    alias: exchange-registry
+  - name: registry-seed
+    version: 0.2.0
+    repository: file://charts/registry-seed
+    alias: exchange-registry-seed
