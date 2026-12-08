@@ -154,11 +154,8 @@ _geo_country: &geo_country "IN"
 # default region = the first country). "" = India only.
 _phone_countries: &phone_countries "IN:+91"
 
-# Map provider for signals (map, search, server geocoder) and the aggregator
-# address search (signals-dpg#954): leaflet | google-maps | mappls. Feeds
-# api.config.MAP_PROVIDER, ui.runtimeConfig.VITE_MAP_PROVIDER and
-# web.mapProvider. mappls also needs the mappls_web_key / mappls_cloud_key
-# entries in secrets.yaml.
+# Map provider for signals and the aggregator: leaflet | google-maps | mappls.
+# mappls also needs mappls_web_key / mappls_cloud_key in secrets.yaml.
 _map_provider: &map_provider "google-maps"
 
 # ── SMTP Configuration ────────────────────────────────────────────────────

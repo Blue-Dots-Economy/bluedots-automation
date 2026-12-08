@@ -91,16 +91,13 @@ geoCountry: ""
 # is the default (e.g. "IN:+91,GB:+44"; more than one shows a picker). Empty =
 # India only. Same format as signals' ui.runtimeConfig.VITE_PHONE_COUNTRIES.
 phoneCountries: ""
-# Address search provider: leaflet | google-maps | mappls. Empty keeps the old
-# rule (Google when googleMapsApiKey is set, Photon otherwise). Set from the
-# _map_provider anchor in <env>/global-values.yaml.
+# Address search provider: leaflet | google-maps | mappls (from _map_provider).
+# Empty: Google when googleMapsApiKey is set, else Photon.
 mapProvider: ""
-# mappls only: browser key, from mappls_web_key in <env>/secrets.yaml. The
-# server key is secrets.mapplsCloudKey in the umbrella chart.
+# mappls only: browser key, from mappls_web_key in <env>/secrets.yaml.
 # mapplsWebKey: ""
-# mappls only: point-lookup limits and cache. Empty = app defaults (60/min,
-# 20000/day, 4000 ms; cache 30 days found / 1 hour not found; 0 turns that
-# cache off).
+# mappls only: limits and cache; empty = app defaults (60/min, 20000/day, 4000 ms,
+# 30 days / 1 hour; 0 turns a cache off).
 geoPlace:
   perMinute: ""
   dailyCap: ""

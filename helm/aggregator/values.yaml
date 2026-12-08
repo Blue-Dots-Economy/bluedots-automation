@@ -334,10 +334,8 @@ secrets:
   # value would instead crash the worker at boot (see rayaBaseUrl above:
   # `z.string().min(1).optional()` rejects "", it only accepts undefined).
   rayaApiKey: ''
-  # Mappls cloud (server) key → web MAP_PROVIDER_API_KEY. Rendered only when
-  # web.mapProvider is mappls; from mappls_cloud_key in <env>/secrets.yaml.
-  # With global.existingSecret / secrets.existingSecret, that Secret must
-  # carry MAP_PROVIDER_API_KEY itself.
+  # Mappls cloud key → web MAP_PROVIDER_API_KEY, only when web.mapProvider is mappls.
+  # An existingSecret must carry MAP_PROVIDER_API_KEY itself.
   mapplsCloudKey: ''
 
 # ─── Mail wiring (shared by api + keycloak) ────────────────────────────────
