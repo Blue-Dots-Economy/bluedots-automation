@@ -47,6 +47,7 @@ resource "local_sensitive_file" "global_secrets" {
     signalstack_client_secret                    = var.signalstack_client_secret
     voice_dpg_signals_secret                     = var.voice_dpg_signals_secret
     campaign_manager_secret                      = var.campaign_manager_secret
+    signals_search_client_secret                 = var.signals_search_client_secret
     aggregator_kc_bootstrap_admin_password       = var.aggregator_kc_bootstrap_admin_password
     aggregator_keycloak_admin_client_secret      = var.aggregator_keycloak_admin_client_secret
     aggregator_approval_token_secret             = var.aggregator_approval_token_secret
@@ -79,6 +80,9 @@ resource "local_sensitive_file" "global_secrets" {
     google_geocoding_api_key = var.google_geocoding_api_key
 
     aggregator_google_maps_api_key = var.aggregator_google_maps_api_key
+
+    mappls_web_key   = var.mappls_web_key
+    mappls_cloud_key = var.mappls_cloud_key
 
     discord_critical_webhook = var.discord_critical_webhook
     discord_warning_webhook  = var.discord_warning_webhook

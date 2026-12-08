@@ -162,6 +162,10 @@ affinity: {}
 # Runtime config.js values injected as window.__DPG_UI_CONFIG__.
 # Rendered into a ConfigMap and mounted at /usr/share/nginx/html/config.js,
 # overriding the image default.
+# Mappls web (browser) key → runtimeConfig.VITE_MAP_PROVIDER_API_KEY, set only
+# when runtimeConfig.VITE_MAP_PROVIDER is mappls (signals-dpg#954).
+mapplsWebKey: ""
+
 runtimeConfig:
   VITE_API_URL: ""
   VITE_API_URLS: ""
@@ -178,6 +182,8 @@ runtimeConfig:
   # ISO 3166-1 alpha-2 country the address search is restricted to
   # (signals-dpg#785), e.g. "IN". Empty = no restriction.
   VITE_GEO_COUNTRY: ""
+  # Phone country codes as ISO:code pairs, first is the default, e.g. "IN:+91,GB:+44". Empty = India only.
+  VITE_PHONE_COUNTRIES: ""
   # Base URL the reference datasets are fetched from. Leave EMPTY to use the
   # UI's own /reference/ path (served by its nginx from the ConfigMap below).
   # Set to an absolute URL only to host the lists off-cluster (CDN/registry) —

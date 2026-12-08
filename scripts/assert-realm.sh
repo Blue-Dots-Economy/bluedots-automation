@@ -67,9 +67,10 @@ for role in org_owner signals_participant signals_admin; do
   fi
 done
 
-# ── A4. All eight clients, both DPGs ─────────────────────────────────────────
+# ── A4. All nine clients, both DPGs ─────────────────────────────────────────
 for client in aggregator-portal aggregator-api aggregator-bff \
-              signals-ui signals-api aggregator-dpg voice-dpg campaign-manager; do
+              signals-ui signals-api aggregator-dpg voice-dpg campaign-manager \
+              signals-search-client; do
   if jq -e --arg c "$client" '[.clients[].clientId] | index($c) != null' "$REALM_FILE" >/dev/null; then
     pass "client present: $client"
   else
@@ -113,6 +114,16 @@ else
   fail "campaign-manager browser binding '$cm_bind' != aggregator-otp-browser id '$otp_id'"
 fi
 
+# ── A6c. campaign-manager keeps its service account ─────────────────────────
+# The S3 export's reader (/v1/campaign/dump) is called with a client-credentials
+# token from this client. Without the service account there is no such token.
+cm_sa=$(q '[.clients[] | select(.clientId=="campaign-manager") | .serviceAccountsEnabled] | first // false')
+if [ "$cm_sa" = "true" ]; then
+  pass "campaign-manager has serviceAccountsEnabled"
+else
+  fail "campaign-manager serviceAccountsEnabled is '$cm_sa', expected true"
+fi
+
 # ── A7. Realm name stays templated ───────────────────────────────────────────
 # render-realm.sh substitutes it from KEYCLOAK_REALM. A literal here would
 # hardcode the realm name and break the per-instance naming rule.
@@ -121,6 +132,13 @@ if [ "$realm_name" = "__KEYCLOAK_REALM__" ]; then
   pass "realm name is templated (__KEYCLOAK_REALM__)"
 else
   fail "realm name is hardcoded to '$realm_name'"
+fi
+
+region=$(q '.attributes.phoneDefaultRegion')
+if [ "$region" = "__PHONE_DEFAULT_REGION__" ]; then
+  pass "phoneDefaultRegion is templated (__PHONE_DEFAULT_REGION__)"
+else
+  fail "phoneDefaultRegion is hardcoded to '$region'; it comes from PHONE_COUNTRIES"
 fi
 
 # ── A8. HTTPS required for external callers ──────────────────────────────────
@@ -136,10 +154,10 @@ fi
 # ── A9. Every placeholder is one render-realm.sh knows how to substitute ─────
 # A stray placeholder is a deploy-time hard failure (render-realm.sh fails on
 # unset vars). Catching it here turns that into a CI failure instead.
-KNOWN='__KEYCLOAK_REALM__ __PUBLIC_BASE_URL__ __BRAND_LONG_NAME__
+KNOWN='__KEYCLOAK_REALM__ __PUBLIC_BASE_URL__ __BRAND_LONG_NAME__ __PHONE_DEFAULT_REGION__
 __AGGREGATOR_API_SECRET__ __AGGREGATOR_PORTAL_SECRET__ __AGGREGATOR_BFF_SECRET__
 __SIGNALS_API_SECRET__ __SIGNALSTACK_CLIENT_SECRET__ __VOICE_DPG_SIGNALS_SECRET__ __CAMPAIGN_MANAGER_SECRET__
-__CAMPAIGN_MANAGER_REDIRECT_URIS__
+__CAMPAIGN_MANAGER_REDIRECT_URIS__ __SIGNALS_SEARCH_CLIENT_SECRET__
 __SMTP_HOST__ __SMTP_PORT__ __SMTP_FROM__ __SMTP_FROM_DISPLAY__ __SMTP_AUTH__
 __SMTP_SSL__ __SMTP_STARTTLS__ __SMTP_USER__ __SMTP_PASSWORD__'
 unknown=""
@@ -156,7 +174,7 @@ fi
 # They feed the portal gate and token claims the apps act on, and only service
 # accounts write them through the admin API. build-realm.sh forces these
 # declarations (H4); this catches a realm.json edited or built without it.
-for attr in aggregator_id decision_made aggregator_type signalstack_org_id; do
+for attr in user_id decision_made aggregator_type signalstack_org_id; do
   if jq -e --arg a "$attr" '
        .attributes."kc.user.profile.config" // "{}" | fromjson
        | [.attributes[]? | select(.name == $a)]
@@ -165,6 +183,69 @@ for attr in aggregator_id decision_made aggregator_type signalstack_org_id; do
     pass "user profile declares $attr admin-only"
   else
     fail "user profile does not declare $attr admin-only (view/edit [\"admin\"])"
+  fi
+done
+
+# aggregator_id is the former name of user_id. A fresh realm has no stored
+# values, so it is not declared; apply-user-profile.sh keeps it declared on an
+# existing realm only while users still store it.
+if jq -e '
+     .attributes."kc.user.profile.config" // "{}" | fromjson
+     | [.attributes[]? | select(.name == "aggregator_id")] | length == 0
+   ' "$REALM_FILE" >/dev/null 2>&1; then
+  pass "user profile does not declare aggregator_id"
+else
+  fail "user profile declares aggregator_id; user_id replaces it"
+fi
+
+# ── A11. aggregator_type is multivalued for the portal ───────────────────────
+# A coordinator can serve several profile types. The aggregator reads them from
+# the aggregator_type claim as a JSON array, so both the user-profile attribute
+# and the aggregator-portal mapper must be multivalued (H4, H5). Single-valued,
+# every coordinator is limited to one of their types.
+if jq -e '
+     .attributes."kc.user.profile.config" // "{}" | fromjson
+     | [.attributes[]? | select(.name == "aggregator_type" and .multivalued == true)] | length == 1
+   ' "$REALM_FILE" >/dev/null 2>&1; then
+  pass "user profile declares aggregator_type multivalued"
+else
+  fail "user profile does not declare aggregator_type multivalued"
+fi
+if jq -e '
+     [.clients[] | select(.clientId == "aggregator-portal") | .protocolMappers[]?
+      | select(.name == "aggregator_type" and .config.multivalued == "true")] | length == 1
+   ' "$REALM_FILE" >/dev/null 2>&1; then
+  pass "aggregator-portal maps aggregator_type multivalued"
+else
+  fail "aggregator-portal aggregator_type mapper is missing or not multivalued"
+fi
+
+# ── A12. No client maps aggregator_id ────────────────────────────────────────
+# user_id replaces aggregator_id; the apps read only user_id.
+if jq -e '
+     [.clients[] | .protocolMappers[]?
+      | select(.config["claim.name"] == "aggregator_id" or .config["user.attribute"] == "aggregator_id")] | length == 0
+   ' "$REALM_FILE" >/dev/null 2>&1; then
+  pass "no client maps aggregator_id"
+else
+  fail "a client maps aggregator_id; user_id replaces it"
+fi
+
+# ── A13. The portal and campaign-manager map user_id ─────────────────────────
+# user_id is the coordinator's users.id, the only id the apps read: a
+# single-valued access-token claim from the user_id attribute.
+for client in aggregator-portal campaign-manager; do
+  if jq -e --arg c "$client" '
+       [.clients[] | select(.clientId == $c) | .protocolMappers[]?
+        | select(.protocolMapper == "oidc-usermodel-attribute-mapper"
+                 and .config["user.attribute"] == "user_id"
+                 and .config["claim.name"] == "user_id"
+                 and .config["access.token.claim"] == "true"
+                 and .config.multivalued == "false")] | length == 1
+     ' "$REALM_FILE" >/dev/null 2>&1; then
+    pass "$client maps user_id"
+  else
+    fail "$client does not map user_id (single-valued, access token)"
   fi
 done
 

@@ -49,6 +49,8 @@ data:
   # (signals-dpg#785), e.g. "IN". Blank = suggestions from anywhere. Same
   # _geo_country anchor that drives signals' VITE_GEO_COUNTRY and GEOCODING_COUNTRY.
   GEO_COUNTRY: "{{ .Values.geoCountry | default "" }}"
+  # Phone country codes, e.g. "IN:+91,GB:+44" (first is default). Blank = India only.
+  PHONE_COUNTRIES: "{{ .Values.phoneCountries | default "" }}"
 {{- /*
   Google Maps browser key. OMITTED when unset or left at the house
   UPDATE_THIS_VALUE placeholder, rather than rendered empty/bogus: the app
@@ -64,4 +66,18 @@ data:
 {{- $mapsKey := .Values.googleMapsApiKey | default "" }}
 {{- if and $mapsKey (ne $mapsKey "UPDATE_THIS_VALUE") }}
   GOOGLE_MAPS_API_KEY: "{{ $mapsKey }}"
+{{- end }}
+{{- /* Map provider (signals-dpg#954). Mappls keys render only when mapProvider is mappls. */ -}}
+{{- with .Values.mapProvider }}
+  MAP_PROVIDER: {{ . | quote }}
+{{- end }}
+{{- if eq (.Values.mapProvider | default "" | toString | lower) "mappls" }}
+{{- $mapplsWebKey := .Values.mapplsWebKey | default "" }}
+{{- if and $mapplsWebKey (ne $mapplsWebKey "UPDATE_THIS_VALUE") }}
+  MAPPLS_WEB_KEY: {{ $mapplsWebKey | quote }}
+{{- end }}
+{{- /* Numbers via int64 so 1000000 doesn't render as 1e+06. */ -}}
+{{- with .Values.mapplsSearchTimeoutMs }}
+  MAPPLS_SEARCH_TIMEOUT_MS: {{ ternary . (int64 .) (kindIs "string" .) | toString | quote }}
+{{- end }}
 {{- end }}
