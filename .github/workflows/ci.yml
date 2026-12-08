@@ -52,6 +52,18 @@ jobs:
         # property that is completely invisible in a working deployment.
         run: bash scripts/assert-realm.sh
 
+      - name: shell scripts (syntax, invariants, secrets generator)
+        run: |
+          set -euo pipefail
+          for f in deploy/*.sh scripts/*.sh; do bash -n "$f"; done
+          bash scripts/assert-shell.sh
+          # generate_secrets.sh must fill every generated key in the template, and a re-run must change nothing.
+          inst="$RUNNER_TEMP/instance"; mkdir -p "$inst"; cp deploy/template/global-values.yaml "$inst/"
+          out=$(INSTANCE_DIR="$inst" bash deploy/generate_secrets.sh)
+          if grep -q 'keys missing' <<<"$out"; then echo "$out"; exit 1; fi
+          if grep -Eq '^[[:space:]]+[A-Za-z]+:[[:space:]]*""' "$inst/secrets.yaml"; then echo "::error::generate_secrets.sh left a generated key empty"; exit 1; fi
+          INSTANCE_DIR="$inst" bash deploy/generate_secrets.sh | grep -q 'Nothing to fill'
+
       - name: helm lint (all charts)
         run: |
           for chart in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export; do
@@ -176,6 +188,7 @@ jobs:
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
+                  -f deploy/template/common-services-overrides.yaml \
                   --set postgresql.enabled=true \
                   --set postgresBootstrap.enabled=true \
                   --set rdsRelay.enabled=true \
@@ -198,6 +211,7 @@ jobs:
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
+                  -f deploy/template/signals-overrides.yaml \
                   --set-json 'api.schemas.networks=[]' \
                   --set ui.reference.enabled=false \
                   >> /tmp/all-rendered.yaml
@@ -227,6 +241,7 @@ jobs:
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
+                  -f deploy/template/aggregator-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.networkConfigDelivery=false \
                   --set web.reference.enabled=false \
@@ -237,8 +252,14 @@ jobs:
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
+                  -f deploy/template/keycloak-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.keycloakRealm=ci-smoke \
+                  >> /tmp/all-rendered.yaml
+                ;;
+              monitoring)
+                helm template "$chart" "helm/$chart" -f deploy/template/global-values.yaml \
+                  -f deploy/template/monitoring-overrides.yaml \
                   >> /tmp/all-rendered.yaml
                 ;;
               *)
