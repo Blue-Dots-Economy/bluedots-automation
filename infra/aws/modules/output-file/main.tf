@@ -91,9 +91,9 @@ resource "local_sensitive_file" "global_secrets" {
 # values computed from user inputs that plain YAML anchors can't express
 # (list indexing, string join, path concatenation).
 resource "local_sensitive_file" "global_cloud_values" {
-  filename        = "${local.values_dir}/global-cloud-values.yaml"
+  filename        = "${local.values_dir}/cloud-values.yaml"
   file_permission = "0600"
-  content = templatefile("${path.module}/global-cloud-values.yaml.tfpl", {
+  content = templatefile("${path.module}/cloud-values.yaml.tfpl", {
     cloud_storage_region     = var.cloud_storage_region
     storage_bucket_public    = var.storage_bucket_public
     app_sa_role_arn          = var.app_sa_role_arn

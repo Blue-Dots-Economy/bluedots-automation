@@ -130,7 +130,7 @@ global:
   # ── campaign-manager (must stay in this one global: block) ──
   enabled: *campaign_manager_enabled
   database:
-    host: ""                     # set by global-cloud-values.yaml
+    host: ""                     # set by cloud-values.yaml
     port: 5432
     name: campaign_manager
     user: campaign_manager
@@ -190,7 +190,7 @@ mail:
     from: *smtp_user
     fromDisplay: *smtp_from_display
 
-# ── Signals chart (computed values such as API_DOMAIN are in global-cloud-values.yaml) ──
+# ── Signals chart (computed values such as API_DOMAIN are in cloud-values.yaml) ──
 api:
   config:
     NOTIFICATION_FROM_EMAIL: *smtp_user

@@ -617,7 +617,7 @@ metrics-server:
 # between the tofu node_count_min/max via ASG auto-discovery. DEFAULT OFF: enable
 # per environment once the IRSA role ARN (eks module output
 # cluster_autoscaler_role_arn) + clusterName are wired in via the generated
-# global-cloud-values.yaml, and after an `deploy_services.sh dry_run` against the cluster.
+# cloud-values.yaml, and after an `deploy_services.sh dry_run` against the cluster.
 clusterAutoscaler:
   enabled: false
   image:
@@ -626,7 +626,7 @@ clusterAutoscaler:
     # cluster. Cluster is k8s 1.35 (_eks_cluster_version anchor) → CA v1.35.x.
     tag: v1.35.0
     pullPolicy: IfNotPresent
-  # Filled from the eks module via global-cloud-values.yaml at deploy time.
+  # Filled from the eks module via cloud-values.yaml at deploy time.
   clusterName: ""
   awsRegion: ap-south-1
   serviceAccount:

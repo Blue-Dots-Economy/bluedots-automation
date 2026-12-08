@@ -4,6 +4,6 @@ output "global_secrets_path" {
 }
 
 output "global_cloud_values_path" {
-  description = "Absolute path of the generated global-cloud-values.yaml file (cloud infra + computed config)"
+  description = "Absolute path of the generated cloud-values.yaml file (cloud infra + computed config)"
   value       = local_sensitive_file.global_cloud_values.filename
 }
