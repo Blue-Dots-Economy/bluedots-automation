@@ -1,9 +1,9 @@
 locals {
-  global_vars     = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
-  infra           = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
-  environment     = local.infra.environment
-  building_block  = local.infra.name
-  aws_region      = local.infra.region
+  global_vars    = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
+  infra          = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  environment    = local.infra.environment
+  building_block = local.infra.name
+  aws_region     = local.infra.region
 
   # Domain buckets should be reachable from. Drives both the CORS allow-list and the
   # public-read aws:Referer scope so buckets are NOT open to "*".

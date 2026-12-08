@@ -12,11 +12,11 @@ locals {
   enable_cloudwatch_observability  = try(local.infra.aws.cloudwatch.enabled, false)
   cloudwatch_enabled_log_types     = try(local.infra.aws.cloudwatch.log_types, ["api", "controllerManager", "scheduler"])
   cloudwatch_log_retention_in_days = try(local.infra.aws.cloudwatch.log_retention_days, 30)
-  endpoint_public_access          = try(local.infra.cluster.public_endpoint, true)
-  endpoint_private_access         = try(local.infra.cluster.private_endpoint, false)
-  node_count_desired              = try(local.infra.cluster.nodes_desired, null)
-  node_capacity_type              = try(local.infra.aws.node_capacity_type, "ON_DEMAND")
-  ebs_csi_addon_version           = try(local.infra.aws.ebs_csi_addon_version, null)
+  endpoint_public_access           = try(local.infra.cluster.public_endpoint, true)
+  endpoint_private_access          = try(local.infra.cluster.private_endpoint, false)
+  node_count_desired               = try(local.infra.cluster.nodes_desired, null)
+  node_capacity_type               = try(local.infra.aws.node_capacity_type, "ON_DEMAND")
+  ebs_csi_addon_version            = try(local.infra.aws.ebs_csi_addon_version, null)
 
   # Optional: restrict the managed node group to specific subnet logical names
   # (e.g. ["private-eks-a"]) to pin all nodes into one AZ. Use this for a single-node
@@ -76,12 +76,12 @@ inputs = {
   enable_cloudwatch_observability  = local.enable_cloudwatch_observability
   cloudwatch_enabled_log_types     = local.cloudwatch_enabled_log_types
   cloudwatch_log_retention_in_days = local.cloudwatch_log_retention_in_days
-  security_group_ids              = [dependency.network.outputs.security_group_id]
-  endpoint_public_access          = local.endpoint_public_access
-  endpoint_private_access         = local.endpoint_private_access
-  node_count_desired              = local.node_count_desired
-  node_capacity_type              = local.node_capacity_type
-  ebs_csi_addon_version           = local.ebs_csi_addon_version
+  security_group_ids               = [dependency.network.outputs.security_group_id]
+  endpoint_public_access           = local.endpoint_public_access
+  endpoint_private_access          = local.endpoint_private_access
+  node_count_desired               = local.node_count_desired
+  node_capacity_type               = local.node_capacity_type
+  ebs_csi_addon_version            = local.ebs_csi_addon_version
   # Name of an IAM policy in this account attached as the permissions boundary on every role
   # this module creates. Optional: absent/empty attaches none. See modules/<m>/variables.tf.
   # try(..., null) not lookup(..., ""): null means the key is ABSENT (a
