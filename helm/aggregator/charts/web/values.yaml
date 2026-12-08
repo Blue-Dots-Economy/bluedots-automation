@@ -98,12 +98,17 @@ mapProvider: ""
 # mappls only: browser key, from mappls_web_key in <env>/secrets.yaml. The
 # server key is secrets.mapplsCloudKey in the umbrella chart.
 # mapplsWebKey: ""
-# mappls only: point-lookup limits. Empty = app defaults (60/min, no daily
-# cap, 4000 ms).
+# mappls only: point-lookup limits and cache. Empty = app defaults (60/min,
+# 20000/day, 4000 ms; cache 30 days found / 1 hour not found; 0 turns that
+# cache off).
 geoPlace:
   perMinute: ""
   dailyCap: ""
   timeoutMs: ""
+  cacheTtlSeconds: ""
+  negativeTtlSeconds: ""
+# mappls only: browser search plugin timeout in ms. Empty = app default (8000).
+mapplsSearchTimeoutMs: ""
 
 # College/institute reference list delivered to the web pod as a ConfigMap
 # mounted at /app/apps/web/public/reference/, so the list updates with a value

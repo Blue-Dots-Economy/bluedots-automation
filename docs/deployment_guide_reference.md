@@ -209,7 +209,7 @@ Set in `opentofu/aws/<env>/global-values.yaml` (anchors) unless noted.
     with the coordinates add-on.
 
   Both are rendered only when the provider is `mappls`, so a Google deployment is
-  unaffected. Optional aggregator limits: `web.geoPlace.{perMinute,dailyCap,timeoutMs}`.
+  unaffected. Optional aggregator settings: `web.geoPlace.{perMinute,dailyCap,timeoutMs,cacheTtlSeconds,negativeTtlSeconds}` (defaults 60/min, 20000/day, 4000 ms, 30 days, 1 hour) and `web.mapplsSearchTimeoutMs` (default 8000).
 
   An existing `global-values.yaml` that predates the `_map_provider` anchor must
   also reference it in three places, or adding the anchor changes nothing:

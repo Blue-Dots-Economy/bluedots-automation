@@ -87,4 +87,14 @@ data:
 {{- with $gp.timeoutMs }}
   GEO_PLACE_TIMEOUT_MS: {{ ternary . (int64 .) (kindIs "string" .) | toString | quote }}
 {{- end }}
+{{- /* 0 is meaningful for the TTLs (cache off), so render any set value, 0 included. */ -}}
+{{- range $key, $env := dict "cacheTtlSeconds" "GEO_PLACE_CACHE_TTL_SECONDS" "negativeTtlSeconds" "GEO_PLACE_NEGATIVE_TTL_SECONDS" }}
+{{- $v := index $gp $key }}
+{{- if and (hasKey $gp $key) (ne (toString $v) "") }}
+  {{ $env }}: {{ ternary $v (int64 $v) (kindIs "string" $v) | toString | quote }}
+{{- end }}
+{{- end }}
+{{- with .Values.mapplsSearchTimeoutMs }}
+  MAPPLS_SEARCH_TIMEOUT_MS: {{ ternary . (int64 .) (kindIs "string" .) | toString | quote }}
+{{- end }}
 {{- end }}
