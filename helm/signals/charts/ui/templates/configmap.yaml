@@ -17,7 +17,7 @@ data:
     {{- if .Values.hostBindings }}
     {{- $_ := set $rc "VITE_SERVED_BINDINGS" "__SERVED_BINDINGS__" }}
     {{- end }}
-    {{- /* no Google Maps key (new or old name) -> leaflet, unless another provider is set explicitly */}}
+    {{- /* no Google Maps key (new or old name) -> leaflet, unless another provider is set */}}
     {{- if and (not (or $rc.VITE_MAP_PROVIDER_API_KEY $rc.VITE_GOOGLE_MAPS_API_KEY)) (has ($rc.VITE_MAP_PROVIDER | default "") (list "" "google-maps")) }}
     {{- $_ := set $rc "VITE_MAP_PROVIDER" "leaflet" }}
     {{- end }}

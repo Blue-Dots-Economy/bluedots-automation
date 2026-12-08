@@ -106,9 +106,7 @@ _college_dataset: &college_dataset "ka"
 # scripts/build-geo-boundary.sh <CC>). Set "" for no restriction anywhere.
 _geo_country: &geo_country "IN"
 
-# Map provider for signals and the aggregator: leaflet | google-maps | mappls.
-# mappls needs ui.mapplsWebKey, web.mapplsWebKey and api.mapplsCloudKey in
-# global-secrets.yaml; the signals api will not start on mappls without the cloud key.
+# Map provider: leaflet | google-maps | mappls. mappls needs its keys in global-secrets.yaml.
 _map_provider: &map_provider "mappls"
 
 # ── SMTP Configuration ────────────────────────────────────────────────────
