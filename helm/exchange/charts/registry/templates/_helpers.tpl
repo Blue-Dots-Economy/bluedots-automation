@@ -36,6 +36,22 @@
 {{- end }}
 
 {{/*
+Database host. An explicit database.host wins; otherwise the Blue Dots
+global.dataPlatform settings the other charts share: postgresHost (RDS, from the
+generated global-cloud-values.yaml) or the in-cluster Postgres service.
+*/}}
+{{- define "registry.dbHost" -}}
+{{- $dp := dig "dataPlatform" dict (.Values.global | default dict) -}}
+{{- if .Values.database.host -}}
+{{- .Values.database.host -}}
+{{- else if $dp.postgresHost -}}
+{{- $dp.postgresHost -}}
+{{- else if $dp.postgresService -}}
+{{- printf "%s.%s.svc.cluster.local" $dp.postgresService ($dp.namespace | default "common-services") -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 JDBC URL for the registry database.
 
 sslMode is appended as a query parameter when set. It matters against CNPG:
@@ -46,7 +62,7 @@ is attempted and this registry's Java 8 runtime cannot complete it.
 */}}
 {{- define "registry.jdbcUrl" -}}
 {{- $db := .Values.database -}}
-{{- $url := printf "jdbc:postgresql://%s:%v/%s" $db.host $db.port $db.name -}}
+{{- $url := printf "jdbc:postgresql://%s:%v/%s" (include "registry.dbHost" .) $db.port $db.name -}}
 {{- if $db.sslMode -}}
 {{- printf "%s?sslmode=%s" $url $db.sslMode -}}
 {{- else -}}
@@ -106,8 +122,8 @@ is rejected as unauthorised.
 {{- define "registry.env" -}}
 {{- $db := .Values.database -}}
 {{- $kc := .Values.keycloak -}}
-{{- if not $db.host }}
-{{- fail (printf "%s: database.host is required - point it at the PostgreSQL primary service, e.g. postgres-rw" .Chart.Name) }}
+{{- if not (include "registry.dbHost" .) }}
+{{- fail (printf "%s: no database host - set database.host or global.dataPlatform.postgresHost / postgresService" .Chart.Name) }}
 {{- end }}
 {{- if not $db.passwordSecret.name }}
 {{- fail (printf "%s: database.passwordSecret.name is required - this chart renders no passwords" .Chart.Name) }}
@@ -187,7 +203,7 @@ usable token.
 {{- $tcp := list -}}
 {{- $http := list -}}
 {{- if .Values.waitFor.database }}
-{{- $tcp = append $tcp (dict "name" "database" "host" .Values.database.host "port" .Values.database.port) -}}
+{{- $tcp = append $tcp (dict "name" "database" "host" (include "registry.dbHost" .) "port" .Values.database.port) -}}
 {{- end -}}
 {{- if .Values.waitFor.keycloak }}
 {{- $url := printf "%s/realms/%s" (.Values.keycloak.url | trimSuffix "/") .Values.keycloak.realm -}}

@@ -96,7 +96,7 @@ Checks:
 - With it on, the bootstrap Job creates role `registry` and database `registry`, owned by that role. The database is created inside the role block, not through the `databases` list, so it follows the switch.
 - The render fails with a clear message if the switch is on but `credentials.registryPassword` is empty.
 - The password is one `random_id` feeding both `credentials.registryPassword` (common-services) and `secrets.exchangeRegistryPostgresPassword` (exchange).
-- On RDS, `global-cloud-values.yaml` also sets `exchange-registry.database.host`.
+- The registry's DB host comes from `global.dataPlatform`, like Keycloak's: `postgresHost` on RDS (already in `global-cloud-values.yaml`), else the in-cluster `postgresService`. No new generated key is needed. This matters for environments whose `global-cloud-values.yaml` is committed encrypted, like test-dev-cluster.
 - The bootstrap Job runs only on RDS (`postgres.host` set). The legacy in-cluster Bitnami Postgres would not get the registry database; it's disabled everywhere.
 
 **Existing environments, in order:**

@@ -15,6 +15,13 @@ global:
   # `secrets`. Also what static renders (helm lint/template in CI) set to skip
   # the empty-password guard.
   existingSecret: ""
+  # Shared Postgres (common-services), as in the keycloak chart. The registry
+  # uses postgresHost when set (RDS, from global-cloud-values.yaml), else the
+  # in-cluster service.
+  dataPlatform:
+    namespace: common-services
+    postgresHost: ""
+    postgresService: common-services-postgresql
 
 # Rendered into the `<release>-secrets` Secret. Real values come from the
 # generated global-secrets.yaml; an empty value fails the render.
@@ -38,9 +45,10 @@ exchange-registry:
     tag: "v2.1.0"
 
   database:
-    # In-cluster Postgres from common-services. Environments on RDS override
-    # this from the generated global-cloud-values.yaml.
-    host: common-services-postgresql.common-services.svc.cluster.local
+    # Empty: taken from global.dataPlatform like the other charts --
+    # postgresHost on RDS (global-cloud-values.yaml), else the in-cluster
+    # postgresService. Set it only to point the registry somewhere else.
+    host: ""
     port: 5432
     name: registry
     user: registry
