@@ -715,6 +715,11 @@ function create_openbao_unseal_key() {
         echo "       is gone and $OPENBAO_UNSEAL_KEY_FILE does not exist. A new key would not open" >&2
         echo "       that store. Restore the original key file from the password manager and re-run." >&2
         exit 1
+    elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+        echo "ERROR: no OpenBao unseal key yet. The first bring-up must run by hand from a machine" >&2
+        echo "       with cluster access (bash install.sh deploy_openbao): a key generated on a" >&2
+        echo "       CI runner is lost when the job ends." >&2
+        exit 1
     else
         echo "generating the unseal key -> $OPENBAO_UNSEAL_KEY_FILE"
         (umask 077; openssl rand -out "$OPENBAO_UNSEAL_KEY_FILE" 32)
@@ -745,6 +750,12 @@ function configure_openbao() {
            --namespace "$BAO_NS" --pod "$OPENBAO_POD" >/dev/null 2>&1; then
         echo "✔ OpenBao is initialised and configured"
         return 0
+    fi
+    if [[ "$initialized" == false && "${GITHUB_ACTIONS:-}" == true ]]; then
+        echo "ERROR: OpenBao is not initialised. Initialise it by hand from a machine with cluster" >&2
+        echo "       access (bash install.sh deploy_openbao): on a CI runner the root token and" >&2
+        echo "       recovery keys would be lost when the job ends." >&2
+        exit 1
     fi
     if [[ "$initialized" == true && -z "${BAO_TOKEN:-}" && ! -f "$OPENBAO_INIT_OUT" ]]; then
         echo "ERROR: OpenBao is initialised but the operator login fails, and there is no root" >&2
