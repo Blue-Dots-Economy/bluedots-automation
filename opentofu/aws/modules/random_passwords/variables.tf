@@ -58,6 +58,11 @@ variable "signals_pii_key_bytes" {
   default = 32
 }
 
+variable "signals_verification_hash_key_bytes" {
+  type    = number
+  default = 32
+}
+
 variable "signals_notification_secret_bytes" {
   type    = number
   default = 32

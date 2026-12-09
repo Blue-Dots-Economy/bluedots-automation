@@ -310,6 +310,26 @@ try_fetch() { # <dest> <url>...
   return 1
 }
 
+fetch_optional() { # <dest> <url>
+  local dest="$1" url="$2" fetch_url="$2" code tmp
+  local auth=()
+  if [ -n "$GH_TOKEN" ] && [[ "$url" =~ ^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$ ]]; then
+    fetch_url="https://api.github.com/repos/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}/contents/${BASH_REMATCH[4]}?ref=${BASH_REMATCH[3]}"
+    auth=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw")
+  fi
+  tmp="$(mktemp "${dest}.XXXXXX")"
+  code=$(curl -sSL "${CURL_OPTS[@]}" ${auth[@]+"${auth[@]}"} -o "$tmp" -w '%{http_code}' "$fetch_url" 2>/dev/null || true)
+  if [ "$code" = 200 ] && [ -s "$tmp" ]; then
+    mv -f "$tmp" "$dest"
+    echo "  <- ${url}"
+    return 0
+  fi
+  rm -f "$tmp"
+  [ "$code" = 404 ] && return 1
+  echo "ERROR: ${url} returned ${code:-no response}" >&2
+  exit 1
+}
+
 TARGET="${1:-}"; shift 2>/dev/null || true
 GLOBAL_VALUES=""; REF=""; REPO=""; NETWORK=""; BRAND=""; COLLEGE_DATASET=""
 # auto | replace | merge — see the brand consent block in the signals target.
@@ -388,10 +408,21 @@ case "$TARGET" in
     cands=()
     [ -n "$BRAND" ] && cands+=("${RAW}/${NETWORK}/${BRAND}/network.json")
     cands+=("${RAW}/${NETWORK}/network.json")
-    try_fetch "$tmp" "${cands[@]}"
+    net_src="$(try_fetch "$tmp" "${cands[@]}")"
+    echo "$net_src"
     sed -E 's/("instance_url"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"__PUBLIC_API_URL__"/' "$tmp" > "${NET_DIR}/${NETWORK}.json"
     rm -f "$tmp"
     echo "  network -> ${NET_DIR}/${NETWORK}.json"
+
+    FEATURE_DIR="$REPO_ROOT/helm/signals/charts/api/files/config"
+    mkdir -p "$FEATURE_DIR"
+    rm -f "${FEATURE_DIR}/${NETWORK}.json"
+    net_url="${net_src##*<- }"
+    if fetch_optional "${FEATURE_DIR}/${NETWORK}.json" "${net_url%/network.json}/config.json"; then
+      echo "  feature config -> ${FEATURE_DIR}/${NETWORK}.json"
+    else
+      echo "  feature config: none beside network.json on ${REF}, every feature stays off"
+    fi
 
     try_fetch "${CONSENT_DIR}/${NETWORK}.json" "${RAW}/${NETWORK}/consent.json"
     normalize_support_email "${CONSENT_DIR}/${NETWORK}.json"

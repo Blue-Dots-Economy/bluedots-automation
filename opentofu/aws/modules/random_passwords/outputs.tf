@@ -52,6 +52,11 @@ output "signals_pii_key" {
   sensitive = true
 }
 
+output "signals_verification_hash_key" {
+  value     = random_id.signals_verification_hash_key.b64_std
+  sensitive = true
+}
+
 output "signals_notification_secret" {
   value     = random_id.signals_notification_secret.hex
   sensitive = true

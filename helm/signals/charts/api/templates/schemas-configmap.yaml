@@ -40,6 +40,10 @@ data:
   keys it under `undefined` and never looks it up (harmless). The brand override
   lives in a <brand>/ subdir, which search's readdir(...).endsWith('.json') skips.
 */ -}}
+{{- with $.Files.Get (printf "files/config/%s.json" (first .Values.schemas.networks)) }}
+  config.json: |
+{{ . | indent 4 }}
+{{- end }}
 {{- if .Values.schemas.consentNetwork }}
 {{- $cfile := printf "files/consent/%s.json" .Values.schemas.consentNetwork -}}
 {{- $craw := $.Files.Get $cfile -}}

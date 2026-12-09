@@ -102,6 +102,10 @@ spec:
               - key: {{ . }}.json
                 path: {{ . }}.json
             {{- end }}
+            {{- if .Files.Get (printf "files/config/%s.json" (first .Values.schemas.networks)) }}
+              - key: config.json
+                path: config.json
+            {{- end }}
             {{- if .Values.schemas.consentNetwork }}
               - key: consent.json
                 path: consent.json
