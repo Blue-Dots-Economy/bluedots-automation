@@ -11,13 +11,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- define "search-embeddings.serviceAccountName" -}}{{ include "search-embeddings.fullname" . }}{{- end -}}
 
-{{/*
-Image pull secrets: the component's own value if set, else
-global.imagePullSecrets. Emits nothing when both are empty.
-*/}}
+{{/* Pull secret for this image, only when imagePullSecret.private is true; old list keys fail the render. */}}
 {{- define "search-embeddings.imagePullSecrets" -}}
-{{- with (.Values.imagePullSecrets | default (.Values.global | default dict).imagePullSecrets) -}}
+{{- if or .Values.imagePullSecrets (.Values.global | default dict).imagePullSecrets }}
+{{- fail "imagePullSecrets lists are no longer read: set <image>.imagePullSecret.private: true in global-images.yaml and use the current install.sh" }}
+{{- end }}
+{{- $ps := .Values.imagePullSecret | default dict }}
+{{- if eq (toString $ps.private) "true" }}
 imagePullSecrets:
-{{- toYaml . | nindent 2 }}
+  - name: {{ required "imagePullSecret.name is required when imagePullSecret.private is true" $ps.name }}
 {{- end }}
 {{- end -}}

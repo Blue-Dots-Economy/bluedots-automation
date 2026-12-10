@@ -25,7 +25,7 @@ kubectl -n <namespace> delete secret -l app.kubernetes.io/instance=<release-name
 - cert-manager with a ClusterIssuer, to issue the HTTPS certificate automatically.
 - A namespace of your choice. Install the release into it, and create it with `--create-namespace` if it does not exist.
 - The chart deploys nothing until `global.enabled: true` (`_campaign_manager_enabled` in `global-values.yaml`). It is off by default; turn it on only where Campaign Manager is needed.
-- If `platform-sync` is enabled: re-run `deploy_common_services` after Signals and the aggregator are deployed, so the read-only grants land on their tables, and create the pull secret by hand first (the adhoc-scripts image is private): `GHCR_PAT=ghp_xxx bash install.sh create_campaign_manager_image_pull_secret`.
+- If `platform-sync` is enabled: re-run `deploy_common_services` after Signals and the aggregator are deployed, so the read-only grants land on their tables, and set `ghcr_username` / `ghcr_pat` in `secrets.yaml` (the adhoc-scripts image is private); `deploy_campaign_manager` creates the pull secret.
 - If `raya-sync` or `platform-sync` are enabled, the images they need (`ghcr.io/blue-dots-economy/campaign-manager-pipeline`, not published yet, and `ghcr.io/blue-dots-economy/adhoc-scripts/platform-sync` respectively) and the database roles `platform-sync` reads from (`campaign_manager_signals_ro` on Signals, `aggregator_export_ro` on the aggregator database — both provisioned by `helm/common-services`' `postgresBootstrap`).
 
 ## How to configure
@@ -54,7 +54,7 @@ Use `--set key=value` instead for a one-off override. Subchart keys are set the 
 | Key | What it is | Example |
 |---|---|---|
 | `app.image.repository`, `app.image.tag` | Container image of the app. The tag is required. | `ghcr.io/your-org/campaign-manager`, `sha-1a2b3c4` |
-| `app.imagePullSecret.private` | `true` if `app.image` is private. Pods then use the `ghcr-pull` Secret, which `install.sh create_campaign_manager_image_pull_secret` creates. Same key on raya-sync/platform-sync. | `false` |
+| `app.imagePullSecret.private` | `true` if `app.image` is private. Pods then use the `ghcr-pull` Secret, which `install.sh create_image_pull_secret` creates. Same key on raya-sync/platform-sync. | `false` |
 | `app.ingress.enabled`, `.host` | Expose the app on your domain. HTTPS via the `letsencrypt-prod` ClusterIssuer is on by default. | `false`, `""` |
 | `app.database.admin.user`, `.password` | Admin account, used only by the database Job to create the login and the database. | `postgres`, `postgres-admin-password` |
 | `app.secrets.SESSION_SECRET` | Key that signs login sessions. Must be at least 32 characters. | generate with `openssl rand -hex 32` |

@@ -62,11 +62,10 @@ Like every other chart, from the env's global files, under `s3-export:`:
 2. Apply the role change, then regenerate the generated files, from the env dir:
    `bash install.sh apply_tf_iam`, `bash install.sh apply_tf_random_passwords`,
    `bash install.sh apply_tf_output_file`.
-3. Run `S3E_GHCR_USER=<github user> S3E_GHCR_PAT=<read:packages token> bash install.sh deploy_s3_exporter`.
-   The image is private, so the function first creates its own pull secret,
-   `s3-export-pull`, in the `s3-export` namespace. It doesn't use `ghcr-pull`. Without
-   `S3E_GHCR_PAT` it keeps an existing `s3-export-pull`, or prompts for the token.
-   `S3E_GHCR_USER` is required whenever the secret is created; there is no default.
+3. Run `bash install.sh deploy_s3_exporter`. The image is private
+   (`s3-export.imagePullSecret.private: true` in `global-images.yaml`), so the function
+   first creates `ghcr-pull` in the `s3-export` namespace from `ghcr_username` /
+   `ghcr_pat` in `secrets.yaml`.
 
 To run it once without waiting for the schedule:
 
@@ -115,7 +114,7 @@ through `/v1/campaign/dump` once it is in the api chart's `campaignDumpFiles`
 
 ```bash
 helm uninstall s3-export -n s3-export
-kubectl -n s3-export delete secret s3-export-pull
+kubectl -n s3-export delete secret ghcr-pull
 ```
 
 The objects already in S3 stay until they are deleted.

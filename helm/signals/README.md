@@ -28,8 +28,8 @@ values (the shared common-services service, or the RDS endpoint when provisioned
 - `kubectl` current-context on the target cluster, `helm` v3.12+.
 - The generated values files exist in the env dir (`global-secrets.yaml`,
   `global-cloud-values.yaml`) — run `bash install.sh create_tf_resources` first.
-- A `ghcr-pull` image-pull secret in the `signals` namespace (private GHCR
-  images) — created by `bash install.sh create_namespaces_and_secrets`.
+- Only if an image is private (`imagePullSecret.private: true`): the pull secret, from
+  `bash install.sh create_image_pull_secret`.
 
 ## Deploy this chart only
 

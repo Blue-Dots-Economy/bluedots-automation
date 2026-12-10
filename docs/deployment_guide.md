@@ -264,10 +264,8 @@ value (next step) that only exists once `signals` is up, so it deploys last on
 purpose:
 
 ```bash
-# if any image is private:
-export IMAGES_PUBLIC=false
-export GHCR_PAT=ghp_xxxxxxxx
-
+# if any image is private: set its imagePullSecret.private: true in global-images.yaml
+# and ghcr_username / ghcr_pat in secrets.yaml before this step
 bash install.sh create_namespaces_and_secrets
 bash install.sh deploy_monitoring
 bash install.sh deploy_common_services
@@ -564,7 +562,7 @@ rolled back.
 | `cluster unreachable` | kubeconfig not set up | redo [A6](#a6-connect-to-the-cluster) |
 | `tf.sh: No such file or directory` | fresh clone — the file is gitignored | `bash install.sh create_tf_backend` (safe to re-run) |
 | Your secret edit had no effect | `apply_tf_output_file` not run | run it, then redeploy |
-| Pods `ImagePullBackOff` | private images without a token | `export IMAGES_PUBLIC=false GHCR_PAT=…`, re-run `create_namespaces_and_secrets`, redeploy |
+| Pods `ImagePullBackOff` | private image without a pull secret | set the image's `imagePullSecret.private: true` and `ghcr_username` / `ghcr_pat` in `secrets.yaml`, run `create_image_pull_secret`, redeploy |
 | Certificate stuck, not `True` | DNS not pointing at the load balancer yet | finish [A9](#a9-point-dns-at-the-cluster), then `kubectl get challenge -A` |
 | Certificate stuck, DNS is correct, `ClusterIssuer` `status.acme.uri` is blank | known cert-manager issue #7846 | `bash install.sh fix_acme_issuer_uri` |
 | Pod `Pending`, `volume node affinity conflict` | disk is in a different availability zone from the node | see `opentofu/CLAUDE.md` → EKS node placement |
@@ -597,7 +595,7 @@ bash install.sh deploy_keycloak
 bash install.sh deploy_signals
 bash install.sh deploy_aggregator
 bash install.sh deploy_campaign_manager  # off unless _campaign_manager_enabled; see helm/campaign-manager/README.md
-GHCR_PAT=... bash install.sh create_campaign_manager_image_pull_secret  # before the first deploy: platform-sync image is private
+bash install.sh create_image_pull_secret "" "" campaign-manager  # pull secret in one namespace (deploy_campaign_manager also runs this)
 
 # --- checks (no cluster changes) ---
 bash install.sh lint                     # validate the charts
@@ -636,7 +634,7 @@ worth of overrides from the same shell, or for CI.
 | `GLOBAL_VALUES`, `GLOBAL_SECRETS`, `GLOBAL_CLOUD_VALUES`, `GLOBAL_IMAGES` | paths to the four values files |
 | `CS_NS`, `SIGNALS_NS`, `AGG_NS`, `MON_NS`, `KC_NS` | namespace per release (`KC_NS` defaults to `CS_NS`) |
 | `CS_REL`, `SIGNALS_REL`, `AGG_REL`, `MON_REL`, `KC_REL` | Helm release name per release |
-| `IMAGES_PUBLIC`, `GHCR_PAT` | private-image pulls — see [A7](#a7-deploy-the-services) |
+| `CM_NS`, `S3E_NS` | campaign-manager / s3-export namespaces (also get the pull secret) |
 | `EXTRA_HELM_ARGS` | extra flags appended to every `helm upgrade --install` |
 | `STORAGE_CLASS_TYPE` | which StorageClass `apply_default_sc` makes cluster-default (default `gp3`) — set this on a non-AWS platform, see [A5](#a5-provision-the-infrastructure) |
 | `SIGNALS_DPG_REPO` / `SIGNALS_DPG_REF`, `AGGREGATOR_DPG_REF` | which branch/ref of the schemas repos `fetch_signals_configs` / `fetch_aggregator_configs` pull from — pin these for a reproducible prod deploy |

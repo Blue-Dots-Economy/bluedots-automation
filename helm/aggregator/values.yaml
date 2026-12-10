@@ -24,12 +24,6 @@ global:
   # causing ImagePullBackOff. Set the full registry path in each
   # `image.repository` field below instead.
   imageRegistry: ''
-  # List of Secret NAMES (strings) — helper renders `- name: <value>`.
-  # Source: either pre-created Secret OR rendered via templates/ghcr-pull-secret.yaml
-  # (toggle via `imagePullSecret.create=true` below).
-  imagePullSecrets:
-    - ghcr-pull
-
   # Cluster storage class for PVCs. Empty = cluster default.
   storageClass: ''
 
@@ -173,18 +167,6 @@ global:
   # baseUrl = in-cluster DNS to the signals api svc; adminKey = raw key
   # provisioned by signals-DPG's helm migrate-job (see secrets.signalstackAdminKey).
   signalstackBaseUrl: 'http://signals-api.signals.svc.cluster.local:2742'
-
-# ─── Image pull Secret (optional, renders templates/ghcr-pull-secret.yaml) ──
-# Default: pre-create the Secret out-of-band; chart only references it.
-# Set create=true + supply username/password to let helm manage it instead.
-# DO NOT commit a real PAT here — pass via --set at install time.
-imagePullSecret:
-  create: false
-  name: ghcr-pull
-  registry: ghcr.io
-  username: ''
-  password: '' # GHCR PAT with read:packages scope
-  email: ''
 
 # ─── Ingress (Kong) ────────────────────────────────────────────────────────
 # The Ingress OBJECTS are now template-driven and owned per subchart
