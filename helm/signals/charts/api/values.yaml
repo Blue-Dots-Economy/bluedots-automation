@@ -248,7 +248,7 @@ config:
   GEO_RESOLVE_CLIENT_IDS: "signals-search-client"
   # Consent is read from the NETWORK_CONFIG_LOCAL_FILE directory.
   CONSENT_CONFIG_SOURCE: local
-  NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
+  NOTIFICATION_SERVICE_ENDPOINT: "http://notification-service.bd-notifications.svc.cluster.local:3000"
   NOTIFICATION_FROM_EMAIL: ""
   SELF_SIGNUP_MODE: "gated"        # gated = public self-signup off; allowed = on
   LOGIN_CHANNELS: "phone,email"    # subset of: email, phone
@@ -288,7 +288,7 @@ secrets:
     # `apikey` table on every install/upgrade; updating this value and
     # re-running `helm upgrade` rotates the key in place.
     AGGREGATOR_DPG_API_KEY: ""
-    NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
+    NOTIFICATION_SERVICE_ENDPOINT: "http://notification-service.bd-notifications.svc.cluster.local:3000"
     # Kept for Signals pods on the previous image during rollout and rollback;
     # removed in Part B with the NS "dpg-api-client" entry.
     NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"

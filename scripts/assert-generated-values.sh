@@ -27,6 +27,8 @@ render keycloak --set global.keycloakRealm=x --set keycloak.smsProvider=http
 render signals --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false --set notification-service.postgres.host=h \
   --set ui.runtimeConfig.VITE_MAP_PROVIDER=mappls --set api.config.MAP_PROVIDER=mappls
 render aggregator --set global.networkConfigDelivery=false --set web.reference.enabled=false --set web.mapProvider=mappls
+render notification-service --set notification-service.postgres.host=h --set notification-service.config.SMTP_HOST=s \
+  --set notification-service.config.EMAIL_FROM_ADDRESS=a@b.c --set notification-service.config.SMS_PROVIDER=pinnacle
 render campaign-manager --set global.enabled=true --set raya-sync.enabled=true --set platform-sync.enabled=true \
   --set app.image.tag=x --set raya-sync.image.tag=x --set platform-sync.image.tag=x
 render s3-export --set s3-export.enabled=true --set 's3-export.instances[0].id=x'

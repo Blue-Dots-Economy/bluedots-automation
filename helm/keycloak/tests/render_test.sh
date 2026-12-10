@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 UMBRELLA=".."
 TPL="../../../opentofu/aws/template"
-NS_URL='http://signals-notification-service.signals.svc.cluster.local:3000/v1/notify'
+NS_URL='http://notification-service.bd-notifications.svc.cluster.local:3000/v1/notify'
 fail() { echo "FAIL: $*" >&2; exit 1; }
 # Chart defaults only (smsProvider: log, otpEmailProvider: smtp).
 render() {
@@ -61,10 +61,10 @@ out="$(render --set keycloak.smsProvider=http --set keycloak.otpEmailProvider=ht
 [ "$(grep -c 'SMS_HTTP_URL:' <<<"$out")" = 1 ] || fail "NS connection not rendered exactly once"
 has 'KC_SPI_OTP_EMAIL__PROVIDER: "http"' || fail "both on http: email provider not rendered"
 
-# the URL follows the signals release/namespace and an explicit override
-out="$(render --set keycloak.otpEmailProvider=http --set global.signalsNamespace=sig2 --set global.signalsRelease=rel2)"
-has 'SMS_HTTP_URL: "http://rel2-notification-service.sig2.svc.cluster.local:3000/v1/notify"' \
-  || fail "NS URL does not follow global.signalsRelease/signalsNamespace"
+# the URL follows the notification-service release/namespace and an explicit override
+out="$(render --set keycloak.otpEmailProvider=http --set global.notificationNamespace=ns2 --set global.notificationRelease=rel2)"
+has 'SMS_HTTP_URL: "http://rel2.ns2.svc.cluster.local:3000/v1/notify"' \
+  || fail "NS URL does not follow global.notificationRelease/notificationNamespace"
 out="$(render --set keycloak.otpEmailProvider=http --set keycloak.smsHttp.url=http://ns.test/v1/notify)"
 has 'SMS_HTTP_URL: "http://ns.test/v1/notify"' || fail "smsHttp.url override not honoured"
 
