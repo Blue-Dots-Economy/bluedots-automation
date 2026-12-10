@@ -115,7 +115,7 @@ Most keys are **one per distinct secret**, fanned out to every consumer so per-c
 
 The two browser keys also need a **different API restriction** from the server one: **Maps JavaScript API *and* Places API (New)**, both. The browser loads `maps.googleapis.com/maps/api/js` and only then calls Places' `AutocompleteSuggestion`, so a Places-only restriction blocks the loader script itself.
 
-**`global-secrets.yaml` writes every value once**, under `global.secrets.<group>.<key>` (see `modules/output-file/global-secrets.yaml.tfpl`); each chart maps that key onto its own (older) keys in a `*.globalSecrets` helper, with `global.secrets` winning. Grafana's admin password is the one value left at `prometheus.grafana.adminPassword`, because that third-party subchart can't read globals. No YAML anchors, so the file is safe to SOPS-encrypt. The table below lists the chart keys each value ends up in.
+**`global-secrets.yaml` writes every value once**, under `global.secrets.<group>.<key>` (see `modules/output-file/global-secrets.yaml.tfpl`); each chart maps that key onto its own (older) keys in a `*.globalSecrets` helper, with `global.secrets` winning. Grafana's admin password is the one value left at `prometheus.grafana.adminPassword`, because that third-party subchart can't read globals. The table below lists the chart keys each value ends up in.
 
 | `secrets.yaml` key | Rendered into |
 |---|---|

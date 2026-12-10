@@ -62,6 +62,7 @@ cluster:
   storage_class: gp3        # made the cluster's default StorageClass; gp3 is created if missing, any other must already exist
 
 database:
+  enabled: true             # false = no RDS; then set postgresql.enabled: true in common-services-overrides.yaml
   version: "17"
   storage_gb: 20
   max_storage_gb: 50        # storage autoscaling cap (0 disables)

@@ -60,7 +60,7 @@ deploy identity on a well-known default. Mirrors aggregator.requireSecret.
 {{- define "keycloak-platform.requireSecret" -}}
 {{- $v := .value | default "" -}}
 {{- if or (eq $v "") (eq $v "change-me") (hasPrefix "change-me" $v) -}}
-{{- fail (printf "%s must be set to a real value (got %q). Real deploys supply it from the generated global-secrets.yaml; static renders should pass --set global.existingSecret=<name> to skip the Secret block." (ternary (printf "%s (or secrets.%s)" .key .name) (printf "secrets.%s" .name) (not (empty .key))) $v) -}}
+{{- fail (printf "%s must be set to a real value (got %q). Real deploys supply it from the instance's secrets.yaml (../generate_secrets.sh); static renders should pass --set global.existingSecret=<name> to skip the Secret block." (ternary (printf "%s (or secrets.%s)" .key .name) (printf "secrets.%s" .name) (not (empty .key))) $v) -}}
 {{- else -}}
 {{- $v -}}
 {{- end -}}

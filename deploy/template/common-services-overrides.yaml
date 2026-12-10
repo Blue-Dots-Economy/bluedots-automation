@@ -1,6 +1,6 @@
 # common-services release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
 postgresql:
-  enabled: true  # in-cluster Postgres; false when the instance uses a managed database (RDS)
+  enabled: false  # true for in-cluster Postgres (no managed database)
 
 rdsRelay:
   enabled: false

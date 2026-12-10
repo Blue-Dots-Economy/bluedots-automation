@@ -59,8 +59,7 @@ can't drift. Edit `secrets.yaml`, never `global-secrets.yaml`.
 A `global.secrets` value wins over the chart's own older key (`credentials.*`,
 `secrets.*`, `api.secrets.data.*`, …); those older keys are still read when
 `global.secrets` doesn't set them, so an older generated file keeps working. To
-override one at deploy time, `--set global.secrets.<group>.<key>=…`. The file is
-plain YAML with no anchors, so SOPS encrypts it as is.
+override one at deploy time, `--set global.secrets.<group>.<key>=…`.
 
 Grafana's admin password is the one exception: it stays at
 `prometheus.grafana.adminPassword`, because the third-party subchart can't read
