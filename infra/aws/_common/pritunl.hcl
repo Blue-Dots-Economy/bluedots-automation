@@ -12,8 +12,8 @@ locals {
   # Two lists, because 1194 and 22/443 are different risks — see modules/pritunl/variables.tf.
   # 1194 is open by default: Pritunl authenticates each connection with a per-user certificate,
   # so a source-IP gate there only locks out home/mobile users whose ISP lease moved.
-  vpn_ingress_cidrs = try(local.infra.vpn.ingress_cidrs, ["0.0.0.0/0"])
-  admin_ingress_cidrs = try(local.infra.vpn.admin_ingress_cidrs, [])  # SSH + admin UI; the VPC CIDR is added in the module
+  vpn_ingress_cidrs   = try(local.infra.vpn.ingress_cidrs, ["0.0.0.0/0"])
+  admin_ingress_cidrs = try(local.infra.vpn.admin_ingress_cidrs, []) # SSH + admin UI; the VPC CIDR is added in the module
 }
 
 terraform {

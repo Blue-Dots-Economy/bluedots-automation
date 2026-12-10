@@ -2,6 +2,7 @@ locals {
   global_vars          = yamldecode(file("${get_env("INSTANCE_DIR")}/global-values.yaml"))
   infra                = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
   cloud_storage_region = local.infra.region
+  db_enabled           = try(local.infra.database.enabled, true)
 
   # ── Signals hosts (host-routed served binding) ─────────────────────────────
   # signals_public_hosts is the SOLE source of the served hostnames (UI + /api).
@@ -39,6 +40,7 @@ dependency "storage" {
 
 dependency "rds" {
   config_path                            = "../rds"
+  skip_outputs                           = !local.db_enabled # no RDS: cloud-values gets no managed Postgres host
   mock_outputs_merge_strategy_with_state = "shallow"
   mock_outputs = {
     # RDS endpoint resolves to a real, reachable host instead of a dummy.
@@ -63,5 +65,5 @@ inputs = {
   storage_bucket_public = dependency.storage.outputs.storage_bucket_public == null ? "" : dependency.storage.outputs.storage_bucket_public
 
   # RDS (managed Postgres) — endpoint hostname injected into all three chart overlays
-  postgres_host = dependency.rds.outputs.db_address
+  postgres_host = local.db_enabled ? dependency.rds.outputs.db_address : ""
 }

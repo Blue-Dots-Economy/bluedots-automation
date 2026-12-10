@@ -76,3 +76,6 @@ helm/**/tmpcharts-*/
 
 # Temporary folder while deploy_services.sh fetch_app_configs downloads (the saved app-configs/ itself is committed per instance).
 deploy/**/.app-configs.*/
+
+# Old opentofu/aws/<env> layout left on disk by earlier checkouts (generated secrets, tf.sh, caches).
+opentofu/

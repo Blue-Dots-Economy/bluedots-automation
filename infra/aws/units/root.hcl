@@ -1,9 +1,9 @@
 locals {
-  infra       = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
-  aws_region  = local.infra.region
+  infra      = yamldecode(file("${get_env("INSTANCE_DIR")}/infra.yaml"))
+  aws_region = local.infra.region
 }
 
-download_dir = "${get_env("INSTANCE_DIR")}/.terragrunt-cache/${path_relative_to_include()}"  # units are shared; caches stay per instance
+download_dir = "${get_env("INSTANCE_DIR")}/.terragrunt-cache/${path_relative_to_include()}" # units are shared; caches stay per instance
 
 generate "backend" {
   path      = "backend.tf"

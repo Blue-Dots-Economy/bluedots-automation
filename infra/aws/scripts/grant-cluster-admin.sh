@@ -101,11 +101,11 @@ else
     : "${AWS_REGION:=${BASH_REMATCH[1]}}"
     log "cluster: $CLUSTER_NAME (from the current kubeconfig context)"
   elif [[ -f "$INFRA_VALUES" ]]; then
-    # The eks module names the cluster "<name>-<environment>".
+    # The eks module names the cluster "<name>-<environment>-cluster".
     _bb="$(_infra_value name)"
     _env="$(_infra_value environment)"
     if [[ -n "$_bb" && -n "$_env" ]]; then
-      CLUSTER_NAME="${_bb}-${_env}"
+      CLUSTER_NAME="${_bb}-${_env}-cluster"
       log "cluster: $CLUSTER_NAME (derived from $(basename "$INFRA_VALUES"))"
     fi
   fi

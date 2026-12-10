@@ -15,12 +15,16 @@ helm template m helm/monitoring -f "$T/global-values.yaml" -f "$T/monitoring-ove
 n=$(grep -c 'storageClass\(Name\)\?: gp3' "$tmp/mon.yaml" || true)
 [[ $n -ge 4 ]] || fail "monitoring renders $n storage-class pins, expected 4 (grafana, prometheus, alertmanager, loki)"
 
-cs=(helm template cs helm/common-services "${base[@]}" -f "$T/common-services-overrides.yaml" --set postgres.host=h.invalid --set credentials.postgresAdminPassword=x --set credentials.notificationPassword=x)
-"${cs[@]}" > "$tmp/cs.yaml"
-grep -q 'Source: platform/charts/postgresql' "$tmp/cs.yaml" || fail "common-services overrides do not render in-cluster Postgres"
-sed 's/^\(postgresql:\)/\1/; /^postgresql:/,/^$/ s/enabled: true/enabled: false/' "$T/common-services-overrides.yaml" > "$tmp/cs-off.yaml"
-helm template cs helm/common-services "${base[@]}" -f "$tmp/cs-off.yaml" --set postgres.host=h.invalid --set credentials.postgresAdminPassword=x --set credentials.notificationPassword=x > "$tmp/cs2.yaml"
-! grep -q 'Source: platform/charts/postgresql' "$tmp/cs2.yaml" || fail "postgresql.enabled=false still renders in-cluster Postgres"
+pg_render() { helm template cs helm/common-services "${base[@]}" -f "$1" --set postgres.host=h.invalid --set credentials.postgresAdminPassword=x --set credentials.notificationPassword=x | grep -c 'Source: platform/charts/postgresql' || true; }
+pg=$(python3 -c 'import sys,yaml; print(str(yaml.safe_load(open(sys.argv[1]))["postgresql"]["enabled"]).lower())' "$T/common-services-overrides.yaml")
+flip=true; [[ $pg == true ]] && flip=false
+printf 'postgresql:\n  enabled: %s\n' "$flip" > "$tmp/cs-flip.yaml"
+n_file=$(pg_render "$T/common-services-overrides.yaml"); n_flip=$(pg_render "$tmp/cs-flip.yaml")
+if [[ $pg == true ]]; then
+  [[ $n_file -gt 0 && $n_flip -eq 0 ]] || fail "postgresql.enabled does not switch in-cluster Postgres (on=$n_file off=$n_flip)"
+else
+  [[ $n_file -eq 0 && $n_flip -gt 0 ]] || fail "postgresql.enabled does not switch in-cluster Postgres (as shipped=$n_file flipped=$n_flip)"
+fi
 
 helm template cm helm/campaign-manager "${base[@]}" -f "$T/campaign-manager-overrides.yaml" > "$tmp/cm-off.yaml"
 ! grep -q '^kind:' "$tmp/cm-off.yaml" || fail "campaign-manager renders objects while switched off"

@@ -34,12 +34,12 @@ dependency "eks" {
 }
 
 inputs = {
-  environment    = local.environment
-  building_block = local.building_block
-  aws_region     = local.aws_region
-  vpc_id         = dependency.network.outputs.vpc_id
-  vpc_cidr       = dependency.network.outputs.vpc_cidr_block
-  subnet_id      = dependency.network.outputs.private_eks_subnet_ids[0]
+  environment     = local.environment
+  building_block  = local.building_block
+  aws_region      = local.aws_region
+  vpc_id          = dependency.network.outputs.vpc_id
+  vpc_cidr        = dependency.network.outputs.vpc_cidr_block
+  subnet_id       = dependency.network.outputs.private_eks_subnet_ids[0]
   cluster_name    = dependency.eks.outputs.cluster_name
   instance_type   = local.instance_type
   key_name        = local.key_name
