@@ -849,6 +849,11 @@ function deploy_exchange() {
 
 # The whole layer, in order. Safe to re-run: every step checks before it acts.
 function deploy_exchange_layer() {
+    if ! _exchange_enabled; then
+        echo "ERROR: _exchange_enabled is not true in $GLOBAL_VALUES. Set it together with the" >&2
+        echo "       registry passwords in global-secrets.yaml, and run deploy_common_services first." >&2
+        exit 1
+    fi
     deploy_external_secrets
     deploy_openbao
     push_openbao_secrets
