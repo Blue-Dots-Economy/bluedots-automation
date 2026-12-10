@@ -99,7 +99,7 @@ worker:
     private: false
     name: *image_pull_secret
 
-# ── Campaign Manager stack (opt-in; see _campaign_manager_enabled in global-values.yaml) ──
+# ── Campaign Manager stack (opt-in; see campaign-manager-overrides.yaml) ──
 
 app:
   image:
@@ -166,7 +166,6 @@ keycloak:
 # ── Common services (platform) ───────────────────────────────────────────────
 
 postgresql:
-  enabled: true
   image:
     registry:  ghcr.io
     repository: blue-dots-economy/postgres-pgvector

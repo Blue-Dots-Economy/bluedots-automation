@@ -25,6 +25,12 @@ GLOBAL_VALUES="${GLOBAL_VALUES:-$SCRIPT_DIR/global-values.yaml}"
 # committed pinnacle-templates.example.yaml.
 PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$SCRIPT_DIR/pinnacle-templates.yaml}"
 
+# Optional per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml when present, passed right after global-values.yaml.
+for _rel in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
+    _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
+    if [[ -f "$SCRIPT_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$SCRIPT_DIR/$_rel-overrides.yaml"; fi
+done
+
 # Git ref the network/consent config is fetched from at deploy time from the
 # unified schemas repo Blue-Dots-Economy/bluedots-schemas
 # (scripts/fetch-configs.sh). Default main; pin to a tag/SHA for prod to avoid
@@ -42,11 +48,9 @@ SIGNALS_DPG_REPO="${SIGNALS_DPG_REPO:-Blue-Dots-Economy/bluedots-schemas}"
 
 # ── Storage ───────────────────────────────────────────────────────────────────
 # The StorageClass this environment runs on. apply_default_sc makes it the
-# CLUSTER DEFAULT, which is what common-services' postgres/redis bind to — they
-# name no class of their own — and deploy_monitoring pins its four PVCs to it.
-# Change it here for a non-AWS platform, and create that class on the platform
-# first: apply_default_sc adopts an existing class but refuses to invent one,
-# since the only definition shipped here (gp3-sc.yaml) is AWS-specific.
+# CLUSTER DEFAULT, which is what common-services' postgres/redis bind to.
+# Monitoring's class is set separately in monitoring-overrides.yaml.
+# On a non-AWS platform the class must already exist; gp3-sc.yaml is AWS-only.
 STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 
 # Extra helm args appended to every app-chart upgrade, AFTER all the -f overlays,
@@ -323,44 +327,16 @@ function create_namespaces_and_secrets() {
 # opentofu-generated per-chart overlay (-f order = precedence). The overlay
 # already holds values at root level, so it feeds helm directly — no slicing.
 
-# Monitoring's PVCs name their class explicitly instead of inheriting the
-# cluster default the way postgres/redis do. That is not a preference: these
-# four were ALREADY deployed with the name written into their StatefulSet
-# volumeClaimTemplates and Grafana's PVC, and both are immutable, so a render
-# that omits it is rejected on every existing cluster.
-#
-# Set here rather than in the chart so the value stays platform-neutral, and
-# one path at a time because kube-prometheus-stack and loki expose no global
-# storage key. These four are the whole set: jaeger and otelcollector are
-# disabled, and alloy is a DaemonSet (it has a PVC only in statefulset mode).
-#
-# A FUNCTION, not inlined in deploy_monitoring, so dry_run's separate `helm
-# upgrade --dry-run` for monitoring (below) renders the SAME flags rather than
-# silently validating a manifest with no storageClassName on any of the four.
-function _monitoring_sc_args() {
-    local args="" p
-    for p in prometheus.grafana.persistence.storageClassName \
-             prometheus.prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.storageClassName \
-             prometheus.alertmanager.alertmanagerSpec.storage.volumeClaimTemplate.spec.storageClassName \
-             loki.singleBinary.persistence.storageClass; do
-        args+=" --set $p=$STORAGE_CLASS_TYPE"
-    done
-    echo "$args"
-}
-
 # 2a-pre) monitoring (Prometheus + Alertmanager + Loki + Alloy + Grafana)
 # Deployed before app charts so metrics and alerts are live from first deploy.
 function deploy_monitoring() {
     apply_prometheus_crds
-    local sc_args
-    sc_args="$(_monitoring_sc_args)"
 
     echo -e "\nDeploying monitoring"
     helm upgrade --install "$MON_REL" "$MON_DIR" \
         -n "$MON_NS" --create-namespace \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} \
         -f "$GLOBAL_SECRETS" \
-        $sc_args \
         --wait --timeout 10m
 }
 
@@ -412,7 +388,7 @@ function deploy_common_services() {
         -n "$CS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_COMMON_SERVICES:+-f "$OV_COMMON_SERVICES"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $EXTRA_HELM_ARGS \
@@ -481,7 +457,7 @@ function deploy_keycloak() {
         -n "$KC_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_KEYCLOAK:+-f "$OV_KEYCLOAK"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $EXTRA_HELM_ARGS \
@@ -497,7 +473,7 @@ function deploy_signals() {
         -n "$SIGNALS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $pinnacle_args \
@@ -517,7 +493,7 @@ function deploy_aggregator() {
         -n "$AGG_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         --set "global.networkSource.repo=$SIGNALS_DPG_REPO" \
@@ -564,10 +540,10 @@ function restart_aggregator_config_consumers() {
     return 0
 }
 
-# Renders nothing unless _campaign_manager_enabled / its sync toggles are on.
+# Renders nothing unless global.enabled / its sync toggles are on in campaign-manager-overrides.yaml.
 function deploy_campaign_manager() {
     echo -e "\nDeploying campaign-manager"
-    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
+    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_CAMPAIGN_MANAGER:+-f "$OV_CAMPAIGN_MANAGER"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
     rendered=$(helm template "$CM_REL" "$CM_DIR" -n "$CM_NS" "${args[@]}" $EXTRA_HELM_ARGS)
     # A pod in this release pulls a private image: its namespace needs the pull secret.
     if grep -q '^ *imagePullSecrets:' <<<"$rendered"; then create_image_pull_secret "" "" "$CM_NS"; fi
@@ -578,7 +554,7 @@ function deploy_campaign_manager() {
 
 function deploy_s3_exporter() {
     echo -e "\nDeploying s3-export"
-    local args=(-f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
+    local args=(-f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
     rendered=$(helm template "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" "${args[@]}" $EXTRA_HELM_ARGS)
     # A pod in this release pulls a private image: its namespace needs the pull secret.
     if grep -q '^ *imagePullSecrets:' <<<"$rendered"; then create_image_pull_secret "" "" "$S3E_NS"; fi
@@ -734,6 +710,9 @@ function preflight() {
             exit 1
         }
     done
+    for _rel in monitoring common-services; do   # these two carry the storage class / Postgres switch
+        [[ -f "$SCRIPT_DIR/$_rel-overrides.yaml" ]] || echo "WARNING: $SCRIPT_DIR/$_rel-overrides.yaml is missing; copy it from the template or its settings fall back to chart defaults." >&2
+    done
     echo "context : $(kubectl config current-context)"
     echo "secrets : $GLOBAL_SECRETS"
     echo "cloud   : $GLOBAL_CLOUD_VALUES"
@@ -780,21 +759,20 @@ function dry_run() {
     preflight
     fetch_signals_configs
     fetch_aggregator_configs
-    local mon_sc_args pinnacle_args=""
-    mon_sc_args="$(_monitoring_sc_args)"
+    local pinnacle_args=""
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$MON_REL" "$MON_DIR" -n "$MON_NS" --create-namespace \
-        -f "$GLOBAL_VALUES" -f "$GLOBAL_SECRETS" $mon_sc_args --dry-run
+        -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} -f "$GLOBAL_SECRETS" --dry-run
     helm upgrade --install "$CS_REL" "$CS_DIR" -n "$CS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_COMMON_SERVICES:+-f "$OV_COMMON_SERVICES"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$KC_REL" "$KC_DIR" -n "$KC_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_KEYCLOAK:+-f "$OV_KEYCLOAK"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$AGG_REL" "$AGG_DIR" -n "$AGG_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$CM_REL" "$CM_DIR" -n "$CM_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_CAMPAIGN_MANAGER:+-f "$OV_CAMPAIGN_MANAGER"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
 }
 
 # helm --dry-run ONLY signals, with the same -f layering as deploy_signals.
@@ -812,7 +790,7 @@ function dry_run_signals() {
     local pinnacle_args=""
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $EXTRA_HELM_ARGS --dry-run
 }
 
 # ─── dispatcher ──────────────────────────────────────────────────────────────

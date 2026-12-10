@@ -59,6 +59,9 @@ jobs:
       - name: generated secrets and cloud values reach the charts
         run: bash scripts/assert-generated-values.sh
 
+      - name: overrides files drive the rendered charts
+        run: bash scripts/assert-overrides.sh
+
       - name: helm lint (all charts)
         run: |
           for chart in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
