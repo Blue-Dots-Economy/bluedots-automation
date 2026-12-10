@@ -120,13 +120,15 @@ app.kubernetes.io/instance: {{ $top.Release.Name }}
 {{- end -}}
 
 {{/*
-  Postgres host. Prefers global.dataPlatform.postgresHost (full endpoint, e.g. an
+  Postgres host. Prefers global.cloud.postgres.host, then global.dataPlatform.postgresHost (full endpoint, e.g. an
   RDS hostname) when set; otherwise falls back to the in-cluster cross-namespace
   FQDN built from postgresService + namespace.
 */}}
 {{- define "aggregator.postgresHost" -}}
-{{- if .Values.global.dataPlatform.postgresHost -}}
-{{- .Values.global.dataPlatform.postgresHost -}}
+{{- include "aggregator.cloudCheck" . -}}
+{{- $cloud := (((.Values.global.cloud | default dict).postgres | default dict).host) -}}
+{{- if or $cloud .Values.global.dataPlatform.postgresHost -}}
+{{- $cloud | default .Values.global.dataPlatform.postgresHost -}}
 {{- else -}}
 {{- printf "%s.%s.svc.cluster.local" .Values.global.dataPlatform.postgresService .Values.global.dataPlatform.namespace -}}
 {{- end -}}
@@ -192,7 +194,33 @@ hostAliases:
 {{- $value := .value -}}
 {{- $name := .name -}}
 {{- if or (not $value) (hasPrefix "change-me" (toString $value)) -}}
-{{- fail (printf "secrets.%s must be set to a real value (found empty or a 'change-me' placeholder). Provide it via the generated global-secrets.yaml / -f overlay, or set global.existingSecret to a pre-created Secret." $name) -}}
+{{- fail (printf "%s must be set to a real value (found empty or a 'change-me' placeholder). Provide it via the generated global-secrets.yaml / -f overlay, or set global.existingSecret to a pre-created Secret." (ternary (printf "%s (or secrets.%s)" .key $name) (printf "secrets.%s" $name) (not (empty .key)))) -}}
 {{- end -}}
 {{- $value -}}
+{{- end -}}
+
+{{/* globalSecrets (list out src global map): out = src, then each "key: group.name" in map taken from global.secrets.group.name when set. */}}
+{{- define "aggregator.globalSecrets" -}}
+{{- $out := index . 0 -}}
+{{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
+{{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $g) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
+{{- range $k, $p := index . 3 }}
+{{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
+{{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
+{{- end -}}
+{{- end -}}
+
+{{/* secrets (list ctx out): .Values.secrets with global.secrets taking precedence. */}}
+{{- define "aggregator.secrets" -}}
+{{- $ctx := index . 0 -}}
+{{- $_ := include "aggregator.globalSecrets" (list (index . 1) $ctx.Values.secrets $ctx.Values.global (dict "postgresPassword" "postgres.aggregatorPassword" "redisPassword" "redis.password" "keycloakAdminClientSecret" "keycloak.adminClientSecret" "oidcClientSecret" "keycloak.oidcClientSecret" "approvalTokenSecret" "aggregator.approvalTokenSecret" "sessionKey" "aggregator.sessionKey" "smtpUser" "smtp.user" "smtpPassword" "smtp.password" "signalstackAdminKey" "apiKeys.signalstackAdmin" "rayaApiKey" "raya.apiKey")) -}}
+{{- end -}}
+
+{{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}
+{{- define "aggregator.cloudCheck" -}}
+{{- $c := (.Values.global | default dict).cloud | default dict -}}
+{{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
+{{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}

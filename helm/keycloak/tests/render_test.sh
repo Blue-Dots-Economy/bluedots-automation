@@ -104,8 +104,8 @@ grep -q 'signing secret' <<<"$err" || fail "blank-secret failure does not name t
 TFPL=../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl
 secrets_values="$(mktemp)"
 trap 'rm -f "$secrets_values"' EXIT
-sed -E -e 's/\$\{yamlencode\([^}]*\)\}/"x"/' -e 's/\$\{sms_http_secret\}/rt-tfpl-sign/g' \
-  -e 's/\$\{[a-z0-9_]+\}/x/g' "$TFPL" > "$secrets_values"
+sed -E -e 's/\$\{jsonencode\(sms_http_secret\)\}/"rt-tfpl-sign"/g' \
+  -e 's/\$\{jsonencode\([^}]*\)\}/"x"/g' "$TFPL" > "$secrets_values"
 deployed() {
   helm template keycloak "$UMBRELLA" --namespace common-services -f ../../global-resources.yaml \
     -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$secrets_values" \
