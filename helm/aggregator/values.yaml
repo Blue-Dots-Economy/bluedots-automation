@@ -245,6 +245,10 @@ global:
   # push participants outward via POST /api/v1/admin/* with `x-api-key`.
   # baseUrl = in-cluster DNS to the signals api svc; adminKey = raw key
   # provisioned by signals-DPG's helm migrate-job (see secrets.signalstackAdminKey).
+  credentialService: ''
+  sunbirdRc:
+    url: ''
+    didHost: ''
   signalstackBaseUrl: 'http://signals-api.signals.svc.cluster.local:2742'
 
 # ─── Image pull Secret (optional, renders templates/ghcr-pull-secret.yaml) ──

@@ -33,6 +33,10 @@ data:
   # S3 lifecycle rule deletes the file (opentofu storage module). Default 1 day.
   EXPORT_URL_TTL_SECONDS: {{ mul (.Values.global.campaignExportExpiryDays | default 1) 86400 | quote }}
 
+  CREDENTIAL_SERVICE: {{ .Values.global.credentialService | default "" | quote }}
+  SUNBIRD_RC_URL: {{ (.Values.global.sunbirdRc | default dict).url | default "" | quote }}
+  SUNBIRD_RC_DID_HOST: {{ (.Values.global.sunbirdRc | default dict).didHost | default "" | quote }}
+
   # ─── Mail (shared SMTP wiring) ───────────────────────────────────────
   MAIL_PROVIDER: {{ .Values.mail.provider | quote }}
   SMTP_HOST: {{ include "aggregator.smtpHost" . | quote }}
