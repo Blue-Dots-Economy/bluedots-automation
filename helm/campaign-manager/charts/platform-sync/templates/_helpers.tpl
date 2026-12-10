@@ -70,4 +70,8 @@ imagePullSecrets:
 {{- $ctx := index . 0 -}}
 {{- $src := merge (dict "DB_PASSWORD" $ctx.Values.global.database.password) ($ctx.Values.secrets | default dict) -}}
 {{- $_ := include "platformSync.globalSecrets" (list (index . 1) $src $ctx.Values.global (dict "DB_PASSWORD" "postgres.campaignManagerPassword" "SIGNALS_DATABASE_URL" "postgres.campaignManagerSignalsRoUrl" "AGG_DATABASE_URL" "postgres.aggregatorExportRoUrl")) -}}
+{{- $out := index . 1 -}}{{- $db := $ctx.Values.global.database | default dict -}}
+{{- $pg := (($ctx.Values.global.secrets | default dict).postgres | default dict) -}}
+{{- if and (not $out.SIGNALS_DATABASE_URL) $pg.campaignManagerSignalsRoPassword $db.host }}{{ $_ := set $out "SIGNALS_DATABASE_URL" (include "platformSync.databaseUrl" (dict "user" "campaign_manager_signals_ro" "password" $pg.campaignManagerSignalsRoPassword "host" $db.host "port" ($db.port | default 5432) "name" "dpg")) }}{{ end -}}
+{{- if and (not $out.AGG_DATABASE_URL) $pg.aggregatorExportRoPassword $db.host }}{{ $_ := set $out "AGG_DATABASE_URL" (include "platformSync.databaseUrl" (dict "user" "aggregator_export_ro" "password" $pg.aggregatorExportRoPassword "host" $db.host "port" ($db.port | default 5432) "name" "aggregator")) }}{{ end -}}
 {{- end -}}

@@ -1,6 +1,6 @@
 {{- /*
-Bootstrap the managed (RDS) Postgres: create the per-tenant roles, databases and
-extensions that the Bitnami initdb script used to create in-cluster. Runs as a
+Bootstrap Postgres (managed, or the in-cluster subchart when postgresql.enabled): create
+the per-tenant roles, databases and extensions. Runs as a
 post-install/post-upgrade hook so it executes after the `data-postgres` Secret
 (rendered by secrets.yaml) exists, and before signals/aggregator deploy.
 
@@ -8,12 +8,13 @@ Idempotent: roles are created-if-missing then password-synced; databases use the
 SELECT ... \gexec guard (CREATE DATABASE cannot run inside a transaction/DO block);
 extensions use CREATE EXTENSION IF NOT EXISTS.
 
-Renders only when bootstrap is enabled AND the RDS host + admin password are known,
+Renders only when bootstrap is enabled (or in-cluster) AND the host + admin password are known,
 so `helm template`/`lint` stay clean before the opentofu overlay populates them.
 */}}
 {{- $c := dict }}{{- $_ := include "platform.credentials" (list . $c) }}
-{{- $pgHost := include "platform.postgresHost" . }}
-{{- if and (or .Values.postgresBootstrap.enabled (((.Values.global | default dict).cloud | default dict).postgres | default dict).host) $pgHost $c.postgresAdminPassword }}
+{{- $inCluster := and .Values.postgresql.enabled (printf "%s-postgresql.%s.svc.cluster.local" .Release.Name .Release.Namespace) }}
+{{- $pgHost := include "platform.postgresHost" . | default $inCluster }}
+{{- if and (or .Values.postgresBootstrap.enabled (((.Values.global | default dict).cloud | default dict).postgres | default dict).host .Values.postgresql.enabled) $pgHost $c.postgresAdminPassword }}
 {{- /* notification-service's role password is mandatory whenever the role is
        managed here. An empty value would otherwise reach
        `ALTER ROLE notification WITH PASSWORD ''`, which Postgres treats as
@@ -23,7 +24,7 @@ so `helm template`/`lint` stay clean before the opentofu overlay populates them.
        `notification` entry from postgresBootstrap.databases (its owner role
        would not exist). */}}
 {{- if .Values.postgresBootstrap.notificationRole.enabled }}
-{{- $_ := required "credentials.notificationPassword is required while postgresBootstrap.notificationRole.enabled=true (regenerate global-secrets.yaml with `install.sh apply_tf_output_file`, or disable postgresBootstrap.notificationRole and drop the notification database entry)" $c.notificationPassword }}
+{{- $_ := required "credentials.notificationPassword is required while postgresBootstrap.notificationRole.enabled=true (run deploy/generate_secrets.sh to fill secrets.yaml, or disable postgresBootstrap.notificationRole and drop the notification database entry)" $c.notificationPassword }}
 {{- end }}
 apiVersion: batch/v1
 kind: Job

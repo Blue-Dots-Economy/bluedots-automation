@@ -9,8 +9,11 @@ INSTANCE_DIR="$(cd "$INSTANCE_DIR" && pwd)"
 for f in global-values.yaml infra.yaml; do
     [[ -f "$INSTANCE_DIR/$f" ]] || { echo "ERROR: no $f in $INSTANCE_DIR; INSTANCE_DIR must be an instance folder" >&2; exit 1; }
 done
+[[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run deploy/generate_secrets.sh first" >&2; exit 1; }
 export INSTANCE_DIR
 
+# Default StorageClass from infra.yaml cluster.storage_class (gp3 when absent).
+STORAGE_CLASS_TYPE=$(awk '/^[^[:space:]#]/ { in_b = ($0 ~ /^cluster:/) } in_b && /^  storage_class:/ { sub(/^  storage_class:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["\047]/, ""); print; exit }' "$INSTANCE_DIR/infra.yaml")
 STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 
 usage() {

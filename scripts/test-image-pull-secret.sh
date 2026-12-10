@@ -7,7 +7,7 @@ src=opentofu/aws/template/install.sh
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/$(dirname "$src")"; cp "$src" "$tmp/$src"
 env="$tmp/$(dirname "$src")"
-if [[ $src == deploy/* ]]; then env="$tmp/instance"; mkdir -p "$env"; : > "$env/global-values.yaml"; fi
+if [[ $src == deploy/* ]]; then env="$tmp/instance"; mkdir -p "$env"; : > "$env/global-values.yaml"; : > "$env/global-resources.yaml"; fi
 
 cat > "$tmp/bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash

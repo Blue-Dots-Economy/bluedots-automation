@@ -2,7 +2,7 @@
 alerting:
   email:
     enabled: false
-    to: "CHANGE-ME"
+    to: "UPDATE-ME"
   discord:
     enabled: false
 
