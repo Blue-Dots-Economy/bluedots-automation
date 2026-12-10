@@ -569,7 +569,6 @@ keycloak:
   ingress:
     enabled: true
     className: kong
-    plugin: rl-agg-auth
     # Enable BOTH of these only together with a dedicated _auth_host above.
     # annotations:
     #   cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -620,7 +619,6 @@ web:
     enabled: true
     className: kong
     clusterIssuer: letsencrypt-prod
-    plugin: rl-agg-web  # KongClusterPlugin tier
     annotations:
       konghq.com/read-timeout: "300000"
       konghq.com/write-timeout: "300000"
@@ -633,7 +631,6 @@ aggregator-api:
   ingress:
     enabled: true
     className: kong
-    plugin: rl-agg-api
     annotations:
       konghq.com/read-timeout: "300000"
       konghq.com/write-timeout: "300000"
@@ -672,7 +669,6 @@ api:
     enabled: true
     className: kong
     tlsSecret: signals-ui-tls  # owned by the ui ingress; reused here
-    plugin: rl-signals-api
   config:
     NOTIFICATION_FROM_EMAIL: *smtp_user
     SERVED_DOMAINS: *signals_served_domains
@@ -712,7 +708,6 @@ ui:
     className: kong
     tlsSecret: signals-ui-tls
     clusterIssuer: letsencrypt-prod
-    plugin: rl-signals-ui
   uiVariant: "signals"
   # Use when splitting a unified domain into per-participant domains.
   # blockedHosts:
@@ -757,7 +752,6 @@ search:
       enabled: true
       className: kong
       tlsSecret: signals-ui-tls  # owned by the ui ingress; reused here
-      plugin: rl-signals-api
 
 notification-service:
   # Mail transport, off the same anchors keycloak and the aggregator use. NOTE 587 + STARTTLS, not 465.

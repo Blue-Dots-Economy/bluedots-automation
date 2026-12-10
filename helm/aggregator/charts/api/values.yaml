@@ -8,7 +8,7 @@ global:
 ingress:
   enabled: false
   className: ""        # e.g. kong
-  plugin: ""           # KongClusterPlugin tier, e.g. rl-agg-api
+  plugin: rl-agg-api   # KongClusterPlugin tier
   annotations: {}
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of erroring (GITHUB-ISSUES #10).
@@ -86,7 +86,7 @@ bulk:
   uploadUrlTtlSeconds: 900
   uploadMaxBytes: 10485760
   qrDownloadUrlTtlSeconds: 900
-adminEmails: ''
+adminEmails: "admin@bluedots.local"
 supportEmail: ''
 # How organisation owners join their own team (OWNER_SELF_ADD_MODE): owner | auto | off.
 ownerSelfAddMode: auto

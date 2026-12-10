@@ -14,6 +14,9 @@ api:
   resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 1, memory: 512Mi } }
   ingress:
     enabled: false
+    className: ""
+    tlsSecret: ""
+    plugin: rl-signals-api  # KongClusterPlugin tier
     # Kong route-level protocol restriction: only accept https, and redirect a
     # plain-http request to https (see httpsRedirectStatusCode) instead of
     # serving it in the clear. No-op unless className is "kong".

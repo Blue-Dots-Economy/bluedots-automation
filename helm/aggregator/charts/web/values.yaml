@@ -10,7 +10,7 @@ ingress:
   enabled: false
   className: ""               # e.g. kong
   clusterIssuer: ""           # e.g. letsencrypt-prod
-  plugin: ""                  # KongClusterPlugin tier, e.g. rl-agg-web
+  plugin: rl-agg-web          # KongClusterPlugin tier
   annotations: {}
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of erroring (GITHUB-ISSUES #10).
