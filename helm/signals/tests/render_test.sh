@@ -147,7 +147,7 @@ for f in ../values.yaml ../charts/api/values.yaml "$TPL/global-values.yaml" "$TF
   if grep -n 'SMS_TEMPLATE_ID' "$f"; then fail "$f still carries SMS_TEMPLATE_ID"; fi
 done
 grep -q 'NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"' ../charts/api/values.yaml || fail "api HMAC key id must stay until Part B"
-grep -q 'NOTIFICATION_SERVICE_SECRET:' ../charts/api/values.yaml || fail "api HMAC secret must stay until Part B"
+grep -q 'NOTIFICATION_SERVICE_SECRET: ""' ../charts/api/values.yaml || fail "api HMAC secret must stay until Part B"
 grep -q 'notificationKeyId: dpg-api-client' ../charts/api/values.yaml || fail "api notificationKeyId must stay until Part B"
 grep -q 'notificationSecret: "${signals_notification_secret}"' "$TFPL" || fail "tfpl notificationSecret must stay until Part B"
 # msg91_template_id -> SMS_LOGIN_OTP_TEMPLATE_ID: NS publishes login_otp from it

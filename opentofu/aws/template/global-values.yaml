@@ -80,6 +80,9 @@ _signals_host_bindings: &signals_host_bindings ""
 # domain=<origin>/auth/login).
 _signals_ui_urls: &signals_ui_urls ''
 
+_ingress_class: &ingress_class kong
+_cluster_issuer: &cluster_issuer letsencrypt-prod
+
 # Campaign Manager redirect URIs. Responsible for the hand-off from Keycloak to Campaign Manager after successful login.
 # EMPTY ON PURPOSE — do not put a sample URL here. render-realm.sh's survivor
 # check is `grep -q '__[A-Z0-9_]*__'`, so a human-looking placeholder such as
@@ -568,7 +571,7 @@ keycloak:
 
   ingress:
     enabled: true
-    className: kong
+    className: *ingress_class
     # Enable BOTH of these only together with a dedicated _auth_host above.
     # annotations:
     #   cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -617,8 +620,8 @@ alerting:
 web:
   ingress:
     enabled: true
-    className: kong
-    clusterIssuer: letsencrypt-prod
+    className: *ingress_class
+    clusterIssuer: *cluster_issuer
     annotations:
       konghq.com/read-timeout: "300000"
       konghq.com/write-timeout: "300000"
@@ -630,7 +633,7 @@ web:
 aggregator-api:
   ingress:
     enabled: true
-    className: kong
+    className: *ingress_class
     annotations:
       konghq.com/read-timeout: "300000"
       konghq.com/write-timeout: "300000"
@@ -667,7 +670,7 @@ mail:
 api:
   ingress:
     enabled: true
-    className: kong
+    className: *ingress_class
     tlsSecret: signals-ui-tls  # owned by the ui ingress; reused here
   config:
     NOTIFICATION_FROM_EMAIL: *smtp_user
@@ -705,9 +708,9 @@ api:
 ui:
   ingress:
     enabled: true
-    className: kong
+    className: *ingress_class
     tlsSecret: signals-ui-tls
-    clusterIssuer: letsencrypt-prod
+    clusterIssuer: *cluster_issuer
   uiVariant: "signals"
   # Use when splitting a unified domain into per-participant domains.
   # blockedHosts:
@@ -750,7 +753,7 @@ search:
   api:
     ingress:
       enabled: true
-      className: kong
+      className: *ingress_class
       tlsSecret: signals-ui-tls  # owned by the ui ingress; reused here
 
 notification-service:

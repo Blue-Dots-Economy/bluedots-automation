@@ -217,7 +217,7 @@ internalSecrets:
   json: |
     {
       "dpg-api-client": {
-        "secret": " "
+        "secret": ""
       }
     }
 
