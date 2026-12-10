@@ -1,5 +1,5 @@
 {{- define "search-embeddings.name" -}}search-embeddings{{- end -}}
-{{- define "search-embeddings.fullname" -}}{{ .Release.Name }}-search-embeddings{{- end -}}
+{{- define "search-embeddings.fullname" -}}{{ if hasSuffix "search" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-search{{ end }}-embeddings{{- end -}}
 {{- define "search-embeddings.labels" -}}
 app.kubernetes.io/name: {{ include "search-embeddings.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}

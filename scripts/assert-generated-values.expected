@@ -74,11 +74,15 @@ s3-export app_sa_role_arn 1
 s3-export campaign_manager_signals_database_url 1
 s3-export cloud_storage_region 1
 s3-export storage_bucket_public 1
+search postgres_host 1
+search signals_postgres_password 1
+search signals_redis_password 1
+search signals_search_client_secret 1
 signals google_geocoding_api_key 1
 signals google_maps_api_key 1
 signals mappls_cloud_key 1
 signals mappls_web_key 1
-signals postgres_host 3
+signals postgres_host 2
 signals raya_voice_bot_api_key 2
 signals signals_allowed_origins 1
 signals signals_api_client_secret 1
@@ -88,8 +92,7 @@ signals signals_instance_shared_secret 1
 signals signals_network 1
 signals signals_notification_secret 1
 signals signals_pii_key 1
-signals signals_postgres_password 5
-signals signals_redis_password 3
+signals signals_postgres_password 4
+signals signals_redis_password 2
 signals signals_search_api_key 2
-signals signals_search_client_secret 1
 signals signalstack_admin_key 2

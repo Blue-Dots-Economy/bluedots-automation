@@ -57,12 +57,6 @@ credentials:
 # above MUST match the common-services `dpg-password` / `redis-password`
 # (layered in from the generated global-secrets.yaml at deploy time).
 
-search-embeddings:
-  enabled: true
-
-search:
-  enabled: true
-
 # Namespace-scoped ingress isolation (#1.12). Default OFF: enabling applies an
 # Ingress-only NetworkPolicy (templates/networkpolicy.yaml) that restricts which
 # namespaces may connect TO signals pods. Egress is intentionally unrestricted.
@@ -73,3 +67,4 @@ networkPolicy:
     - common-services
     - monitoring
     - aggregator
+    - bd-discover  # search geocodes through the signals api

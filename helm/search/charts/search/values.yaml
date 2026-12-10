@@ -18,6 +18,7 @@ api:
     enabled: false
     className: ""
     tlsSecret: ""
+    clusterIssuer: ""  # "" = no cert-manager
     plugin: rl-signals-api  # KongClusterPlugin tier
     # Kong route-level protocol restriction: only accept https, and redirect a
     # plain-http request to https (see httpsRedirectStatusCode) instead of
@@ -67,13 +68,12 @@ embedding:
   rerankBaseUrl: ""
   model: "BAAI/bge-m3"
   dim: "1024"
-# Search reuses the api subchart's network-schema ConfigMap (single source of
-# network configs — no duplication) mounted at networkConfigPath; the registry
-# loads every *.json in it, so search indexes exactly the networks the api
-# serves (api.schemas.networks). Defaults to "{release}-api-schemas"; override
-# only if the api ConfigMap is named differently.
+# Network schemas search indexes (templates/schemas-configmap.yaml), from files/networks/<network>.json.
 networkConfigPath: /app/schemas
-networkSchemasConfigMap: ""
+networkSchemasConfigMap: ""  # "" = this chart's <fullname>-schemas
+schemas:
+  networks: []  # [] = [global.network]
+  crossNetworkUrl: "http://signals-api:2742"  # same default as the signals api chart
 config:
   # RUN_MIGRATIONS off: Signals-DPG owns the item_search DDL (applied by the api
   # migrate-job). The worker fails fast if the table is absent.
@@ -94,9 +94,7 @@ config:
 # geocode.enabled=false.
 geocode:
   enabled: true
-  # Signals API root (no /api suffix). Empty -> http://{release}-api:{signalsPort}.
-  signalsUrl: ""
-  signalsPort: 2742
+  signalsUrl: "http://signals-api.signals.svc.cluster.local:2742"  # signals api root, no /api suffix
   # Full realm token endpoint. Empty -> derived from global.keycloak.internalBaseUrl
   # + global.keycloakRealm (.../realms/<realm>/protocol/openid-connect/token).
   keycloakTokenUrl: ""

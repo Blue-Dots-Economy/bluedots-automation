@@ -12,7 +12,7 @@
 
 
 # ── Signals (dpg) ─────────────────────────────────────────────────────────────
-# helm/signals/  →  api, ui, search, search-embeddings; helm/notification-service/  →  notification-service
+# helm/signals/  →  api, ui; helm/notification-service/  →  notification-service; helm/search/  →  search, search-embeddings
 
 api:
   replicaCount: 2
