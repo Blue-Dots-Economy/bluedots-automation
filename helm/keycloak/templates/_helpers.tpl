@@ -53,15 +53,6 @@ Derived from the release + namespace so it follows a rename.
 {{- printf "http://%s.%s.svc.cluster.local:%v/auth" $svc .Release.Namespace (.Values.keycloak.service.port | default 8080) -}}
 {{- end -}}
 
-{{- define "keycloak-platform.imagePullSecrets" -}}
-{{- with .Values.global.imagePullSecrets }}
-imagePullSecrets:
-{{- range . }}
-  - name: {{ . }}
-{{- end }}
-{{- end }}
-{{- end -}}
-
 {{- /*
 Fail the render on a missing or placeholder secret, so the platform can never
 deploy identity on a well-known default. Mirrors aggregator.requireSecret.
