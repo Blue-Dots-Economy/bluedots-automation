@@ -8,11 +8,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INSTANCE_DIR="$(cd "$INSTANCE_DIR" && pwd)"  # the instance's settings folder
 [[ -f "$INSTANCE_DIR/global-values.yaml" ]] || { echo "ERROR: no global-values.yaml in $INSTANCE_DIR; INSTANCE_DIR must be an instance folder" >&2; exit 1; }
 
-# Per-chart values files produced by opentofu (modules/output-file). Each holds
-# its chart's overrides at ROOT level, so a single `-f` feeds helm directly —
-# no slicing/yq projection needed.
-# Generated credential file — secrets only; shared by all charts.
-GLOBAL_SECRETS="${GLOBAL_SECRETS:-$INSTANCE_DIR/global-secrets.yaml}"
+# All secrets, filled by deploy/generate_secrets.sh.
+GLOBAL_SECRETS="${SECRETS_FILE:-$INSTANCE_DIR/secrets.yaml}"
 # Generated cloud infra file — S3 bucket/region + IRSA ARN; non-secret but
 # generated (depends on provisioned resources).
 CLOUD_VALUES="${CLOUD_VALUES:-$INSTANCE_DIR/cloud-values.yaml}"
@@ -28,10 +25,6 @@ for _rel in monitoring common-services keycloak notification-service signals sea
     if [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$INSTANCE_DIR/$_rel-overrides.yaml"; fi
 done
 
-
-# ── Storage ───────────────────────────────────────────────────────────────────
-# The cluster-default StorageClass (set by provision_infra.sh); monitoring's class is set in monitoring-overrides.yaml.
-STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 
 # Extra helm args appended to every app-chart upgrade, AFTER all the -f overlays,
 # so they win. This is the hook CI deployments use to override individual image
@@ -91,9 +84,9 @@ KC_DIR="$REPO_ROOT/helm/keycloak"
 CM_DIR="$REPO_ROOT/helm/campaign-manager"
 S3E_DIR="$REPO_ROOT/helm/s3-export"
 
-# Resource overrides (replica counts, HPA, PDB, container resources) — shared across environments.
-# Edit helm/global-resources.yaml to change settings across all environments.
-GLOBAL_RESOURCES="$REPO_ROOT/helm/global-resources.yaml"
+# Replicas, HPA, PDB and container resources for this instance.
+GLOBAL_RESOURCES="${GLOBAL_RESOURCES:-$INSTANCE_DIR/global-resources.yaml}"
+[[ -f "$GLOBAL_RESOURCES" ]] || { echo "ERROR: no global-resources.yaml in $INSTANCE_DIR; copy it from deploy/template" >&2; exit 1; }
 
 # Image overrides (repository, tag, pullPolicy) — lives per-environment so each
 # deployment can pin its own image tags independently.
@@ -122,10 +115,8 @@ function yaml_scalar() {
 
 # create_image_pull_secret [<user> <pat> <namespace> <secret-name>]; defaults: secrets.yaml login, every existing app namespace, _image_pull_secret from global-images.yaml.
 function create_image_pull_secret() {
-    local sf="$INSTANCE_DIR/secrets.yaml" secrets="" ns strict=$(( $# > 0 )) missing=()
-    if [[ -f "$sf" ]]; then
-        if grep -q '^sops:' "$sf"; then secrets=$(sops -d "$sf"); else secrets=$(cat "$sf"); fi
-    fi
+    local secrets="" ns strict=$(( $# > 0 )) missing=()
+    [[ ! -f "$GLOBAL_SECRETS" ]] || secrets=$(cat "$GLOBAL_SECRETS")
     local user="${1:-$(yaml_scalar ghcr_username <<<"$secrets")}"
     local pat="${2:-$(yaml_scalar ghcr_pat <<<"$secrets")}"
     [[ "$user" != UPDATE_THIS_VALUE ]] || user=""
@@ -668,13 +659,11 @@ function preflight() {
     command -v helm    >/dev/null || { echo "ERROR: helm not installed"    >&2; exit 1; }
     command -v kubectl >/dev/null || { echo "ERROR: kubectl not installed" >&2; exit 1; }
     kubectl cluster-info >/dev/null 2>&1 || { echo "ERROR: cluster unreachable; check kubeconfig" >&2; exit 1; }
-    for f in "$GLOBAL_SECRETS" "$CLOUD_VALUES"; do
-        test -f "$f" || {
-            echo "ERROR: values file not found: $f" >&2
-            echo "       Run deploy/provision_infra.sh aws from $INSTANCE_DIR first." >&2
-            exit 1
-        }
-    done
+    test -f "$GLOBAL_SECRETS" && ! grep -Eq '^[[:space:]]+adminPassword:[[:space:]]*""' "$GLOBAL_SECRETS" || {
+        echo "ERROR: $SECRETS_FILE is missing or not generated; run deploy/generate_secrets.sh from $INSTANCE_DIR." >&2
+        exit 1
+    }
+    test -f "$CLOUD_VALUES" || { echo "ERROR: $CLOUD_VALUES not found; run deploy/provision_infra.sh aws, or copy it from deploy/template and fill it in." >&2; exit 1; }
     for _rel in monitoring common-services; do   # these two carry the storage class / Postgres switch
         [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]] || echo "WARNING: $INSTANCE_DIR/$_rel-overrides.yaml is missing; copy it from the template or its settings fall back to chart defaults." >&2
     done
@@ -683,7 +672,7 @@ function preflight() {
         exit 1
     }
     echo "context : $(kubectl config current-context)"
-    echo "secrets : $GLOBAL_SECRETS"
+    echo "secrets : $SECRETS_FILE"
     echo "cloud   : $CLOUD_VALUES"
     echo "config  : $GLOBAL_VALUES (user-edited non-secret config)"
 }
@@ -709,7 +698,7 @@ function lint() {
     # Aggregator secrets are guarded (aggregator.requireSecret fails the render on
     # empty / `change-me` placeholders). A bare `helm lint` has no real creds, so
     # point it at a placeholder existingSecret to skip the secret block — a real
-    # deploy still validates its actual values from global-secrets.yaml.
+    # deploy still validates its actual values from secrets.yaml.
     # NOTE: no networkConfigDelivery override needed here. The network-config
     # template's `fail` fires when the fetched aggregator.config.yaml is absent, but
     # `helm lint` only logs it as [INFO] and still exits 0 — unlike `helm template`,

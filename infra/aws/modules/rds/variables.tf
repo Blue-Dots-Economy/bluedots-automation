@@ -53,9 +53,13 @@ variable "master_username" {
 }
 
 variable "master_password" {
-  description = "Master user password (sourced from the random_passwords module)."
+  description = "Master user password (global.secrets.postgres.adminPassword in secrets.yaml)."
   type        = string
   sensitive   = true
+  validation {
+    condition     = length(var.master_password) >= 8
+    error_message = "master_password is empty or short; run deploy/generate_secrets.sh in the instance folder."
+  }
 }
 
 # ---------------------------------------------------------------------------------------------------------------------

@@ -5,19 +5,26 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 T=deploy/template; [[ -d $T ]] || T=opentofu/aws/template
 R=helm/global-resources.yaml; [[ -f $R ]] || R=$T/global-resources.yaml
-tf_dir=$(dirname "$(find . -name global-secrets.yaml.tfpl -not -path './node_modules/*' | head -1)")
-cloud_tfpl=$(find "$tf_dir" -name '*cloud-values.yaml.tfpl' | head -1)
+secrets_tfpl=$(find . -name global-secrets.yaml.tfpl -not -path './node_modules/*' | head -1)
+cloud_tfpl=$(find . -name '*cloud-values.yaml.tfpl' -not -path './node_modules/*' | head -1)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-python3 - "$tf_dir" "$tmp" "$cloud_tfpl" <<'PY'
+python3 - "$secrets_tfpl" "$tmp" "$cloud_tfpl" "$T/secrets.yaml" <<'PY'
 import re, sys
-src, out, cloud = sys.argv[1:4]
+src, out, cloud, tmpl = sys.argv[1:5]
 def fill(text):
     text = re.sub(r"^%\{.*\}\s*$\n?", "", text, flags=re.M)
     text = text.replace("${jsonencode(signals_public_hosts[0])}", '"ci.example.org"')
     return re.sub(r"\$\{jsonencode\((\w+)\)\}", lambda m: '"MARK_%s_%s"' % (m.group(1), "x" * 36), text)
-for path, dst in ((f"{src}/global-secrets.yaml.tfpl", "secrets.yaml"), (cloud, "cloud.yaml")):
-    open(f"{out}/{dst}", "w").write(fill(open(path).read()))
+open(f"{out}/cloud.yaml", "w").write(fill(open(cloud).read()))
+if src:
+    open(f"{out}/secrets.yaml", "w").write(fill(open(src).read()))
+else:  # secrets.yaml is the chart-shaped file itself: every value becomes its own marker
+    import yaml
+    def mark(node, path=""):
+        if isinstance(node, dict): return {k: mark(v, f"{path}_{k}") for k, v in node.items()}
+        return "MARK_%s_%s" % (path.strip("_").replace("global_secrets_", ""), "x" * 36)
+    open(f"{out}/secrets.yaml", "w").write(yaml.safe_dump(mark(yaml.safe_load(open(tmpl)))))
 PY
 
 base=(-f "$R" -f "$T/global-images.yaml" -f "$T/global-values.yaml" -f "$tmp/cloud.yaml" -f "$tmp/secrets.yaml")
@@ -50,7 +57,7 @@ for f in sorted(glob.glob(f"{tmp}/*.out")):
     for m in marks:
         n = text.count(m + "_x")
         if n: lines.append(f"{os.path.basename(f)[:-4]} {m[5:]} {n}")
-unused = [m[5:] for m in marks if not any(l.split()[1] == m[5:] for l in lines)]
+unused = [m[5:] for m in marks if not m.startswith("MARK_ghcr_") and not any(l.split()[1] == m[5:] for l in lines)]  # ghcr_* is read by install, not a chart
 if unused: sys.exit("::error::generated values never reach a rendered chart: " + ", ".join(unused))
 out = "\n".join(lines) + "\n"
 if mode == "--update": open(golden, "w").write(out); sys.exit(f"wrote {golden}")

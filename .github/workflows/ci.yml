@@ -71,7 +71,7 @@ jobs:
             # The aggregator chart guards its mandatory secrets (renders fail on
             # `change-me`/empty defaults); skip that block for the static check
             # with a placeholder existingSecret — real deploys validate real
-            # values from global-secrets.yaml.
+            # values from secrets.yaml.
             case "$chart" in
               aggregator)
                 helm lint "helm/$chart" --set global.existingSecret=ci-smoke
@@ -104,21 +104,23 @@ jobs:
             # deploy time and never commits — exactly like signals' ui.
             case "$chart" in
               aggregator)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/aggregator-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.networkConfigDelivery=false \
                   --set web.reference.enabled=false >/dev/null
                 ;;
               keycloak)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/keycloak-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.keycloakRealm=ci-smoke >/dev/null
                 ;;
               campaign-manager)
                 # Off by default; turn every subchart on with placeholder required values.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   --set global.enabled=true \
                   --set raya-sync.enabled=true --set platform-sync.enabled=true \
                   --set app.image.tag=ci-smoke --set raya-sync.image.tag=ci-smoke \
@@ -129,13 +131,13 @@ jobs:
                 ;;
               notification-service)
                 # EMAIL_FROM_ADDRESS comes from the template's SMTP anchors; the RDS host is a placeholder.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-values.yaml \
                   --set notification-service.postgres.host=ci-smoke.invalid >/dev/null
                 ;;
               search)
                 # Network schemas are copied in at deploy time; point at a placeholder ConfigMap instead.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   --set global.keycloakRealm=ci-smoke \
                   --set search.networkSchemasConfigMap=ci-smoke \
                   --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke >/dev/null
@@ -151,7 +153,7 @@ jobs:
                   --set s3-export.aggDatabaseUrl=postgresql://ci-smoke >/dev/null
                 ;;
               *)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml >/dev/null
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml >/dev/null
                 ;;
             esac
             echo "::endgroup::"
@@ -194,7 +196,7 @@ jobs:
             echo "::group::render $chart"
             case "$chart" in
               common-services)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
                   --set postgresql.enabled=true \
@@ -217,7 +219,7 @@ jobs:
                 # ConfigMap block that would otherwise `fail()` on the first
                 # missing file; ui.reference.enabled=false does the same for
                 # the reference datasets. Neither flag hides an app image.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
                   --set-json 'api.schemas.networks=[]' \
@@ -226,7 +228,7 @@ jobs:
                 ;;
               search)
                 # Schemas are copied in at deploy time and the client secret is generated; placeholders for both.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
                   --set search.networkSchemasConfigMap=ci-smoke \
@@ -235,7 +237,7 @@ jobs:
                 ;;
               notification-service)
                 # postgres.host is RDS-derived (cloud values), so it gets an inert placeholder.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
                   -f deploy/template/notification-service-overrides.yaml \
@@ -249,7 +251,7 @@ jobs:
                 # rbac.mode=log renders the api's OPA and Envoy sidecars, which
                 # the template's default (off) leaves out, so their images are
                 # checked too.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
                   --set global.existingSecret=ci-smoke \
@@ -259,7 +261,7 @@ jobs:
                   >> /tmp/all-rendered.yaml
                 ;;
               keycloak)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
                   --set global.existingSecret=ci-smoke \
@@ -267,7 +269,7 @@ jobs:
                   >> /tmp/all-rendered.yaml
                 ;;
               *)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   >> /tmp/all-rendered.yaml
                 ;;
             esac
@@ -280,7 +282,7 @@ jobs:
       - name: postgres bootstrap refuses an empty notification password
         run: |
           set -uo pipefail
-          if helm template common-services helm/common-services -f helm/global-resources.yaml \
+          if helm template common-services helm/common-services -f deploy/template/global-resources.yaml \
               --set postgresBootstrap.enabled=true \
               --set postgres.host=ci-smoke.invalid \
               --set credentials.postgresAdminPassword=ci-smoke \
@@ -290,7 +292,7 @@ jobs:
           fi
           grep -q 'credentials.notificationPassword is required' /tmp/ns-pw.err
           # ...and a cluster that opts out of the role still renders.
-          helm template common-services helm/common-services -f helm/global-resources.yaml \
+          helm template common-services helm/common-services -f deploy/template/global-resources.yaml \
             --set postgresBootstrap.enabled=true \
             --set postgres.host=ci-smoke.invalid \
             --set credentials.postgresAdminPassword=ci-smoke \
