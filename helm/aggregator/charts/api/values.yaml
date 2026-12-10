@@ -6,10 +6,12 @@ global:
 # Template-driven ingress (templates/ingress.yaml): path /backend + strip-path
 # are fixed in the template; only these scalars vary. Host = global.publicHost.
 ingress:
-  enabled: false
-  className: ""        # e.g. kong
-  plugin: ""           # KongClusterPlugin tier, e.g. rl-agg-api
-  annotations: {}
+  enabled: true
+  className: kong
+  plugin: rl-agg-api   # KongClusterPlugin tier
+  annotations:
+    konghq.com/read-timeout: "300000"
+    konghq.com/write-timeout: "300000"
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of erroring (GITHUB-ISSUES #10).
   # No-op unless className is "kong".
@@ -73,8 +75,8 @@ apiRateLimit:
 
 replicaCount: 1
 image:
-  repository: aggregator-dpg/api
-  tag: ""
+  repository: ghcr.io/blue-dots-economy/aggregator-dpg/api
+  tag: 'sha-a374c46'
   pullPolicy: Always
 service:
   port: 4000
@@ -86,16 +88,19 @@ bulk:
   uploadUrlTtlSeconds: 900
   uploadMaxBytes: 10485760
   qrDownloadUrlTtlSeconds: 900
-adminEmails: "admin@bluedots.local"
+adminEmails: ''
+supportEmail: ''
 # How organisation owners join their own team (OWNER_SELF_ADD_MODE): owner | auto | off.
 ownerSelfAddMode: auto
-publicLinkBaseUrl: ""
+publicLinkBaseUrl: '' # empty => derived from global.publicProtocol+publicHost
 # Tables served by /v1/campaign/dump (CAMPAIGN_DUMP_FILES); each must be in the
 # s3-export manifest. global.campaignDumpFiles, when set, takes precedence.
 campaignDumpFiles: 'user,items,item_actions,aggregators,registration_links'
 serviceAccount:
   create: true
-  annotations: {}
+  # IRSA role for S3/SES (EKS). Pods assume this role via the SA token.
+  annotations:
+    eks.amazonaws.com/role-arn: ""
 hpa:
   enabled: false
   minReplicas: 2
@@ -204,3 +209,16 @@ instanceUpgrade:
   databaseUrl: ""
   ttlSecondsAfterFinished: 86400
   resources: {}
+
+# Registration modes offered (form, voice); unset = all, "" = none, so the key is omitted when empty.
+onboardingEnabled: ''
+
+# `domain=url` pairs, one per domain, each the Signals UI login page (never a Keycloak authorize URL).
+signalsUiUrls: ''
+
+# Allowed token clients (azp); fail-open in the app when empty, so keep populated and in step with the realm.
+keycloakAllowedAzp: 'aggregator-portal,aggregator-api,aggregator-bff'
+# Replaces keycloakAllowedAzp on /v1/campaign/* routes.
+campaignManagerAllowedAzp: 'campaign-manager'
+campaignDumpInstanceId: ''
+campaignDumpPrefix: ''

@@ -96,7 +96,7 @@ printf '{"documents":{}}' > "$API_FILES/consent/$FX.$FXB.json"
 for f in messages/$FX.properties messages/$FX.$FXB.properties sms/$FX.properties sms/$FX.$FXB.properties; do
   printf 'k=v\n' > "$API_FILES/$f"
 done
-apiw="$(helm template a ../charts/api --set global.publicHost=x.test \
+apiw="$(helm template a ../charts/api --set global.publicHost=x.test --set keycloak.realm=test \
   --set-json "schemas.networks=[\"$FX\"]" --set schemas.consentNetwork=$FX --set schemas.consentBrand=$FXB \
   --show-only templates/schemas-configmap.yaml --show-only templates/deployment.yaml)"
 grep -q '^  consent.json: |' <<<"$apiw" || fail "Signals lost the consent.json ConfigMap key"
@@ -146,9 +146,9 @@ jq -e 'has("dpg-api-client")' <<<"$ns_json" >/dev/null || fail "NS lost dpg-api-
 for f in ../values.yaml ../charts/api/values.yaml "$TPL/global-values.yaml" "$TFPL"; do
   if grep -n 'SMS_TEMPLATE_ID' "$f"; then fail "$f still carries SMS_TEMPLATE_ID"; fi
 done
-grep -q 'NOTIFICATION_SERVICE_KEY_ID: \*notification_key_id' ../values.yaml || fail "umbrella HMAC key id must stay until Part B"
-grep -q 'NOTIFICATION_SERVICE_SECRET: \*notification_secret' ../values.yaml || fail "umbrella HMAC secret must stay until Part B"
-grep -q 'notificationKeyId: "dpg-api-client"' "$TPL/global-values.yaml" || fail "template notificationKeyId must stay until Part B"
+grep -q 'NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"' ../charts/api/values.yaml || fail "api HMAC key id must stay until Part B"
+grep -q 'NOTIFICATION_SERVICE_SECRET:' ../charts/api/values.yaml || fail "api HMAC secret must stay until Part B"
+grep -q 'notificationKeyId: dpg-api-client' ../charts/api/values.yaml || fail "api notificationKeyId must stay until Part B"
 grep -q 'notificationSecret: "${signals_notification_secret}"' "$TFPL" || fail "tfpl notificationSecret must stay until Part B"
 # msg91_template_id -> SMS_LOGIN_OTP_TEMPLATE_ID: NS publishes login_otp from it
 # once and never re-reads it, so the placeholder must never reach the ConfigMap.

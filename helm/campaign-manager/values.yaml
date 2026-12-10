@@ -15,9 +15,3 @@ global:
     password: ""                 # UPDATE
 
   rayaApiKey: ""                 # UPDATE: read by app and raya-sync
-
-raya-sync:
-  enabled: false
-
-platform-sync:
-  enabled: false

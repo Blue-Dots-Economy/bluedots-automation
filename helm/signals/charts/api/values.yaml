@@ -9,7 +9,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/blue-dots-economy/signals-dpg/api
-  tag: ""            # defaults to .Chart.AppVersion
+  tag: "sha-a55f707" # defaults to .Chart.AppVersion
   pullPolicy: Always
 
 imagePullSecrets: []
@@ -47,10 +47,10 @@ service:
 # fixed in the template; only these scalars vary per environment. Host comes
 # from global.publicHost.
 ingress:
-  enabled: false
-  className: ""        # e.g. kong
-  tlsSecret: ""        # cert-manager secret owned by the ui ingress; reused here
-  plugin: ""           # KongClusterPlugin tier, e.g. rl-signals-api
+  enabled: true
+  className: kong      # e.g. kong
+  tlsSecret: signals-ui-tls # cert-manager secret owned by the ui ingress; reused here
+  plugin: rl-signals-api # KongClusterPlugin tier, e.g. rl-signals-api
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of serving
   # it in the clear
@@ -216,10 +216,10 @@ config:
   API_PORT: "2742"
   AUTH_MIDDLEWARE_ENABLED: "true"
   CREATE_TEST_OTP: "false"
-  ALLOWED_ORIGINS: ""
-  SERVED_DOMAINS: ""
+  ALLOWED_ORIGINS: "http://localhost:8080"
+  SERVED_DOMAINS: "purple_dot/seeker,purple_dot/provider"
   NETWORK_CONFIG_SOURCE: local
-  NETWORK_CONFIG_LOCAL_FILE: examples/schemas/yellow_dot/network.json
+  NETWORK_CONFIG_LOCAL_FILE: "/app/schemas/purple_dot.json"
   NETWORK_CONFIG_URLS: ""
   ALLOW_EXTRA_SCHEMA_DATA: "false"
   SCHEMA_REGISTRY_URL: ""
@@ -231,6 +231,33 @@ config:
   # POSTGRES_USER: dpg
   # REDIS_HOST: my-redis.default.svc.cluster.local
   # REDIS_PORT: "6379"
+  # Only `keycloak` is supported; any other value crashloops the api.
+  AUTH_PROVIDER: "keycloak"
+  # KEYCLOAK_BASE_URL / INTERNAL_BASE_URL / REALM are derived in templates/configmap.yaml.
+  KEYCLOAK_UI_CLIENT_ID: "signals-ui"
+  KEYCLOAK_API_CLIENT_ID: "signals-api"
+  # Keep `signals-ui` only: the realm is shared with aggregator.
+  KEYCLOAK_ACCEPTED_CLIENT_IDS: "signals-ui"
+  # Service clients allowed on the service-auth path; overrides must add to this list, not replace it.
+  KEYCLOAK_SERVICE_CLIENT_IDS: "signals-search-client"
+  # Text-address search geocode endpoint (POST /api/v1/geo/resolve).
+  GEO_RESOLVE_TIMEOUT_MS: "1500"
+  GEO_RESOLVE_DAILY_CAP: "5000"
+  GEO_RESOLVE_CLIENT_IDS: "signals-search-client"
+  # Consent is read from the NETWORK_CONFIG_LOCAL_FILE directory.
+  CONSENT_CONFIG_SOURCE: local
+  NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
+  NOTIFICATION_FROM_EMAIL: ""
+  SELF_SIGNUP_MODE: "gated"        # gated = public self-signup off; allowed = on
+  LOGIN_CHANNELS: "phone,email"    # subset of: email, phone
+  PEER_AUTH_MODE: "enforced"       # enforced | permissive; INSTANCE_SHARED_SECRET must match across peers
+  SUPPORT_EMAIL: ""
+  CONSENT_SUPPORT_EMAIL: ""
+  PII_LOCATION_JITTER_MIN_METERS: "100"   # 50–1000, min <= max
+  PII_LOCATION_JITTER_MAX_METERS: "250"
+  GEOCODING_COUNTRY: ""
+  PHONE_COUNTRIES: ""
+  MARKERS_MAX_LIMIT: "25000"       # keep above ui VITE_MAP_MARKER_CAP
 
 # Extra free-form env entries appended to the container.
 extraEnv: []
@@ -247,7 +274,7 @@ secrets:
   # If create=false, point existingSecret at a pre-created Secret containing
   # the same keys.
   create: true
-  existingSecret: ""
+  existingSecret: "dpg-api-secrets"
   data:
     AUTH_SECRET: ""
     POSTGRES_USER: dpg
@@ -259,22 +286,27 @@ secrets:
     # `apikey` table on every install/upgrade; updating this value and
     # re-running `helm upgrade` rotates the key in place.
     AGGREGATOR_DPG_API_KEY: ""
-    NOTIFICATION_SERVICE_ENDPOINT: ""
+    NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
     # Kept for Signals pods on the previous image during rollout and rollback;
     # removed in Part B with the NS "dpg-api-client" entry.
-    NOTIFICATION_SERVICE_KEY_ID: ""
+    NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"
     NOTIFICATION_SERVICE_SECRET: ""
-    MATCH_SCORE_PROVIDER: ""
+    MATCH_SCORE_PROVIDER: "signals_search"
     # match-score → signals-search /v1/relevance; x-api-key seeded by the migrate-job.
-    SIGNALS_SEARCH_ENDPOINT: ""
+    SIGNALS_SEARCH_ENDPOINT: "http://signals-search:3100"
     SIGNALS_SEARCH_API_KEY: ""
     # Discover BFF → signals-search (signals-dpg#203); shares SIGNALS_SEARCH_API_KEY.
-    SIGNALS_SEARCH_URL: ""
+    SIGNALS_SEARCH_URL: "http://signals-search:3100"
     # Raw apikey for the raya voice bot calling INTO the signals api. Min 32 chars.
     # The migrate-job upserts a SHA-256(value) hash into the signals `apikey`
     # table on every install/upgrade; updating this value and re-running
     # `helm upgrade` rotates the key in place.
     RAYA_VOICE_BOT_API_KEY: ""
+    # `signals-api` client secret; must equal the keycloak release's secrets.signalsApiSecret.
+    KEYCLOAK_API_CLIENT_SECRET: ""
+  authSecret: ""
+  notificationKeyId: dpg-api-client
+  notificationSecret: ""
 
 # DB schema migration Job. A migrate-ddl initContainer runs the api image's
 # db:migrate:deploy (drizzle migrations + raw item/action/event SQL, all shipped
@@ -294,14 +326,14 @@ migrate:
 # the bundled dpg-postgres release (same namespace).
 postgres:
   enabled: true
-  host: dpg-postgres-postgresql
+  host: common-services-postgresql.common-services.svc.cluster.local
   port: 5432
 
 # In-cluster Redis wiring. Set enabled=true to inject host/port from
 # the bundled dpg-redis release.
 redis:
   enabled: true
-  host: dpg-redis-master
+  host: common-services-redis-master.common-services.svc.cluster.local
   port: 6379
 
 # Network schemas — JSON files mounted into the api pod as a ConfigMap at
@@ -316,8 +348,18 @@ schemas:
   # Substituted into cross_network_origins[].schema_url. NetworkConfigSchema
   # validates this as a URL, so even though local mode skips the actual
   # cross-network fetch, the value must parse as a URL.
-  crossNetworkUrl: "http://dpg-api:2742"
-  networks: []
+  crossNetworkUrl: "http://signals-api:2742"
+  networks:
+    - yellow_dot
+    - blue_dot
+    # purple_dot is the served network and must be mounted.
+    - purple_dot
+  # Network whose consent and email copy are mounted; must match NETWORK_CONFIG_LOCAL_FILE, "" = image default.
+  consentNetwork: purple_dot
+  # Brand consent override merged over the network's; must match ui VITE_BRAND_NAME, empty = none.
+  consentBrand: ""
+  # Replaces __SUPPORT_EMAIL__ in the consent copy.
+  consentSupportEmail: ''
 
 # ─── Country boundary for supplied coordinates (signals-dpg#789) ─────────────
 # When config.GEOCODING_COUNTRY is set (e.g. "IN"), files/geo/<CC>.geojson is
@@ -346,4 +388,4 @@ geoBoundary:
 keycloak:
   realm: ""
   publicBaseUrl: ""
-  internalBaseUrl: ""
+  internalBaseUrl: http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth

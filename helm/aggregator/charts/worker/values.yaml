@@ -1,8 +1,8 @@
 replicaCount: 1
 image:
-  repository: aggregator-dpg/worker
-  tag: ""
-  pullPolicy: IfNotPresent
+  repository: ghcr.io/blue-dots-economy/aggregator-dpg/worker
+  tag: 'sha-a374c46'
+  pullPolicy: Always
 healthPort: 8080
 resources:
   requests: { cpu: 100m, memory: 384Mi }
@@ -15,7 +15,9 @@ cron:
   watchdogIntervalMs: 3600000
 serviceAccount:
   create: true
-  annotations: {}
+  # IRSA role for S3/SES (EKS). Pods assume this role via the SA token.
+  annotations:
+    eks.amazonaws.com/role-arn: ""
 
 hpa:
   enabled: false
@@ -41,3 +43,6 @@ securityContext:
   capabilities:
     drop:
       - ALL
+
+# Raya API base URL; empty = the app default (the key is omitted, "" would fail the worker's URL check).
+rayaBaseUrl: ''

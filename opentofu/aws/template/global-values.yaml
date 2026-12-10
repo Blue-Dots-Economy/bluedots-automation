@@ -389,10 +389,6 @@ global:
   # They must agree or tokens are validated against the wrong issuer.
   keycloakRealm: *keycloak_realm
   keycloak:
-    namespace: common-services
-    serviceName: keycloak-keycloak
-    servicePort: 8080
-    internalUrl: ''
     # Single source of truth for the issuer, read by all three charts: keycloak
     # (KC_HOSTNAME + its three auth Ingresses), aggregator (OIDC_ISSUER,
     # KEYCLOAK_URL) and signals (KEYCLOAK_BASE_URL). Unset -> all fall back to
@@ -405,43 +401,12 @@ global:
     publicBaseUrl: ''   # leave empty to use https://<aggregator_host>/auth
     internalBaseUrl: http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth
 
-  # ── Token `azp` allow-lists (aggregator api only) ──────────────────────────
-  # Which Keycloak CLIENT a token was minted for must be allow-listed, on top of
-  # the issuer check. Both are FAIL-OPEN in the app — `assertAllowedAzp` returns
-  # early on an empty list — so blanking either one silently REMOVES the check
-  # rather than tightening it. Keep them populated.
-  #
-  # These three client ids come from the shared realm this cluster imports
-  # (_keycloak_realm above, rendered by the keycloak release). Rename a client
-  # there without updating this list and every exchange fails closed with
-  # AzpNotAllowedError; drop one from this list and that client is locked out.
-  keycloakAllowedAzp: "aggregator-portal,aggregator-api,aggregator-bff"
-  # REPLACES the list above on /v1/campaign/* only (export, email, voice),
-  # scoping the campaign routes to the external campaign-manager client. Matches
-  # the app's own fallback; set explicitly so the deployed value is visible in
-  # the ConfigMap rather than implied by whichever image tag is running.
-  campaignManagerAllowedAzp: "campaign-manager"
   campaignDumpInstanceId: *campaign_manager_instance_id
   campaignDumpPrefix: ""
 
   aggregatorNetwork:  *network
   aggregatorBrand:    *brand
   phoneCountries:     *phone_countries  # aggregator api + worker
-  # Deliver aggregator.config.yaml (network binding, brand strings, domain labels,
-  # registration modes) to the aggregator api + worker from the
-  # {release}-network-config ConfigMap, sourced from
-  # helm/aggregator/files/network-config/aggregator.config.yaml in this repo —
-  # instead of the copy baked into the image. Keep that file in sync with the
-  # _network / _brand anchors above.
-  networkConfigDelivery: true
-  # Upstream network.json URL the aggregator fetches at boot (it never mounts the
-  # file). repo/ref are OVERRIDDEN at deploy time by install.sh from
-  # $SIGNALS_DPG_REPO/$SIGNALS_DPG_REF, so the aggregator and signals always resolve
-  # the same schemas — pin the ref there, not here. Set `url` for a full override
-  # (mirror / internal host). REQUIRES aggregator-dpg#513 in the deployed image.
-  networkSource:
-    file: network.json
-    url: ''
   # ── Onboarding capability allow-list (aggregator api only) ────────────────
   # Comma-separated allow-list of registration modes this deployment offers:
   # `form`, `voice`, `voice_or_form` (`bulk` is reserved, gates nothing yet).
@@ -469,17 +434,12 @@ global:
   # the browser that generated them and fail for everyone else.
   signalsUiUrls: *signals_ui_urls
 
-  signalstackBaseUrl: 'http://signals-api.signals.svc.cluster.local:2742'
   signalstack:
     # Set after signals is deployed. Several service orgs share type
     # 'network_service' — match the slug or you may pick the wrong one:
     #   SELECT id FROM organization WHERE type='network_service' AND slug='aggregator-dpg';
     # Easier: ORG_ID=$(./get-signalstack-org-id.sh)
     actingOrgId: ""
-  dataPlatform:
-    namespace:       common-services
-    postgresService: common-services-postgresql
-    redisService:    common-services-redis-master
 
   # ── API rate limiting (Kong) — shared by the signals/aggregator/search charts'
   apiRateLimit:
@@ -690,33 +650,10 @@ mail:
 # =============================================================================
 
 api:
-  secrets:
-    create: true
-    existingSecret: dpg-api-secrets
-    # Legacy /notify HMAC key id and From address, kept for Signals pods on the
-    # previous image during rollout and rollback; removed in Part B with the NS
-    # "dpg-api-client" entry.
-    notificationKeyId: "dpg-api-client"
   config:
-    NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
     NOTIFICATION_FROM_EMAIL: *smtp_user
     SERVED_DOMAINS: *signals_served_domains
     INSTANCE_NAME: "dpg"  # email sign-off; match EMAIL_SIGNOFF in aggregator-dpg/config/<network>/keycloak.env
-    # ── Auth provider ──────────────────────────────────
-    # `keycloak` is the only supported value. `dual` was removed in signals #456
-    # and `betterauth` in signals-dpg#757; the api rejects either at startup with
-    # a ConfigError, so a stale value crashloops the pod rather than degrading.
-    #
-    # There is no mixed mode and NO rollback provider: better-auth's code is gone
-    # from the image. An environment moving onto a signals build that includes
-    # #757 must first confirm ALL of the following:
-    #   - the shared realm exists with the signals-ui and signals-api clients
-    #   - the signals-api client secret authenticates against the token endpoint
-    #   - signals-ui's redirect URIs resolve to the SIGNALS hosts, not the Keycloak
-    #     host, or every login fails invalid_redirect_uri
-    #   - EVERY existing user is already provisioned into the realm. There is no
-    #     just-in-time backfill (plan §12), and no provider to fall back to.
-    AUTH_PROVIDER: "keycloak"
     # ── Self-signup gate + login channels ──────────────
     SELF_SIGNUP_MODE: "gated"           # gated (default) = public self-signup OFF; allowed = on
     LOGIN_CHANNELS: "phone,email"       # allowed OTP channels; subset of: email, phone
@@ -740,10 +677,6 @@ api:
     PHONE_COUNTRIES: *phone_countries       # see _phone_countries above; a bad entry stops the api
     MARKERS_MAX_LIMIT: "25000"              # most map listings per request; keep it above ui VITE_MAP_MARKER_CAP
     MAP_PROVIDER: *map_provider             # see _map_provider above
-  postgres:
-    host: common-services-postgresql.common-services.svc.cluster.local
-  redis:
-    host: common-services-redis-master.common-services.svc.cluster.local
   schemas:
     networks:
       - *network
@@ -751,7 +684,6 @@ api:
     consentBrand: ""
 
 ui:
-  apiUpstream: "http://signals-api:2742"
   uiVariant: "signals"
   # Use when splitting a unified domain into per-participant domains.
   # blockedHosts:
@@ -787,8 +719,7 @@ ui:
     # containerPort/probe target — must match nginx's `listen` in the ui image
     # (apps/ui/Dockerfile) or probes hit a dead port and the pod restart-loops
     # with clean nginx logs. uid 65532 can bind 80 because nodes set
-    # net.ipv4.ip_unprivileged_port_start=0. `port` (Kong-facing) stays 80 either way.
-    port: 80
+    # net.ipv4.ip_unprivileged_port_start=0.
     targetPort: 80
 
 notification-service:
@@ -815,31 +746,6 @@ notification-service:
     # replace *smtp_from_display with a literal (e.g. "UP SDM").
     EMAIL_FROM_ADDRESS: *smtp_user
     EMAIL_FROM_NAME: *smtp_from_display
-  secrets:
-    create: true
-    existingSecret: ""
-  redis:
-    host: common-services-redis-master.common-services.svc.cluster.local
-  internalSecrets:
-    create: true
-    existingSecret: ""
-    fileName: internal-secrets.json
-    mountPath: /app/config
-
-search:
-  # In-cluster Postgres by default. The opentofu RDS overlay
-  # (global-cloud-values.yaml) overrides search.postgres.host with the managed
-  # endpoint when RDS is provisioned (postgres_host non-empty).
-  postgres:
-    host: common-services-postgresql.common-services.svc.cluster.local
-    port: 5432
-  secrets:
-    create: true
-    existingSecret: dpg-search-secrets
-    data:
-      POSTGRES_USER: "dpg"
-      POSTGRES_DB: "dpg"
-      EMBEDDING_API_KEY: ""
 
 rdsRelay:
   enabled: false

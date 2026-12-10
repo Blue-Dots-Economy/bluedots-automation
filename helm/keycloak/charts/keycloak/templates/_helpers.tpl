@@ -100,8 +100,9 @@ allowed (signals not deployed) — render-realm.sh warns and keeps the fallback.
 
 {{- define "keycloak.image" -}}
 {{- $tag := default .Chart.AppVersion .Values.image.tag -}}
-{{- if .Values.global.imageRegistry -}}
-{{ .Values.global.imageRegistry }}/{{ .Values.image.repository }}:{{ $tag }}
+{{- $registry := coalesce .Values.global.imageRegistry .Values.imageRegistry -}}
+{{- if $registry -}}
+{{ $registry }}/{{ .Values.image.repository }}:{{ $tag }}
 {{- else -}}
 {{ .Values.image.repository }}:{{ $tag }}
 {{- end -}}

@@ -71,6 +71,6 @@ data:
   Helm comment, not a YAML comment, so it is stripped from the render — a `#`
   block here would leave text in the output even when the key is omitted.
 */}}
-{{- if .Values.global.rayaBaseUrl }}
-  RAYA_BASE_URL: {{ .Values.global.rayaBaseUrl | quote }}
+{{- if coalesce .Values.global.rayaBaseUrl .Values.rayaBaseUrl }}
+  RAYA_BASE_URL: {{ coalesce .Values.global.rayaBaseUrl .Values.rayaBaseUrl | quote }}
 {{- end }}
