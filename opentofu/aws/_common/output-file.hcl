@@ -47,6 +47,12 @@ locals {
   msg91_template_id_raw = try(local.manual_secrets.msg91_template_id, "")
   msg91_template_id     = local.msg91_template_id_raw == "UPDATE_THIS_VALUE" ? "" : local.msg91_template_id_raw
 
+  # Muzztech: "" when unset or still the placeholder, so NS reports "not configured".
+  muzztech_api_key_raw     = try(local.manual_secrets.muzztech_api_key, "")
+  muzztech_api_key         = local.muzztech_api_key_raw == "UPDATE_THIS_VALUE" ? "" : local.muzztech_api_key_raw
+  muzztech_sender_name_raw = try(local.manual_secrets.muzztech_sender_name, "")
+  muzztech_sender_name     = local.muzztech_sender_name_raw == "UPDATE_THIS_VALUE" ? "" : local.muzztech_sender_name_raw
+
   google_maps_api_key      = try(local.manual_secrets.google_maps_api_key, "UPDATE_THIS_VALUE")
   google_geocoding_api_key = try(local.manual_secrets.google_geocoding_api_key, "UPDATE_THIS_VALUE")
 
@@ -210,6 +216,8 @@ inputs = {
   smtp_password            = local.smtp_password
   msg91_auth_key           = local.msg91_auth_key
   msg91_template_id        = local.msg91_template_id
+  muzztech_api_key         = local.muzztech_api_key
+  muzztech_sender_name     = local.muzztech_sender_name
   google_maps_api_key      = local.google_maps_api_key
   google_geocoding_api_key = local.google_geocoding_api_key
 

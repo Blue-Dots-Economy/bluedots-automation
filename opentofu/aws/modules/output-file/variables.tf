@@ -170,6 +170,21 @@ variable "pinnacle_login_otp_template_id" {
   default     = ""
 }
 
+# Muzztech — third SMS vendor (SMS_PROVIDER=muzztech). "" = unset, as for Pinnacle above:
+# NS then fails the send as "not configured" instead of sending with a placeholder key.
+variable "muzztech_api_key" {
+  description = "Muzztech API key. Feeds notification-service MUZZTECH_API_KEY. Only used when SMS_PROVIDER=muzztech."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "muzztech_sender_name" {
+  description = "Muzztech sender name (DLT header), used when a template row has no sender_id. Feeds notification-service MUZZTECH_SENDER_NAME."
+  type        = string
+  default     = ""
+}
+
 # HMAC pair for Keycloak -> notification-service. BOTH halves are generated from
 # this one value: the Keycloak Secret key, and the `keycloak` entry in NS's
 # internal-secrets.json. Splitting them across two inputs is how they drift.
