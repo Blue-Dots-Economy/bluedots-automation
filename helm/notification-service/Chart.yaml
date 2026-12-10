@@ -1,0 +1,13 @@
+apiVersion: v2
+name: notification-service
+description: Notification service (email, SMS, WhatsApp) as its own release; values sit under the notification-service key.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+maintainers:
+  - name: Sanketika
+dependencies:
+  - name: dpg-notification-service
+    version: 0.1.0
+    repository: "file://charts/notification-service"
+    alias: notification-service

@@ -406,7 +406,7 @@ data:
             "allValue": null,
             "current": {"selected": false, "text": "All", "value": "$__all"},
             "datasource": {"type": "prometheus", "uid": "prometheus"},
-            "definition": "label_values(kube_pod_info{namespace=~\"aggregator|signals|common-services|monitoring\"}, namespace)",
+            "definition": "label_values(kube_pod_info{namespace=~\"aggregator|signals|bd-notifications|common-services|monitoring\"}, namespace)",
             "hide": 0,
             "includeAll": true,
             "label": "Namespace",
@@ -414,7 +414,7 @@ data:
             "name": "namespace",
             "options": [],
             "query": {
-              "query": "label_values(kube_pod_info{namespace=~\"aggregator|signals|common-services|monitoring\"}, namespace)",
+              "query": "label_values(kube_pod_info{namespace=~\"aggregator|signals|bd-notifications|common-services|monitoring\"}, namespace)",
               "refId": "StandardVariableQuery"
             },
             "refresh": 2,

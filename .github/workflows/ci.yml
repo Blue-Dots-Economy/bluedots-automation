@@ -64,7 +64,7 @@ jobs:
 
       - name: helm lint (all charts)
         run: |
-          for chart in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak notification-service signals aggregator campaign-manager s3-export; do
             echo "::group::helm lint $chart"
             # The aggregator chart guards its mandatory secrets (renders fail on
             # `change-me`/empty defaults); skip that block for the static check
@@ -94,7 +94,7 @@ jobs:
           # schema files that install.sh fetches at deploy time
           # (fetch_signals_configs) and are not committed, so a bare `helm
           # template` fails on the missing files. `helm lint` above still covers it.
-          for chart in monitoring common-services keycloak aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak notification-service aggregator campaign-manager s3-export; do
             echo "::group::helm template $chart"
             # aggregator: bypass the mandatory-secret guard + the fetched-config
             # requirement (see helm lint step). web.reference.enabled=false does
@@ -125,6 +125,12 @@ jobs:
                   --set global.database.password=ci-smoke \
                   --set app.database.admin.password=ci-smoke >/dev/null
                 ;;
+              notification-service)
+                # EMAIL_FROM_ADDRESS comes from the template's SMTP anchors; the RDS host is a placeholder.
+                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                  -f opentofu/aws/template/global-values.yaml \
+                  --set notification-service.postgres.host=ci-smoke.invalid >/dev/null
+                ;;
               s3-export)
                 helm template "$chart" "helm/$chart" \
                   -f opentofu/aws/template/global-images.yaml \
@@ -149,7 +155,7 @@ jobs:
       - name: promtool — alert rule unit tests
         run: |
           set -euo pipefail
-          for suite in helm/monitoring/tests helm/signals/tests; do
+          for suite in helm/monitoring/tests helm/notification-service/tests; do
             echo "::group::promtool $suite"
             bash "$suite/run.sh"
             echo "::endgroup::"
@@ -158,7 +164,7 @@ jobs:
       - name: render assertions (notification-service, keycloak)
         run: |
           set -euo pipefail
-          bash helm/signals/tests/render_test.sh
+          bash helm/notification-service/tests/render_test.sh
           bash helm/keycloak/tests/render_test.sh
 
       # Renders all 5 charts once, shared by both drift checks below. Layers
@@ -175,7 +181,7 @@ jobs:
         run: |
           set -euo pipefail
           : > /tmp/all-rendered.yaml
-          for chart in monitoring common-services signals aggregator keycloak; do
+          for chart in monitoring common-services keycloak notification-service signals aggregator; do
             echo "::group::render $chart"
             case "$chart" in
               common-services)
@@ -205,15 +211,19 @@ jobs:
                 # The search client secret comes from the generated
                 # global-secrets.yaml at deploy time; a placeholder lets the
                 # geocode env render instead of hitting the chart's fail().
-                # notification-service.postgres.host is RDS-derived (written to
-                # global-cloud-values.yaml by opentofu), so it gets the same
-                # inert placeholder as common-services above.
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
                   -f opentofu/aws/template/global-images.yaml \
                   -f opentofu/aws/template/global-values.yaml \
                   --set-json 'api.schemas.networks=[]' \
                   --set ui.reference.enabled=false \
                   --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
+                  >> /tmp/all-rendered.yaml
+                ;;
+              notification-service)
+                # postgres.host is RDS-derived (cloud values), so it gets an inert placeholder.
+                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                  -f opentofu/aws/template/global-images.yaml \
+                  -f opentofu/aws/template/global-values.yaml \
                   --set notification-service.postgres.host=ci-smoke.invalid \
                   >> /tmp/all-rendered.yaml
                 ;;

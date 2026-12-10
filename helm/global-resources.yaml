@@ -12,7 +12,7 @@
 
 
 # ── Signals (dpg) ─────────────────────────────────────────────────────────────
-# helm/signals/  →  subchart keys: api, ui, notification-service, search, search-embeddings
+# helm/signals/  →  api, ui, search, search-embeddings; helm/notification-service/  →  notification-service
 
 api:
   replicaCount: 2
