@@ -50,7 +50,7 @@ ingress:
   enabled: false
   className: ""        # e.g. kong
   tlsSecret: ""        # cert-manager secret owned by the ui ingress; reused here
-  plugin: ""           # KongClusterPlugin tier, e.g. rl-signals-api
+  plugin: rl-signals-api # KongClusterPlugin tier
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of serving
   # it in the clear
@@ -216,10 +216,10 @@ config:
   API_PORT: "2742"
   AUTH_MIDDLEWARE_ENABLED: "true"
   CREATE_TEST_OTP: "false"
-  ALLOWED_ORIGINS: "http://localhost:8080"
-  SERVED_DOMAINS: "purple_dot/seeker,purple_dot/provider"
+  ALLOWED_ORIGINS: ""
+  SERVED_DOMAINS: ""
   NETWORK_CONFIG_SOURCE: local
-  NETWORK_CONFIG_LOCAL_FILE: "/app/schemas/purple_dot.json"
+  NETWORK_CONFIG_LOCAL_FILE: examples/schemas/yellow_dot/network.json
   NETWORK_CONFIG_URLS: ""
   ALLOW_EXTRA_SCHEMA_DATA: "false"
   SCHEMA_REGISTRY_URL: ""
@@ -349,13 +349,9 @@ schemas:
   # validates this as a URL, so even though local mode skips the actual
   # cross-network fetch, the value must parse as a URL.
   crossNetworkUrl: "http://signals-api:2742"
-  networks:
-    - yellow_dot
-    - blue_dot
-    # purple_dot is the served network and must be mounted.
-    - purple_dot
+  networks: []
   # Network whose consent and email copy are mounted; must match NETWORK_CONFIG_LOCAL_FILE, "" = image default.
-  consentNetwork: purple_dot
+  consentNetwork: ""
   # Brand consent override merged over the network's; must match ui VITE_BRAND_NAME, empty = none.
   consentBrand: ""
   # Replaces __SUPPORT_EMAIL__ in the consent copy.

@@ -8,7 +8,7 @@ global:
 ingress:
   enabled: false
   className: ""        # e.g. kong
-  plugin: ""           # KongClusterPlugin tier, e.g. rl-agg-auth
+  plugin: rl-agg-auth  # KongClusterPlugin tier
   annotations: {}
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of serving
