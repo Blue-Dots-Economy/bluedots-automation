@@ -107,8 +107,8 @@ config:
   SEND_WHATSAPP_NOTIFICATION: ""
   MAIL_LOG: "true"
   LOG_ACTIVITY: "true"
-  # SMS vendor for this deployment: "msg91" (default) or "pinnacle". One vendor
-  # per deployment; both register as channel `sms`, so no caller changes. The
+  # SMS vendor for this deployment: "msg91" (default), "pinnacle" or "muzztech". One vendor
+  # per deployment; all register as channel `sms`, so no caller changes. The
   # app THROWS at boot on an unknown value rather than falling back, because the
   # wrong vendor means the wrong sender id and DLT entity.
   SMS_PROVIDER: "msg91"
@@ -127,6 +127,9 @@ config:
   # login_otp row; until one is active (set the id and restart NS, or publish
   # through the admin API), a login_otp send answers 422 `not_found`.
   PINNACLE_LOGIN_OTP_TEMPLATE_ID: ""
+  # Muzztech (SMS_PROVIDER=muzztech, NS Send API v1 only): templates come from the catalogue.
+  # Sender used when a template row has no sender_id.
+  MUZZTECH_SENDER_NAME: ""
   # Network this deployment serves (e.g. blue_dot). Stamped on every template,
   # policy and audit row; never taken from a request. Set by opentofu.
   NS_NETWORK: ""
@@ -179,6 +182,8 @@ secrets:
     MSG91_AUTH_KEY: ""
     # Pinnacle SMS provider — required when config.SMS_PROVIDER=pinnacle.
     PINNACLE_API_KEY: ""
+    # Muzztech SMS provider — required when config.SMS_PROVIDER=muzztech.
+    MUZZTECH_API_KEY: ""
 
 # In-cluster Redis wiring. Injects REDIS_HOST/REDIS_PORT into the ConfigMap.
 redis:

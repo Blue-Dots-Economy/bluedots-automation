@@ -76,6 +76,8 @@ resource "local_sensitive_file" "global_secrets" {
     pinnacle_dlt_entity_id         = var.pinnacle_dlt_entity_id
     pinnacle_login_otp_template_id = var.pinnacle_login_otp_template_id
     sms_login_otp_body             = var.sms_login_otp_body
+    muzztech_api_key               = var.muzztech_api_key
+    muzztech_sender_name           = var.muzztech_sender_name
     sms_http_secret                = var.sms_http_secret
 
     google_maps_api_key      = var.google_maps_api_key
