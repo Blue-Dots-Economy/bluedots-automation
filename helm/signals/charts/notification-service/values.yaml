@@ -3,8 +3,8 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/blue-dots-economy/signals-dpg/notification-service
-  tag: ""            # defaults to .Chart.AppVersion
+  repository: ghcr.io/blue-dots-economy/notification-service
+  tag: "latest"      # defaults to .Chart.AppVersion
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -188,7 +188,7 @@ secrets:
 # In-cluster Redis wiring. Injects REDIS_HOST/REDIS_PORT into the ConfigMap.
 redis:
   enabled: true
-  host: dpg-redis-master
+  host: common-services-redis-master.common-services.svc.cluster.local
   port: 6379
 
 # Shared per-cluster Postgres (RDS). Database + role are created by the
@@ -213,8 +213,13 @@ internalSecrets:
   fileName: internal-secrets.json
   mountPath: /app/config
   # Raw JSON contents. Override via --set-file internalSecrets.json=./internal-secrets.json
+  # Each key/secret must match the api's NOTIFICATION_SERVICE_KEY_ID / _SECRET.
   json: |
-    {}
+    {
+      "dpg-api-client": {
+        "secret": " "
+      }
+    }
 
 # Shared public content (e.g. T&C urls/text) resolved by NS for `content_ref` template
 # variables. Empty = no ConfigMap, no mount, no NS_CONTENT_FILE. Shape:

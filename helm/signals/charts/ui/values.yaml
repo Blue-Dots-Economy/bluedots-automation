@@ -14,7 +14,7 @@ replicaCount: 1
 
 # nginx in the UI image reverse-proxies /api/* to this upstream.
 # Default matches the umbrella release name `dpg` in the same namespace.
-apiUpstream: "http://dpg-api:2742"
+apiUpstream: "http://signals-api:2742"
 
 # UI variant exposed to the container as the UI_VARIANT env var.
 # Defaults to "signals"; override per environment via signals-values.yaml.
@@ -22,7 +22,7 @@ uiVariant: "signals"
 
 image:
   repository: ghcr.io/blue-dots-economy/signals-dpg/ui
-  tag: ""            # defaults to .Chart.AppVersion
+  tag: "sha-a55f707" # defaults to .Chart.AppVersion
   pullPolicy: Always
 
 imagePullSecrets: []
@@ -60,11 +60,11 @@ service:
 # in the template; only these scalars vary per environment. This object owns the
 # cert-manager issuance for the shared host cert. Host comes from global.publicHost.
 ingress:
-  enabled: false
-  className: ""               # e.g. kong
-  tlsSecret: ""               # cert-manager secret, e.g. signals-ui-tls
-  clusterIssuer: ""           # e.g. letsencrypt-prod
-  plugin: ""                  # KongClusterPlugin tier, e.g. rl-signals-ui
+  enabled: true
+  className: kong             # e.g. kong
+  tlsSecret: signals-ui-tls   # cert-manager secret, e.g. signals-ui-tls
+  clusterIssuer: letsencrypt-prod # e.g. letsencrypt-prod
+  plugin: rl-signals-ui       # KongClusterPlugin tier, e.g. rl-signals-ui
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of erroring (GITHUB-ISSUES #10).
   # No-op unless className is "kong".
@@ -185,6 +185,19 @@ runtimeConfig:
   # that host must then send permissive CORS headers, since the browser fetches
   # it directly. Setting this makes reference.enabled below redundant.
   VITE_REFERENCE_BASE_URL: ""
+  # Networks shown in the UI (comma-separated); empty = all.
+  VITE_NETWORK_NAME: "purple_dot"
+  VITE_DEFAULT_VIEW_MODE: "map"
+  VITE_MAP_PROVIDER: "google-maps"
+  VITE_ACTION_POLL_INTERVAL_MS: "30000"
+  VITE_ANALYTICS_GA_ID: ""
+  VITE_MAP_DEFAULT_CENTER: ""
+  VITE_MAP_DEFAULT_ZOOM: "5"
+  VITE_PROFILE_FETCH_LIMIT: "1000"
+  VITE_ENABLED_LANGUAGES: "en,hi"
+  VITE_MAP_MARKER_CAP: 24999
+  VITE_MAP_CLUSTER_RADIUS_PX: 80
+  VITE_FREETEXT_MATCH_SCORE_ENABLED: false
 
 # College/institute reference list delivered to the UI's nginx as a ConfigMap
 # mounted at /usr/share/nginx/html/reference/, so the list updates with a value

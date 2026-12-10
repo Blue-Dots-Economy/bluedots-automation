@@ -1,3 +1,7 @@
+{{- $dp := .Values.global.dataPlatform | default dict -}}
+{{- $pgHost := coalesce $dp.postgresHost .Values.dataPlatform.postgresHost -}}
+{{- $pgService := coalesce $dp.postgresService .Values.dataPlatform.postgresService -}}
+{{- $pgNamespace := coalesce $dp.namespace .Values.dataPlatform.namespace -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,7 +10,7 @@ metadata:
     {{- include "keycloak.labels" . | nindent 4 }}
 data:
   KC_DB: "postgres"
-  KC_DB_URL: "jdbc:postgresql://{{ if .Values.global.dataPlatform.postgresHost }}{{ .Values.global.dataPlatform.postgresHost }}{{ else }}{{ .Values.global.dataPlatform.postgresService }}.{{ .Values.global.dataPlatform.namespace }}.svc.cluster.local{{ end }}:5432/keycloak"
+  KC_DB_URL: "jdbc:postgresql://{{ if $pgHost }}{{ $pgHost }}{{ else }}{{ $pgService }}.{{ $pgNamespace }}.svc.cluster.local{{ end }}:5432/keycloak"
   # Keycloak's OWN host, not the aggregator app's. Drives the `iss` claim.
   #
   # A FULL URL, not a bare host. With a bare host Keycloak resolves the scheme
@@ -59,7 +63,7 @@ data:
   KC_SPI_OTP_EMAIL__PROVIDER: "http"
   {{- end }}
   {{- if or (eq .Values.smsProvider "http") (eq $emailProvider "http") }}
-  SMS_HTTP_URL: "{{ .Values.smsHttp.url | default (printf "http://%s-notification-service.%s.svc.cluster.local:3000/v1/notify" (.Values.global.signalsRelease | default "signals") (.Values.global.signalsNamespace | default "signals")) }}"
+  SMS_HTTP_URL: "{{ .Values.smsHttp.url | default (printf "http://%s-notification-service.%s.svc.cluster.local:3000/v1/notify" (coalesce .Values.global.signalsRelease .Values.signalsRelease) (coalesce .Values.global.signalsNamespace .Values.signalsNamespace)) }}"
   SMS_HTTP_TEMPLATE_ID: "{{ .Values.smsHttp.templateId }}"
   SMS_HTTP_OTP_VAR_NAME: "{{ .Values.smsHttp.otpVarName }}"
   SMS_HTTP_KEY_ID: "{{ .Values.smsHttp.keyId }}"
