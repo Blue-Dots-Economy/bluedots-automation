@@ -54,7 +54,7 @@ grep -q 'EMAIL_FROM_NAME: "Blue Dots"' <<<"$out" || fail "EMAIL_FROM_NAME not re
 TPL="../../../opentofu/aws/template"
 umbrella() {
   helm template signals .. --namespace signals -f ../../global-resources.yaml \
-    -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" \
+    -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/signals-overrides.yaml" \
     --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false \
     --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
     --set notification-service.postgres.host=ci-smoke.invalid \
@@ -105,7 +105,7 @@ grep -q 'messages.properties' <<<"$apiw" && fail "Signals still gets messages.pr
 grep -q 'sms.properties' <<<"$apiw" && fail "Signals still gets sms.properties"
 signals() {
   helm template signals .. --namespace signals -f ../../global-resources.yaml \
-    -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" \
+    -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/signals-overrides.yaml" \
     --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false \
     --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
     --set notification-service.postgres.host=ci-smoke.invalid "$@"

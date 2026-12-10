@@ -1,0 +1,14 @@
+# campaign-manager release settings for this instance; install.sh passes this file right after global-values.yaml.
+global:
+  enabled: false                # Campaign Manager master switch
+
+app:
+  ingress:
+    enabled: false              # UPDATE: true once app.image.tag is a real published image
+    host: campaign-manager.domain.com
+
+raya-sync:
+  enabled: false
+
+platform-sync:
+  enabled: false
