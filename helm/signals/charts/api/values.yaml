@@ -9,7 +9,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/blue-dots-economy/signals-dpg/api
-  tag: "sha-a55f707" # defaults to .Chart.AppVersion
+  tag: ""            # defaults to .Chart.AppVersion
   pullPolicy: Always
 
 imagePullSecrets: []
@@ -47,10 +47,10 @@ service:
 # fixed in the template; only these scalars vary per environment. Host comes
 # from global.publicHost.
 ingress:
-  enabled: true
-  className: kong      # e.g. kong
-  tlsSecret: signals-ui-tls # cert-manager secret owned by the ui ingress; reused here
-  plugin: rl-signals-api # KongClusterPlugin tier, e.g. rl-signals-api
+  enabled: false
+  className: ""        # e.g. kong
+  tlsSecret: ""        # cert-manager secret owned by the ui ingress; reused here
+  plugin: ""           # KongClusterPlugin tier, e.g. rl-signals-api
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of serving
   # it in the clear

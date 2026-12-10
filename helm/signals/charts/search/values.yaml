@@ -13,7 +13,7 @@ api:
   port: 3100
   resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 1, memory: 512Mi } }
   ingress:
-    enabled: true
+    enabled: false
     # Kong route-level protocol restriction: only accept https, and redirect a
     # plain-http request to https (see httpsRedirectStatusCode) instead of
     # serving it in the clear. No-op unless className is "kong".
@@ -33,9 +33,6 @@ api:
       includeSubDomains: true
       # Opt-in only — see helm/signals/charts/ui/values.yaml for why.
       preload: false
-    className: kong
-    tlsSecret: signals-ui-tls
-    plugin: "rl-signals-api"
 serviceAccount:
   create: true
 
