@@ -7,13 +7,11 @@ global:
 # in the template. This object owns the cert-manager issuance for the shared
 # host cert. Host = global.publicHost.
 ingress:
-  enabled: true
-  className: kong
-  clusterIssuer: letsencrypt-prod
-  plugin: rl-agg-web          # KongClusterPlugin tier
-  annotations:
-    konghq.com/read-timeout: "300000"
-    konghq.com/write-timeout: "300000"
+  enabled: false
+  className: ""               # e.g. kong
+  clusterIssuer: ""           # e.g. letsencrypt-prod
+  plugin: ""                  # KongClusterPlugin tier, e.g. rl-agg-web
+  annotations: {}
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of erroring (GITHUB-ISSUES #10).
   # No-op unless className is "kong".
@@ -43,7 +41,7 @@ ingress:
 replicaCount: 1
 image:
   repository: ghcr.io/blue-dots-economy/aggregator-dpg/web
-  tag: 'sha-a374c46'
+  tag: ""
   pullPolicy: Always
 service:
   port: 3000

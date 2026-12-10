@@ -6,12 +6,10 @@ global:
 # Template-driven ingress (templates/ingress.yaml): path /backend + strip-path
 # are fixed in the template; only these scalars vary. Host = global.publicHost.
 ingress:
-  enabled: true
-  className: kong
-  plugin: rl-agg-api   # KongClusterPlugin tier
-  annotations:
-    konghq.com/read-timeout: "300000"
-    konghq.com/write-timeout: "300000"
+  enabled: false
+  className: ""        # e.g. kong
+  plugin: ""           # KongClusterPlugin tier, e.g. rl-agg-api
+  annotations: {}
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of erroring (GITHUB-ISSUES #10).
   # No-op unless className is "kong".
@@ -76,7 +74,7 @@ apiRateLimit:
 replicaCount: 1
 image:
   repository: ghcr.io/blue-dots-economy/aggregator-dpg/api
-  tag: 'sha-a374c46'
+  tag: ""
   pullPolicy: Always
 service:
   port: 4000
@@ -98,9 +96,7 @@ publicLinkBaseUrl: '' # empty => derived from global.publicProtocol+publicHost
 campaignDumpFiles: 'user,items,item_actions,aggregators,registration_links'
 serviceAccount:
   create: true
-  # IRSA role for S3/SES (EKS). Pods assume this role via the SA token.
-  annotations:
-    eks.amazonaws.com/role-arn: ""
+  annotations: {}
 hpa:
   enabled: false
   minReplicas: 2

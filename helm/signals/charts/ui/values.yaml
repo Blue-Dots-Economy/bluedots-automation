@@ -22,7 +22,7 @@ uiVariant: "signals"
 
 image:
   repository: ghcr.io/blue-dots-economy/signals-dpg/ui
-  tag: "sha-a55f707" # defaults to .Chart.AppVersion
+  tag: ""            # defaults to .Chart.AppVersion
   pullPolicy: Always
 
 imagePullSecrets: []
@@ -60,11 +60,11 @@ service:
 # in the template; only these scalars vary per environment. This object owns the
 # cert-manager issuance for the shared host cert. Host comes from global.publicHost.
 ingress:
-  enabled: true
-  className: kong             # e.g. kong
-  tlsSecret: signals-ui-tls   # cert-manager secret, e.g. signals-ui-tls
-  clusterIssuer: letsencrypt-prod # e.g. letsencrypt-prod
-  plugin: rl-signals-ui       # KongClusterPlugin tier, e.g. rl-signals-ui
+  enabled: false
+  className: ""               # e.g. kong
+  tlsSecret: ""               # cert-manager secret, e.g. signals-ui-tls
+  clusterIssuer: ""           # e.g. letsencrypt-prod
+  plugin: ""                  # KongClusterPlugin tier, e.g. rl-signals-ui
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of erroring (GITHUB-ISSUES #10).
   # No-op unless className is "kong".

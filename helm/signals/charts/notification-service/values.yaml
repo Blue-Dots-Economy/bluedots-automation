@@ -4,7 +4,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/blue-dots-economy/notification-service
-  tag: "latest"      # defaults to .Chart.AppVersion
+  tag: ""            # defaults to .Chart.AppVersion
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []

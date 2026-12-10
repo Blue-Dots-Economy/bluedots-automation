@@ -567,6 +567,9 @@ keycloak:
   phoneCountries: *phone_countries
 
   ingress:
+    enabled: true
+    className: kong
+    plugin: rl-agg-auth
     # Enable BOTH of these only together with a dedicated _auth_host above.
     # annotations:
     #   cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -613,12 +616,27 @@ alerting:
 # both halves, and scripts/fetch-configs.sh reads this same anchor to decide
 # which colleges-<code>.json to fetch for each chart.
 web:
+  ingress:
+    enabled: true
+    className: kong
+    clusterIssuer: letsencrypt-prod
+    plugin: rl-agg-web  # KongClusterPlugin tier
+    annotations:
+      konghq.com/read-timeout: "300000"
+      konghq.com/write-timeout: "300000"
   collegeDataset: *college_dataset
   geoCountry: *geo_country
   phoneCountries: *phone_countries
   mapProvider: *map_provider
 
 aggregator-api:
+  ingress:
+    enabled: true
+    className: kong
+    plugin: rl-agg-api
+    annotations:
+      konghq.com/read-timeout: "300000"
+      konghq.com/write-timeout: "300000"
   adminEmails: *aggregator_admin_emails
   supportEmail: *support_email
   # How organisation owners join their own team: owner (button), auto (at registration) or off.
@@ -650,6 +668,11 @@ mail:
 # =============================================================================
 
 api:
+  ingress:
+    enabled: true
+    className: kong
+    tlsSecret: signals-ui-tls  # owned by the ui ingress; reused here
+    plugin: rl-signals-api
   config:
     NOTIFICATION_FROM_EMAIL: *smtp_user
     SERVED_DOMAINS: *signals_served_domains
@@ -684,6 +707,12 @@ api:
     consentBrand: ""
 
 ui:
+  ingress:
+    enabled: true
+    className: kong
+    tlsSecret: signals-ui-tls
+    clusterIssuer: letsencrypt-prod
+    plugin: rl-signals-ui
   uiVariant: "signals"
   # Use when splitting a unified domain into per-participant domains.
   # blockedHosts:
@@ -721,6 +750,14 @@ ui:
     # with clean nginx logs. uid 65532 can bind 80 because nodes set
     # net.ipv4.ip_unprivileged_port_start=0.
     targetPort: 80
+
+search:
+  api:
+    ingress:
+      enabled: true
+      className: kong
+      tlsSecret: signals-ui-tls  # owned by the ui ingress; reused here
+      plugin: rl-signals-api
 
 notification-service:
   # Mail transport, off the same anchors keycloak and the aggregator use. NOTE 587 + STARTTLS, not 465.

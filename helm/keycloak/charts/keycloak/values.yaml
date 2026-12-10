@@ -6,9 +6,9 @@ global:
 # Template-driven ingress (templates/ingress.yaml): path /auth is fixed in the
 # template (Keycloak serves natively under /auth). Host = global.publicHost.
 ingress:
-  enabled: true
-  className: kong
-  plugin: rl-agg-auth  # KongClusterPlugin tier
+  enabled: false
+  className: ""        # e.g. kong
+  plugin: ""           # KongClusterPlugin tier, e.g. rl-agg-auth
   annotations: {}
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of serving
