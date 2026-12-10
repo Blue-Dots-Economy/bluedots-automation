@@ -132,3 +132,54 @@ NS_KEYCLOAK_JWKS_URI: {{ printf "%s/realms/%s/protocol/openid-connect/certs" (tr
 {{- end }}
 {{- end }}
 {{- end -}}
+
+{{/* globalSecrets (list out src global map): out = src, then each "key: group.name" in map taken from global.secrets.group.name when set. */}}
+{{- define "dpg-notification-service.globalSecrets" -}}
+{{- $out := index . 0 -}}
+{{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
+{{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $g) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
+{{- range $k, $p := index . 3 }}
+{{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
+{{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
+{{- end -}}
+{{- end -}}
+
+{{/* secretData (list ctx out): secrets.data with global.secrets taking precedence. */}}
+{{- define "dpg-notification-service.secretData" -}}
+{{- $ctx := index . 0 -}}
+{{- $_ := include "dpg-notification-service.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "REDIS_PASSWORD" "redis.password" "SMTP_USER" "smtp.user" "SMTP_PASS" "smtp.password" "MSG91_AUTH_KEY" "msg91.authKey" "DATABASE_PASSWORD" "postgres.notificationPassword" "PINNACLE_API_KEY" "pinnacle.apiKey" "MUZZTECH_API_KEY" "muzztech.apiKey")) -}}
+{{- end -}}
+
+{{/* configData (list ctx out): config with the SMS settings from global.secrets taking precedence. */}}
+{{- define "dpg-notification-service.configData" -}}
+{{- $ctx := index . 0 -}}
+{{- $_ := include "dpg-notification-service.globalSecrets" (list (index . 1) $ctx.Values.config $ctx.Values.global (dict "SMS_LOGIN_OTP_TEMPLATE_ID" "msg91.templateId" "PINNACLE_SENDER_ID" "pinnacle.senderId" "PINNACLE_DLT_ENTITY_ID" "pinnacle.dltEntityId" "PINNACLE_LOGIN_OTP_TEMPLATE_ID" "pinnacle.loginOtpTemplateId" "SMS_LOGIN_OTP_BODY" "pinnacle.loginOtpBody" "MUZZTECH_SENDER_NAME" "muzztech.senderName")) -}}
+{{- $net := ((($ctx.Values.global | default dict).cloud | default dict).signals | default dict).network }}
+{{- if $net }}{{ $_ := set (index . 1) "NS_NETWORK" $net }}{{ end -}}
+{{- end -}}
+
+{{/* postgresHost: global.cloud.postgres.host when set, else postgres.host. */}}
+{{- define "dpg-notification-service.postgresHost" -}}
+{{- (((.Values.global | default dict).cloud | default dict).postgres | default dict).host | default .Values.postgres.host -}}
+{{- end -}}
+
+{{/* internal-secrets.json: internalSecrets.json with the entries set in global.secrets.notification overridden. */}}
+{{- define "dpg-notification-service.internalSecretsJson" -}}
+{{- $sec := (.Values.global | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $sec) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
+{{- $n := get $sec "notification" | default dict -}}
+{{- if not (kindIs "map" $n) }}{{ fail "global.secrets.notification must be a map of keys" }}{{ end -}}
+{{- if or (hasKey $n "dpgApiClientSecret") (hasKey $n "keycloakSecret") (hasKey $n "adminSecret") -}}
+{{- $j := fromJson (.Values.internalSecrets.json | default "{}") -}}
+{{- if hasKey $j "Error" }}{{ fail (printf "notification-service internalSecrets.json is not a JSON object: %s" $j.Error) }}{{ end -}}
+{{- range $client, $key := dict "dpg-api-client" "dpgApiClientSecret" "keycloak" "keycloakSecret" }}
+{{- if hasKey $n $key }}{{ $_ := set $j $client (dict "secret" (get $n $key)) }}{{ end }}
+{{- end -}}
+{{- if hasKey $n "adminSecret" }}{{ $_ := set $j "ns-admin" (dict "secret" $n.adminSecret "scopes" (list "templates:admin")) }}{{ end -}}
+{{ toPrettyJson $j }}
+{{ else -}}
+{{ .Values.internalSecrets.json }}
+{{- end -}}
+{{- end -}}

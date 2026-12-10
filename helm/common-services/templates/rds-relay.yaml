@@ -28,7 +28,7 @@
 # pod on 5432. Keep it short-lived; delete when not actively used. Consider a
 # NetworkPolicy if it must live longer.
 # -----------------------------------------------------------------------------
-{{- if and .Values.rdsRelay.enabled .Values.postgres.host }}
+{{- if and .Values.rdsRelay.enabled (include "platform.postgresHost" .) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -60,7 +60,7 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: DB_HOST
-              value: {{ .Values.postgres.host | quote }}
+              value: {{ include "platform.postgresHost" . | quote }}
             - name: DB_PORT
               value: {{ .Values.postgres.port | quote }}
             - name: LISTEN_PORT
@@ -114,7 +114,7 @@ spec:
         {{- end }}
 {{- end }}
 ---
-{{- if and .Values.rdsRelay.enabled .Values.postgres.host }}
+{{- if and .Values.rdsRelay.enabled (include "platform.postgresHost" .) }}
 apiVersion: v1
 kind: Service
 metadata:

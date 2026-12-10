@@ -4,7 +4,7 @@ metadata:
   name: {{ include "search.fullname" . }}
   labels: {{- include "search.labels" . | nindent 4 }}
 data:
-  POSTGRES_HOST: {{ .Values.postgres.host | quote }}
+  POSTGRES_HOST: {{ include "search.postgresHost" . | quote }}
   POSTGRES_PORT: {{ .Values.postgres.port | quote }}
   REDIS_HOST: {{ .Values.redis.host | quote }}
   REDIS_PORT: {{ .Values.redis.port | quote }}

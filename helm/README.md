@@ -50,25 +50,34 @@ in **`<env>/secrets.yaml`** — gitignored; copy it once per env from the
 committed `secrets.example.yaml`. Tofu **reads** it on every
 apply and templates the values into `global-secrets.yaml`, which means
 re-running `apply_tf_output_file` re-renders the same values — **nothing to
-re-enter after a regenerate.** One key per secret, fanned out to every chart
-that needs it (e.g. `smtp_password` → notification-service `SMTP_PASS` +
-aggregator `secrets.smtpPassword` + monitoring `alerting.email.smtpAuthPassword`),
-so the copies can't drift. Edit `secrets.yaml`, never `global-secrets.yaml`.
+re-enter after a regenerate.** Each secret is written **once**, under
+`global.secrets.<group>.<key>`, and every chart maps it to its own keys (e.g.
+`global.secrets.smtp.password` → notification-service `SMTP_PASS` + aggregator
+and keycloak `SMTP_PASSWORD` + monitoring `smtp_auth_password`), so the copies
+can't drift. Edit `secrets.yaml`, never `global-secrets.yaml`.
+
+A `global.secrets` value wins over the chart's own older key (`credentials.*`,
+`secrets.*`, `api.secrets.data.*`, …); those older keys are still read when
+`global.secrets` doesn't set them, so an older generated file keeps working. To
+override one at deploy time, `--set global.secrets.<group>.<key>=…`. The file is
+plain YAML with no anchors, so SOPS encrypts it as is.
+
+Grafana's admin password is the one exception: it stays at
+`prometheus.grafana.adminPassword`, because the third-party subchart can't read
+global values.
 
 ```yaml
-# global-secrets.yaml (secrets — root keys by component)
-credentials:                       # common-services
-  postgresAdminPassword: <generated>
-  aggregatorPassword: <generated>
-  dpgPassword: <generated>
-  redisPassword: <generated>
-prometheus: { grafana: { ... } }   # monitoring
-secrets:                           # aggregator
-  postgresPassword: <generated>
-  kcBootstrapAdminPassword: <generated>
-  signalstackAdminKey: <generated>
-  smtpUser / smtpPassword: ...
-api / notification-service / search: { secrets: { ... } }                # signals
+# global-secrets.yaml (each secret once)
+global:
+  secrets:
+    postgres: { adminPassword, signalsPassword, aggregatorPassword, keycloakPassword, ... }
+    redis: { password }
+    smtp: { user, password }
+    msg91 / pinnacle / raya: { ... }               # third-party credentials
+    keycloak: { adminClientSecret, signalsApiClientSecret, ... }   # client secrets, shared by keycloak + its clients
+    notification / apiKeys: { ... }                # service-to-service secrets
+    signals / aggregator / campaignManager / monitoring: { ... }   # used by one chart only
+prometheus: { grafana: { adminPassword } }         # third-party subchart
 
 # global-cloud-values.yaml (cloud + computed)
 global: { dataPlatform: { namespace: common-services, ... } }

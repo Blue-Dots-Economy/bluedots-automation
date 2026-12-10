@@ -114,9 +114,9 @@ signals() {
 # layers it; signals_notification_secret gets a value of its own.
 TFPL=../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl
 secrets_values="$(mktemp)"
-sed -E -e 's/\$\{yamlencode\([^}]*\)\}/"x"/' -e 's/\$\{signals_notification_secret\}/rt-ns-secret/g' \
-  -e 's/\$\{sms_http_secret\}/rt-kc-sign/g' -e 's/\$\{ns_admin_secret\}/rt-ns-admin/g' \
-  -e 's/\$\{[a-z0-9_]+\}/x/g' "$TFPL" > "$secrets_values"
+sed -E -e 's/\$\{jsonencode\(signals_notification_secret\)\}/"rt-ns-secret"/g' \
+  -e 's/\$\{jsonencode\(sms_http_secret\)\}/"rt-kc-sign"/g' -e 's/\$\{jsonencode\(ns_admin_secret\)\}/"rt-ns-admin"/g' \
+  -e 's/\$\{jsonencode\([^}]*\)\}/"x"/g' "$TFPL" > "$secrets_values"
 api="$(signals -f "$secrets_values" --show-only charts/api/templates/secret.yaml --show-only charts/api/templates/configmap.yaml)"
 ns="$(signals -f "$secrets_values" --show-only charts/notification-service/templates/internal-secret.yaml)"
 grep -q 'SMS_TEMPLATE_ID' <<<"$api" && fail "Signals still gets SMS_TEMPLATE_ID"
@@ -149,10 +149,10 @@ done
 grep -q 'NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"' ../charts/api/values.yaml || fail "api HMAC key id must stay until Part B"
 grep -q 'NOTIFICATION_SERVICE_SECRET: ""' ../charts/api/values.yaml || fail "api HMAC secret must stay until Part B"
 grep -q 'notificationKeyId: dpg-api-client' ../charts/api/values.yaml || fail "api notificationKeyId must stay until Part B"
-grep -q 'notificationSecret: "${signals_notification_secret}"' "$TFPL" || fail "tfpl notificationSecret must stay until Part B"
+grep -q 'dpgApiClientSecret: ${jsonencode(signals_notification_secret)}' "$TFPL" || fail "tfpl dpgApiClientSecret must stay until Part B"
 # msg91_template_id -> SMS_LOGIN_OTP_TEMPLATE_ID: NS publishes login_otp from it
 # once and never re-reads it, so the placeholder must never reach the ConfigMap.
-grep -q 'SMS_LOGIN_OTP_TEMPLATE_ID: "${msg91_template_id}"' "$TFPL" || fail "tfpl no longer feeds SMS_LOGIN_OTP_TEMPLATE_ID from msg91_template_id"
+grep -q 'templateId: ${jsonencode(msg91_template_id)}' "$TFPL" || fail "tfpl no longer feeds msg91.templateId (NS SMS_LOGIN_OTP_TEMPLATE_ID) from msg91_template_id"
 grep -Eq 'msg91_template_id_raw += try\(local\.manual_secrets\.msg91_template_id, ""\)' ../../../opentofu/aws/_common/output-file.hcl \
   || fail "output-file msg91_template_id must default to \"\""
 grep -q 'msg91_template_id_raw == "UPDATE_THIS_VALUE" ? ""' ../../../opentofu/aws/_common/output-file.hcl \
@@ -166,7 +166,7 @@ grep -q 'SMS_LOGIN_OTP_TEMPLATE_ID: "flow-123"' <<<"$out" || fail "a real SMS_LO
 # Part A keeps dpg-api-client so old Signals pods keep delivering mid-rollout (F4-1)
 ns="$(signals --show-only charts/notification-service/templates/internal-secret.yaml)"
 grep -q 'dpg-api-client' <<<"$ns" || fail "Part A must keep dpg-api-client in internal-secrets"
-grep -q '"dpg-api-client"' ../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl \
+grep -q 'dpgApiClientSecret:' ../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl \
   || fail "Part A must keep dpg-api-client in the generated internal-secrets"
 # Pinnacle event templates: nothing without rows; ConfigMap + env + mount with them.
 ex="../../../opentofu/aws/template/pinnacle-templates.example.yaml"
