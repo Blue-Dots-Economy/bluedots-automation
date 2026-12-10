@@ -193,6 +193,7 @@ function apply_prometheus_crds() {
 # Postgres/Redis PVCs use the cluster default StorageClass, set by `deploy/provision_infra.sh <cloud> default_sc`.
 function deploy_common_services() {
     apply_kong_crds
+    apply_prometheus_crds   # Kong's ServiceMonitor needs them even without monitoring
     echo -e "\nDeploying common-services"
     helm upgrade --install "$CS_REL" "$CS_DIR" \
         -n "$CS_NS" --create-namespace \
@@ -338,6 +339,7 @@ function deploy_keycloak() {
 }
 
 function deploy_notification_service() {
+    apply_prometheus_crds   # for its ServiceMonitor and PrometheusRule
     echo -e "\nDeploying notification-service"
     use_app_configs
     local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_NOTIFICATION_SERVICE:+-f "$OV_NOTIFICATION_SERVICE"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS")
