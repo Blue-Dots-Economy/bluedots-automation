@@ -15,7 +15,7 @@ data:
 {{- range $networks }}
 {{- $file := printf "files/networks/%s.json" . -}}
 {{- $raw := $.Files.Get $file -}}
-{{- if not $raw }}{{ fail (printf "missing schema file %s for network %s; run install.sh (it copies app-configs into the chart)" $file .) }}{{- end }}
+{{- if not $raw }}{{ fail (printf "missing schema file %s for network %s; run deploy_services.sh (it copies app-configs into the chart)" $file .) }}{{- end }}
   {{ . }}.json: |
 {{ $raw | replace "__PUBLIC_API_URL__" $publicApiUrl | replace "__SCHEMAS_URL__" $schemasUrl | indent 4 }}
 {{- end }}

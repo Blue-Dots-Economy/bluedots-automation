@@ -1,8 +1,0 @@
-# search release settings for this instance; install.sh passes this file right after global-values.yaml.
-search:
-  api:
-    ingress:
-      enabled: true
-      className: kong
-      tlsSecret: search-tls  # issued in this namespace for the shared public host
-      clusterIssuer: letsencrypt-prod  # "" = no cert-manager; create search-tls yourself

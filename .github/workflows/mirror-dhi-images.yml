@@ -15,7 +15,7 @@
 # The alternative — a dhi.io pull Secret in every namespace — is worse here:
 # alloy, metrics-server and kong ignore `global.imagePullSecrets` and need a
 # per-chart key, every DHI pod runs under its own ServiceAccount rather than
-# `default`, the monitoring namespace gets no ghcr-pull Secret (install.sh
+# `default`, the monitoring namespace gets no ghcr-pull Secret (deploy_services.sh
 # creates it only in the app namespaces). Mirroring to a public GHCR package
 # leaves all of that untouched and keeps the credential count at zero.
 #

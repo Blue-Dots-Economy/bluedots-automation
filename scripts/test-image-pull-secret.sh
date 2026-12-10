@@ -3,9 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 src=opentofu/aws/template/install.sh
+[[ -f deploy/deploy_services.sh ]] && src=deploy/deploy_services.sh
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/$(dirname "$src")"; cp "$src" "$tmp/$src"
 env="$tmp/$(dirname "$src")"
+if [[ $src == deploy/* ]]; then env="$tmp/instance"; mkdir -p "$env"; : > "$env/global-values.yaml"; fi
 
 cat > "$tmp/bin/kubectl" <<'FAKE'
 #!/usr/bin/env bash
@@ -22,7 +24,7 @@ chmod +x "$tmp/bin/kubectl"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 run() { : > "$tmp/log"; rc=0; (cd "$env" && FAKE_LOG="$tmp/log" FAKE_NS="${NS:-common-services signals aggregator}" FAKE_SECRETS="${SECRETS:-}" \
-  PATH="$tmp/bin:$PATH" bash install.sh create_image_pull_secret "$@" >"$tmp/out" 2>&1) || rc=$?; }
+  INSTANCE_DIR="$env" PATH="$tmp/bin:$PATH" bash "$tmp/$src" create_image_pull_secret "$@" >"$tmp/out" 2>&1) || rc=$?; }
 created() { grep -c '^CREATE' "$tmp/log" || true; }
 printf '_image_pull_secret: &image_pull_secret "my-pull"   # note\n' > "$env/global-images.yaml"
 

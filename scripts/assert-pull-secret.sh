@@ -4,9 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 T=deploy/template; [[ -d $T ]] || T=opentofu/aws/template
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+R=helm/global-resources.yaml; [[ -f $R ]] || R=$T/global-resources.yaml
 sed 's/private: false/private: true/' "$T/global-images.yaml" > "$tmp/private.yaml"
 
-common=(-f helm/global-resources.yaml -f "$tmp/private.yaml" -f "$T/global-values.yaml")
+common=(-f "$R" -f "$tmp/private.yaml" -f "$T/global-values.yaml")
 render() { helm template "$1" "helm/$1" "${@:2}" > "$tmp/$1.out"; }
 render aggregator "${common[@]}" --set global.existingSecret=x --set global.networkConfigDelivery=false \
   --set web.reference.enabled=false --set aggregator-api.rbac.mode=log --set aggregator-api.instanceUpgrade.enabled=true
@@ -14,7 +15,7 @@ render keycloak "${common[@]}" --set global.existingSecret=x --set global.keyclo
 render signals "${common[@]}" --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false --set global.keycloakRealm=x \
   --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=x --set notification-service.postgres.host=h \
   --set notification-service.config.SMTP_HOST=s --set notification-service.config.EMAIL_FROM_ADDRESS=a@b.c
-render campaign-manager -f helm/global-resources.yaml -f "$tmp/private.yaml" --set global.enabled=true \
+render campaign-manager -f "$R" -f "$tmp/private.yaml" --set global.enabled=true \
   --set raya-sync.enabled=true --set platform-sync.enabled=true --set app.image.tag=x --set raya-sync.image.tag=x \
   --set platform-sync.image.tag=x --set global.database.host=h.invalid --set global.database.password=x --set app.database.admin.password=x
 render s3-export -f "$tmp/private.yaml" -f "$T/global-values.yaml" --set s3-export.enabled=true --set 's3-export.instances[0].id=x' \
