@@ -257,17 +257,29 @@ function create_namespaces() {
     done
 }
 
+# Value of a top-level YAML key read from stdin: quotes stripped, a trailing " #" comment and an &anchor dropped.
+function yaml_scalar() {
+    awk -v k="$1" -v dq='"' -v sq="'" '
+        index($0, k ":") == 1 {
+            v = substr($0, length(k) + 2); sub(/^[ \t]+/, "", v); sub(/^&[A-Za-z0-9_-]+[ \t]*/, "", v)
+            q = substr(v, 1, 1)
+            if (q == dq || q == sq) { v = substr(v, 2); i = index(v, q); if (i) v = substr(v, 1, i - 1) }
+            else { sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v) }
+            print v; exit }'
+}
+
 # create_image_pull_secret [<user> <pat> <namespace> <secret-name>]; defaults: secrets.yaml login, every existing app namespace, _image_pull_secret from global-images.yaml.
 function create_image_pull_secret() {
-    local sf="$SCRIPT_DIR/secrets.yaml" secrets="" ns strict=$(( $# > 0 ))
-    local v=$'[[:space:]]*["\']?([^"\'#[:space:]]*).*'   # value after the key, quotes stripped
+    local sf="$SCRIPT_DIR/secrets.yaml" secrets="" ns strict=$(( $# > 0 )) missing=()
     if [[ -f "$sf" ]]; then
         if grep -q '^sops:' "$sf"; then secrets=$(sops -d "$sf"); else secrets=$(cat "$sf"); fi
     fi
-    local user="${1:-$(sed -nE "s/^ghcr_username:${v}/\1/p" <<<"$secrets")}"
-    local pat="${2:-$(sed -nE "s/^ghcr_pat:${v}/\1/p" <<<"$secrets")}"
+    local user="${1:-$(yaml_scalar ghcr_username <<<"$secrets")}"
+    local pat="${2:-$(yaml_scalar ghcr_pat <<<"$secrets")}"
+    [[ "$user" != UPDATE_THIS_VALUE ]] || user=""
+    [[ "$pat" != UPDATE_THIS_VALUE ]] || pat=""
     local name="${4:-}"
-    [[ -n "$name" || ! -f "$GLOBAL_IMAGES" ]] || name=$(sed -nE "s/^_image_pull_secret:[[:space:]]*&[A-Za-z_]+${v}/\1/p" "$GLOBAL_IMAGES")
+    [[ -n "$name" || ! -f "$GLOBAL_IMAGES" ]] || name=$(yaml_scalar _image_pull_secret <"$GLOBAL_IMAGES")
     name="${name:-ghcr-pull}"
     local namespaces=("${3:-}")
     if [[ -z "${3:-}" ]]; then
@@ -277,14 +289,21 @@ function create_image_pull_secret() {
         done
     fi
     if [[ -z "$user" || -z "$pat" ]]; then
+        for ns in ${namespaces[@]+"${namespaces[@]}"}; do
+            kubectl -n "$ns" get secret "$name" >/dev/null 2>&1 || missing+=("$ns")
+        done
+        if (( ${#missing[@]} == 0 )); then
+            echo -e "\nNo GHCR login; keeping the existing image pull secret $name."
+            return 0
+        fi
         if (( strict )); then
-            echo "ERROR: no GHCR login for image pull secret $name: set ghcr_username / ghcr_pat in secrets.yaml or pass <user> <pat>" >&2
+            echo "ERROR: no GHCR login and image pull secret $name is missing in: ${missing[*]}; set ghcr_username / ghcr_pat in secrets.yaml or pass <user> <pat>" >&2
             return 1
         fi
         echo -e "\nNo GHCR login (ghcr_username / ghcr_pat in secrets.yaml); skipping image pull secret $name."
         return 0
     fi
-    for ns in "${namespaces[@]}"; do
+    for ns in ${namespaces[@]+"${namespaces[@]}"}; do
         echo "Creating image pull secret $name in $ns"
         kubectl get ns "$ns" >/dev/null 2>&1 || kubectl create ns "$ns"
         kubectl create secret docker-registry "$name" \
