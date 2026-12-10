@@ -1,6 +1,6 @@
 apiVersion: v2
 name: dpg
-description: Umbrella chart for DPG monorepo (api, ui, search) with centralized image/resource/credential values. Postgres + Redis are provided by the shared common-services release.
+description: Umbrella chart for the Signals api and ui with centralized image/resource/credential values. Postgres + Redis are provided by the shared common-services release.
 type: application
 version: 0.1.0
 appVersion: "1.0.0"
@@ -20,13 +20,3 @@ dependencies:
     version: 0.1.0
     repository: "file://../ui"
     alias: ui
-  - name: dpg-search
-    version: 0.1.0
-    repository: "file://../search"
-    alias: search
-    condition: search.enabled
-  - name: dpg-search-embeddings
-    version: 0.1.0
-    repository: "file://../search-embeddings"
-    alias: search-embeddings
-    condition: search-embeddings.enabled

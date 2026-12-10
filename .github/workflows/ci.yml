@@ -64,7 +64,7 @@ jobs:
 
       - name: helm lint (all charts)
         run: |
-          for chart in monitoring common-services keycloak notification-service signals aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export; do
             echo "::group::helm lint $chart"
             # The aggregator chart guards its mandatory secrets (renders fail on
             # `change-me`/empty defaults); skip that block for the static check
@@ -94,7 +94,7 @@ jobs:
           # schema files that install.sh fetches at deploy time
           # (fetch_signals_configs) and are not committed, so a bare `helm
           # template` fails on the missing files. `helm lint` above still covers it.
-          for chart in monitoring common-services keycloak notification-service aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak notification-service search aggregator campaign-manager s3-export; do
             echo "::group::helm template $chart"
             # aggregator: bypass the mandatory-secret guard + the fetched-config
             # requirement (see helm lint step). web.reference.enabled=false does
@@ -130,6 +130,13 @@ jobs:
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
                   -f opentofu/aws/template/global-values.yaml \
                   --set notification-service.postgres.host=ci-smoke.invalid >/dev/null
+                ;;
+              search)
+                # Network schemas are copied in at deploy time; point at a placeholder ConfigMap instead.
+                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                  --set global.keycloakRealm=ci-smoke \
+                  --set search.networkSchemasConfigMap=ci-smoke \
+                  --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke >/dev/null
                 ;;
               s3-export)
                 helm template "$chart" "helm/$chart" \
@@ -181,7 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           : > /tmp/all-rendered.yaml
-          for chart in monitoring common-services keycloak notification-service signals aggregator; do
+          for chart in monitoring common-services keycloak notification-service signals search aggregator; do
             echo "::group::render $chart"
             case "$chart" in
               common-services)
@@ -208,14 +215,19 @@ jobs:
                 # ConfigMap block that would otherwise `fail()` on the first
                 # missing file; ui.reference.enabled=false does the same for
                 # the reference datasets. Neither flag hides an app image.
-                # The search client secret comes from the generated
-                # global-secrets.yaml at deploy time; a placeholder lets the
-                # geocode env render instead of hitting the chart's fail().
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
                   -f opentofu/aws/template/global-images.yaml \
                   -f opentofu/aws/template/global-values.yaml \
                   --set-json 'api.schemas.networks=[]' \
                   --set ui.reference.enabled=false \
+                  >> /tmp/all-rendered.yaml
+                ;;
+              search)
+                # Schemas are copied in at deploy time and the client secret is generated; placeholders for both.
+                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                  -f opentofu/aws/template/global-images.yaml \
+                  -f opentofu/aws/template/global-values.yaml \
+                  --set search.networkSchemasConfigMap=ci-smoke \
                   --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
                   >> /tmp/all-rendered.yaml
                 ;;

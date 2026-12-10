@@ -1,0 +1,19 @@
+apiVersion: v2
+name: search
+description: Signals search API and worker plus the search-embeddings model service, as one release.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+maintainers:
+  - name: Sanketika
+dependencies:
+  - name: dpg-search
+    version: 0.1.0
+    repository: "file://charts/search"
+    alias: search
+    condition: search.enabled
+  - name: dpg-search-embeddings
+    version: 0.1.0
+    repository: "file://charts/search-embeddings"
+    alias: search-embeddings
+    condition: search-embeddings.enabled

@@ -104,8 +104,7 @@ grep -q 'sms.properties' <<<"$apiw" && fail "Signals still gets sms.properties"
 signals() {
   helm template signals ../../signals --namespace signals -f ../../global-resources.yaml \
     -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/signals-overrides.yaml" \
-    --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false \
-    --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke "$@"
+    --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false "$@"
 }
 # The generated secrets file, placeholders filled, layered the way a deploy
 # layers it; signals_notification_secret gets a value of its own.

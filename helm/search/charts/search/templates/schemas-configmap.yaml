@@ -1,0 +1,22 @@
+{{- /* Network schemas for search, rendered the same way as the signals api's schemas ConfigMap. */ -}}
+{{- if not .Values.networkSchemasConfigMap }}
+{{- $networks := .Values.schemas.networks | default (list (required "global.network (or search.schemas.networks) is required" .Values.global.network)) -}}
+{{- $hosts := .Values.global.publicHosts | default (list (required "global.publicHost is required" .Values.global.publicHost)) -}}
+{{- $publicApiUrl := printf "https://%s" (first $hosts) -}}
+{{- $schemasUrl := .Values.schemas.crossNetworkUrl | default "" -}}
+{{- include "search.cloudCheck" . -}}
+{{- with ((((.Values.global | default dict).cloud | default dict).signals | default dict).publicHost) }}{{ $schemasUrl = printf "https://%s" . }}{{ end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "search.schemasConfigMapName" . }}
+  labels: {{- include "search.labels" . | nindent 4 }}
+data:
+{{- range $networks }}
+{{- $file := printf "files/networks/%s.json" . -}}
+{{- $raw := $.Files.Get $file -}}
+{{- if not $raw }}{{ fail (printf "missing schema file %s for network %s; run install.sh (it copies app-configs into the chart)" $file .) }}{{- end }}
+  {{ . }}.json: |
+{{ $raw | replace "__PUBLIC_API_URL__" $publicApiUrl | replace "__SCHEMAS_URL__" $schemasUrl | indent 4 }}
+{{- end }}
+{{- end }}
