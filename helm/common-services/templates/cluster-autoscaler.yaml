@@ -8,7 +8,7 @@
   `cluster_autoscaler_role_arn` (bound to common-services:cluster-autoscaler),
   and the node group's ASG carries the k8s.io/cluster-autoscaler/* discovery
   tags. DEFAULT OFF — enabling requires that IRSA role ARN + cluster name,
-  which land via the generated global-cloud-values.yaml, and a live cluster to
+  which land via the generated cloud-values.yaml, and a live cluster to
   validate against (bluedots CI runs no Helm/k8s validation).
 */ -}}
 {{- $ca := .Values.clusterAutoscaler -}}

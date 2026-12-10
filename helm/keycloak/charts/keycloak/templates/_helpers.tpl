@@ -128,7 +128,7 @@ allowed (signals not deployed) — render-realm.sh warns and keeps the fallback.
 {{/* Pull secret for this image, only when imagePullSecret.private is true; old list keys fail the render. */}}
 {{- define "keycloak.imagePullSecrets" -}}
 {{- if or .Values.imagePullSecrets (.Values.global | default dict).imagePullSecrets }}
-{{- fail "imagePullSecrets lists are no longer read: set <image>.imagePullSecret.private: true in global-images.yaml and use the current install.sh" }}
+{{- fail "imagePullSecrets lists are no longer read: set <image>.imagePullSecret.private: true in global-images.yaml and use the current deploy_services.sh" }}
 {{- end }}
 {{- $ps := .Values.imagePullSecret | default dict }}
 {{- if eq (toString $ps.private) "true" }}

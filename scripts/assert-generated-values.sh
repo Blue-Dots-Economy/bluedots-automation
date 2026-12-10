@@ -6,17 +6,18 @@ cd "$(dirname "$0")/.."
 T=deploy/template; [[ -d $T ]] || T=opentofu/aws/template
 R=helm/global-resources.yaml; [[ -f $R ]] || R=$T/global-resources.yaml
 tf_dir=$(dirname "$(find . -name global-secrets.yaml.tfpl -not -path './node_modules/*' | head -1)")
+cloud_tfpl=$(find "$tf_dir" -name '*cloud-values.yaml.tfpl' | head -1)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-python3 - "$tf_dir" "$tmp" <<'PY'
+python3 - "$tf_dir" "$tmp" "$cloud_tfpl" <<'PY'
 import re, sys
-src, out = sys.argv[1:3]
+src, out, cloud = sys.argv[1:4]
 def fill(text):
     text = re.sub(r"^%\{.*\}\s*$\n?", "", text, flags=re.M)
     text = text.replace("${jsonencode(signals_public_hosts[0])}", '"ci.example.org"')
     return re.sub(r"\$\{jsonencode\((\w+)\)\}", lambda m: '"MARK_%s_%s"' % (m.group(1), "x" * 36), text)
-for name, dst in (("global-secrets.yaml.tfpl", "secrets.yaml"), ("global-cloud-values.yaml.tfpl", "cloud.yaml")):
-    open(f"{out}/{dst}", "w").write(fill(open(f"{src}/{name}").read()))
+for path, dst in ((f"{src}/global-secrets.yaml.tfpl", "secrets.yaml"), (cloud, "cloud.yaml")):
+    open(f"{out}/{dst}", "w").write(fill(open(path).read()))
 PY
 
 base=(-f "$R" -f "$T/global-images.yaml" -f "$T/global-values.yaml" -f "$tmp/cloud.yaml" -f "$tmp/secrets.yaml")

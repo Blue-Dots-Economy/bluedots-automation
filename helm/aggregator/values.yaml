@@ -44,7 +44,7 @@ global:
 
   # Active signalstack network. Drives the api/worker/web config-folder
   # selection and the keycloak themes-init image tag. Set per environment
-  # via the _network anchor in opentofu/aws/<env>/global-values.yaml.
+  # via the _network anchor in deploy/<instance>/global-values.yaml.
   aggregatorNetwork: purple_dot
 
   # Brand skin over the network (UI/config skin; does NOT change the upstream
@@ -63,7 +63,7 @@ global:
   # and registration modes changeable without an image rebuild.
   #
   # false falls back to the image-baked config, and is how static renders with no
-  # fetched file pass (install.sh lint, CI helm job).
+  # fetched file pass (deploy_services.sh lint, CI helm job).
   #
   # A change to that file needs a pod restart — subPath mounts don't hot-update and
   # the config is boot-cached in-process. deploy_aggregator handles this.
@@ -80,7 +80,7 @@ global:
   #
   # The derivation mirrors scripts/fetch-configs.sh's signals target
   # (<raw>/<repo>/<ref>/<network>/network.json) so both halves resolve the same
-  # network.json, and install.sh passes repo/ref from $SIGNALS_DPG_REPO /
+  # network.json, and deploy_services.sh passes repo/ref from $SIGNALS_DPG_REPO /
   # $SIGNALS_DPG_REF to keep them in lockstep. Requires aggregator-dpg#513 in the
   # deployed image; older images ignore the env var.
   networkSource:

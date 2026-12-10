@@ -15,7 +15,7 @@
 # service images, which are built FROM a DHI base in CI and pushed to GHCR, so
 # the cluster never contacts dhi.io for those. Without a mirror every namespace
 # running a DHI-based third-party pod needs a dhi.io credential, and the
-# monitoring namespace gets no ghcr-pull Secret (install.sh creates it only in
+# monitoring namespace gets no ghcr-pull Secret (deploy_services.sh creates it only in
 # the app namespaces). Mirroring to a
 # PUBLIC GHCR package keeps anonymous pulls working and leaves the number of
 # registry credentials in the cluster at zero.

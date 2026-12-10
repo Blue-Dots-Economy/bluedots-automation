@@ -34,7 +34,7 @@ global:
     # In-cluster address for JWKS + Admin REST (keeps them off the public path).
     internalBaseUrl: http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth
 
-# Shared Postgres/Redis Secret values, set by install.sh; never commit real values.
+# Shared Postgres/Redis Secret values, set by deploy_services.sh; never commit real values.
 credentials:
   postgresql:
     existingSecret: dpg-postgres

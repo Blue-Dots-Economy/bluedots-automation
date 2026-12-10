@@ -13,16 +13,13 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Default target list: the shared scripts plus every env's install.sh. Env dirs are
-# gitignored, so CI only ever sees template/ — but an operator running this from
-# their own env dir gets their own copy checked, which is where the bug that
-# motivated check 1 actually lived.
+# Default target list: the shared scripts plus the deploy and infra scripts.
 if [ "$#" -gt 0 ]; then
   FILES=("$@")
 else
   mapfile -t FILES < <(
     find "$REPO_ROOT/scripts" -maxdepth 1 -name '*.sh' -type f
-    find "$REPO_ROOT/opentofu/aws" -maxdepth 2 -name 'install.sh' -type f
+    find "$REPO_ROOT/deploy" "$REPO_ROOT/infra" -name '*.sh' -type f -not -path '*/.terragrunt-cache/*'
   )
 fi
 
