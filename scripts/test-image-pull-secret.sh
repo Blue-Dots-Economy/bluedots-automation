@@ -39,5 +39,6 @@ printf 'ghcr_username: robot$ci\nghcr_pat: "ab#cd ef"\n' > "$env/secrets.yaml"; 
 grep -qxF 'ARG --docker-password=ab#cd ef' "$tmp/log" || fail "a quoted token with # and a space must be kept whole"
 printf 'ghcr_username: me\nghcr_pat: ab#cdef  # real comment\n' > "$env/secrets.yaml"; run
 grep -qxF 'ARG --docker-password=ab#cdef' "$tmp/log" || fail "# without a space before it is part of the value"
+SECRETS="s3-export/my-pull" run u newtoken s3-export; [[ $rc == 0 && $(created) == 1 ]] && grep -qxF 'ARG --docker-password=newtoken' "$tmp/log" || fail "a new token must update an existing Secret"
 : > "$env/secrets.yaml"; run u p "" alt;                        grep -q 'name=alt' "$tmp/log" || fail "the name argument must be used"
 echo "image pull secret function: ALL PASSED"
