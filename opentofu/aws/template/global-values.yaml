@@ -103,6 +103,11 @@ _campaign_manager_instance_id:      &campaign_manager_instance_id      ""   # ne
 # Exchange layer (helm/external-secrets, helm/openbao, helm/exchange). Also makes
 # common-services' bootstrap Job create the registry's Postgres role + database.
 _exchange_enabled: &exchange_enabled false
+# The exchange id IS the front door's public host: other exchanges know this one
+# only by it, and it names the signing keys and the registry record. Decide it
+# before the first install; changing it later means new keys and new admits.
+_exchange_id:   &exchange_id   "exchange.domain.com"
+_exchange_name: &exchange_name "Blue Dots"
 _s3_export_enabled: &s3_export_enabled false
 
 # ── Keycloak's own hostname ────────────────────────────────────────────────────
@@ -492,6 +497,18 @@ global:
     signalsMinute:    *signals_otp_per_minute
     aggregatorMinute: *aggregator_otp_per_minute
 
+  # ── exchange release (helm/exchange); read only by that chart ──
+  exchange:
+    exchangeId:   *exchange_id
+    exchangeName: *exchange_name
+    network:      *network
+    signalsSearchUrl: "http://signals-search.signals.svc.cluster.local:3100"
+    signalsApiUrl:    "http://signals-api.signals.svc.cluster.local:2742"
+    crawler:
+      refreshSeconds: 900
+      pageSize: 100
+      refreshPerExchange: {}   # <exchangeId>: seconds
+
 # ─── keycloak release (helm/keycloak) ────────────────────────────────────────
 # Shared identity for both DPGs. Deployed between common-services and signals.
 #
@@ -698,6 +715,7 @@ api:
     NOTIFICATION_FROM_EMAIL: *smtp_user
     SERVED_DOMAINS: *signals_served_domains
     INSTANCE_NAME: "dpg"  # email sign-off; match EMAIL_SIGNOFF in aggregator-dpg/config/<network>/keycloak.env
+    EXCHANGE_NETWORK_ID: *network
     # ── Auth provider ──────────────────────────────────
     # `keycloak` is the only supported value. `dual` was removed in signals #456
     # and `betterauth` in signals-dpg#757; the api rejects either at startup with
@@ -829,6 +847,15 @@ search:
       POSTGRES_USER: "dpg"
       POSTGRES_DB: "dpg"
       EMBEDDING_API_KEY: ""
+  # Exchange (R1.7). With EXCHANGE_ENABLED on, search refuses to start until the
+  # api migrate Job has applied 0021 and provisioned usr_exchange_adapter, so
+  # it rides the same switch as the exchange release.
+  config:
+    EXCHANGE_ENABLED: *exchange_enabled
+    EXCHANGE_ID: *exchange_id
+    EXCHANGE_ADAPTER_USER_ID: "usr_exchange_adapter"
+    EXCHANGE_NETWORK_ID: *network
+    DISCOVER_RESULT_ORDER: "merged"
 
 rdsRelay:
   enabled: false
