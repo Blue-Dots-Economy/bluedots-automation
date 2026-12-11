@@ -5,6 +5,13 @@
 **Related:** Blue-Dots-Economy/exchange-adapter#1 (R1.1), #7 (R1.7 Live deployment). There is no bluedots-automation issue yet.
 **Source charts:** OpenAgriNet/helmcharts `main` fb56e75
 
+> **Superseded in part (2026-12-11) by exchange-adapter `docs/plans/R1.7-Implementation-Plan.md`.**
+> Keys are no longer delivered through External Secrets and `simplekeymanager`: the
+> adapter reads its keyset from OpenBao over its own AppRole, and `exchange-keygen`
+> creates it. Removed with that: the registry-seed subchart (the handshake tooling
+> fills the registry), `manage-secrets.py`, `resolve-key-ids.sh` and
+> `push_openbao_secrets`. Current state and operator steps: `helm/exchange/README.md`.
+
 ## 1. Goal
 
 Deploy the Blue Dots exchange layer with `install.sh`:
