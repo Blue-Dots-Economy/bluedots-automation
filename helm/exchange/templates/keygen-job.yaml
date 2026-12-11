@@ -1,0 +1,88 @@
+{{- /*
+Creates this exchange's signing and encryption keyset in OpenBao when none
+exists, and logs the public half (exchange-adapter cmd/exchange-keygen). It
+never overwrites a keyset, so it runs on every install and upgrade.
+
+pre-install/pre-upgrade, not post: the adapter Deployment is a main resource,
+and `helm --wait` waits for it before post hooks run, so an adapter that needs
+its keyset to start would wait on a hook that never runs. Everything it reads
+exists before the release: the Secret exchange-keygen-vault and the ConfigMap
+openbao-ca come from install.sh configure_exchange_vault.
+*/ -}}
+{{- $adapter := index .Values "exchange-adapter" -}}
+{{- $kg := index .Values "exchange-keygen" -}}
+{{- $ex := .Values.global.exchange | default dict -}}
+{{- if $kg.enabled }}
+{{- if not $ex.exchangeId }}
+{{- fail "exchange: global.exchange.exchangeId is required -- set _exchange_id in global-values.yaml" }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-keygen
+  labels:
+    app.kubernetes.io/name: keygen
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    # Kept after success: its log holds the public keys and the key id.
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: keygen
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: keygen
+          image: {{ printf "%s/%s:%s" $adapter.image.registry $adapter.image.repository (required "exchange-adapter.image.tag is required (global-images.yaml)" $adapter.image.tag) }}
+          imagePullPolicy: {{ $adapter.image.pullPolicy | default "IfNotPresent" }}
+          command: ["./exchange-keygen"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: EXCHANGE_ID
+              value: {{ $ex.exchangeId | quote }}
+            - name: VAULT_ADDR
+              value: {{ $adapter.vault.addr | quote }}
+            - name: VAULT_PATH
+              value: {{ $adapter.vault.path | quote }}
+            - name: VAULT_KV_VERSION
+              value: {{ $adapter.vault.kvVersion | quote }}
+            - name: VAULT_CACERT
+              value: /etc/openbao-ca/ca.crt
+            - name: VAULT_ROLE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $kg.credentialsSecret }}
+                  key: VAULT_ROLE_ID
+            - name: VAULT_SECRET_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $kg.credentialsSecret }}
+                  key: VAULT_SECRET_ID
+          resources:
+            {{- required "exchange-keygen.resources is required (helm/global-resources.yaml)" $kg.resources | toYaml | nindent 12 }}
+          volumeMounts:
+            - name: openbao-ca
+              mountPath: /etc/openbao-ca
+              readOnly: true
+      volumes:
+        - name: openbao-ca
+          configMap:
+            name: {{ $adapter.vault.caConfigMap }}
+{{- end }}

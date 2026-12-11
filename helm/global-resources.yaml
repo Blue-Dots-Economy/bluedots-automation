@@ -224,6 +224,92 @@ keycloak:
   resources: {}    # keycloak has its own sizing requirements; tune per-cluster in env values
 
 
+# ── Exchange ──────────────────────────────────────────────────────────────────
+
+# Sunbird RC (Java); runs schema migrations on first start.
+exchange-registry:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+
+# Exchange adapter: one replica by design (its sync job schedules in-process).
+exchange-adapter:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# Keyset generator hook Job.
+exchange-keygen:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+# Front door: nginx and the handshake toolbox (idle between operator commands).
+exchange-frontdoor:
+  nginx:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+  toolbox:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+
+# OpenBao (helm/openbao): the store for the exchange's signing keys.
+openbao:
+  server:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 512Mi
+
+# External Secrets Operator (helm/external-secrets): controller, webhook and
+# cert-controller. Chart defaults set none.
+external-secrets:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  webhook:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+  certController:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+
 # ── Common services (platform) ────────────────────────────────────────────────
 # helm/common-services/ 
 kong:

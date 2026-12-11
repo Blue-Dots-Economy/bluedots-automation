@@ -1,0 +1,16 @@
+# =============================================================================
+# external-secrets umbrella — defaults
+#
+# Release external-secrets, namespace external-secrets. Resources come from
+# helm/global-resources.yaml (key `external-secrets`).
+# =============================================================================
+
+external-secrets:
+  # Pinned so the ServiceAccount is `external-secrets` whatever the release is
+  # called. scripts/openbao/openbao-configure.sh binds the OpenBao role to
+  # exactly this name and namespace, and the ClusterSecretStore names it.
+  fullnameOverride: external-secrets
+
+  # Helm installs CRDs only on first install; these are rendered as templates
+  # instead, so an upgrade of this release also upgrades them.
+  installCRDs: true

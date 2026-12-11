@@ -25,13 +25,23 @@
 --                           the api-key path for the bot that also has the `voice-dpg`
 --                           Keycloak client-credentials client; the two credentials are
 --                           independent and rotate separately.)
+--   exchange-adapter      ← EXCHANGE_ADAPTER_API_KEY (exchange adapter →
+--                           signals-search: sync answer, publish, purge.
+--                           OPTIONAL: skipped while the key is empty, so an
+--                           environment without the exchange is unaffected.
+--                           Fixed user id usr_exchange_adapter, because
+--                           signals-search needs it as EXCHANGE_ADAPTER_USER_ID
+--                           before it starts; signals-dpg's caller guard looks
+--                           the user up by the org slug `exchange-adapter`.)
 --
 -- Required psql variables:  aggregator_dpg_api_key, signals_search_api_key,
---                           raya_voice_bot_api_key
+--                           raya_voice_bot_api_key, exchange_adapter_api_key
+--                           (the last may be empty)
 -- Invoked from migrate-job.yaml as:
 --   psql -v aggregator_dpg_api_key="$AGGREGATOR_DPG_API_KEY" \
 --        -v signals_search_api_key="$SIGNALS_SEARCH_API_KEY" \
 --        -v raya_voice_bot_api_key="$RAYA_VOICE_BOT_API_KEY" \
+--        -v exchange_adapter_api_key="${EXCHANGE_ADAPTER_API_KEY:-}" \
 --        -f /sql/provision_service_users.sql
 --
 -- Requires pgcrypto (digest, gen_random_uuid), provisioned by common-services.
@@ -49,6 +59,7 @@
 SELECT set_config('signals.aggregator_dpg_api_key', :'aggregator_dpg_api_key', false);
 SELECT set_config('signals.signals_search_api_key', :'signals_search_api_key', false);
 SELECT set_config('signals.raya_voice_bot_api_key', :'raya_voice_bot_api_key', false);
+SELECT set_config('signals.exchange_adapter_api_key', :'exchange_adapter_api_key', false);
 
 DO $$
 DECLARE
@@ -62,10 +73,11 @@ DECLARE
 BEGIN
   FOR _svc IN
     SELECT * FROM (VALUES
-      ('aggregator-dpg',        'aggregator-dpg-svc@signals.local',        'signals.aggregator_dpg_api_key'),
-      ('signals-search-client', 'signals-search-client-svc@signals.local', 'signals.signals_search_api_key'),
-      ('raya-voice-bot',        'raya-voice-bot-svc@signals.local',        'signals.raya_voice_bot_api_key')
-    ) AS t(org_slug, user_email, guc)
+      ('aggregator-dpg',        'aggregator-dpg-svc@signals.local',        'signals.aggregator_dpg_api_key',   NULL,                   false),
+      ('signals-search-client', 'signals-search-client-svc@signals.local', 'signals.signals_search_api_key',   NULL,                   false),
+      ('raya-voice-bot',        'raya-voice-bot-svc@signals.local',        'signals.raya_voice_bot_api_key',   NULL,                   false),
+      ('exchange-adapter',      'exchange-adapter-svc@signals.local',      'signals.exchange_adapter_api_key', 'usr_exchange_adapter', true)
+    ) AS t(org_slug, user_email, guc, fixed_user_id, optional)
   LOOP
     -- Reset per iteration: SELECT ... INTO assigns NULL when no row matches,
     -- but being explicit keeps a future edit from leaking state across rows.
@@ -74,6 +86,9 @@ BEGIN
     _existing_key := NULL;
 
     _raw_key := current_setting(_svc.guc, true);
+    IF (_raw_key IS NULL OR _raw_key = '') AND _svc.optional THEN
+      CONTINUE;
+    END IF;
     IF _raw_key IS NULL OR _raw_key = '' THEN
       RAISE EXCEPTION '% is not set (psql variable missing)', _svc.guc;
     END IF;
@@ -97,7 +112,7 @@ BEGIN
     -- 2. user (match by email)
     SELECT id INTO _user_id FROM "user" WHERE email = _svc.user_email;
     IF _user_id IS NULL THEN
-      _user_id := 'usr_' || gen_random_uuid();
+      _user_id := coalesce(_svc.fixed_user_id, 'usr_' || gen_random_uuid());
       INSERT INTO "user" (id, email, name, email_verified, created_at, updated_at)
       VALUES (_user_id, _svc.user_email, _svc.org_slug, true, now(), now());
     END IF;
