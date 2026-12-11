@@ -202,3 +202,13 @@ variable "raya_voice_bot_api_key_length" {
     error_message = "raya_voice_bot_api_key_length must be at least 32."
   }
 }
+
+variable "exchange_adapter_api_key_length" {
+  type        = number
+  description = "Length of the exchange adapter → signals-search api key (signals EXCHANGE_ADAPTER_API_KEY). Must be >= 32; provision_service_users.sql rejects anything shorter."
+  default     = 48
+  validation {
+    condition     = var.exchange_adapter_api_key_length >= 32
+    error_message = "exchange_adapter_api_key_length must be at least 32."
+  }
+}

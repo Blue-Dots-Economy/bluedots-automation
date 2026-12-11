@@ -177,3 +177,9 @@ output "raya_voice_bot_api_key" {
   value       = random_password.raya_voice_bot_api_key.result
   sensitive   = true
 }
+
+output "exchange_adapter_api_key" {
+  description = "API key the exchange adapter sends to signals-search (signals EXCHANGE_ADAPTER_API_KEY)"
+  value       = random_password.exchange_adapter_api_key.result
+  sensitive   = true
+}

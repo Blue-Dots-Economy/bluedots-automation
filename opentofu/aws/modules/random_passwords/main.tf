@@ -184,3 +184,11 @@ resource "random_password" "raya_voice_bot_api_key" {
   length  = var.raya_voice_bot_api_key_length
   special = false
 }
+
+# Raw api key the exchange adapter sends to signals-search (sync answer,
+# publish, purge) as x-api-key, as the `exchange-adapter` service user. Same
+# seeding path as the keys above (provision_service_users.sql).
+resource "random_password" "exchange_adapter_api_key" {
+  length  = var.exchange_adapter_api_key_length
+  special = false
+}

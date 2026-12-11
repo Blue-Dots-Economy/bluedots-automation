@@ -113,11 +113,14 @@ dependency "random_passwords" {
     signals_notification_secret          = "00000000000000000000000000000004"
     signals_search_api_key               = "dummy-signals-search-api-key-00000000000000"
     raya_voice_bot_api_key               = "dummy-raya-voice-bot-api-key-0000000000000000"
+    exchange_adapter_api_key             = "dummy-exchange-adapter-api-key-00000000000000"
     signals_instance_shared_secret       = "000000000000000000000000000000000000000000000000000000000000000d"
 
     aggregator_postgres_password            = "0000000000000000000000000000000000000000000000000000000000000006"
     keycloak_postgres_password              = "000000000000000000000000000000000000000000000000000000000000000f"
-    registry_postgres_password              = "0000000000000000000000000000000000000000000000000000000000000019"
+    # Empty, not a dummy: an apply before random_passwords has this output then
+    # fails in the charts' empty-password guards instead of shipping a placeholder.
+    registry_postgres_password              = ""
     signals_api_client_secret               = "0000000000000000000000000000000000000000000000000000000000000010"
     signalstack_client_secret               = "0000000000000000000000000000000000000000000000000000000000000011"
     voice_dpg_signals_secret                = "0000000000000000000000000000000000000000000000000000000000000012"
@@ -169,6 +172,7 @@ inputs = {
   signals_notification_secret          = dependency.random_passwords.outputs.signals_notification_secret
   signals_search_api_key               = dependency.random_passwords.outputs.signals_search_api_key
   raya_voice_bot_api_key               = dependency.random_passwords.outputs.raya_voice_bot_api_key
+  exchange_adapter_api_key             = dependency.random_passwords.outputs.exchange_adapter_api_key
   signals_instance_shared_secret       = dependency.random_passwords.outputs.signals_instance_shared_secret
 
   aggregator_postgres_password            = dependency.random_passwords.outputs.aggregator_postgres_password
