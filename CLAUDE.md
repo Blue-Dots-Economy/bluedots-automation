@@ -97,6 +97,7 @@ Release name and namespace **match the directory name**. Only the Helm **chart n
 | `helm/signals/`        | `dpg`            | `signals`         | `signals`         | Signals stack (api, ui, notification-service, search) |
 | `helm/aggregator/`     | `aggregator-dpg` | `aggregator`      | `aggregator`      | Aggregator portal (web/BFF, api, worker) — Keycloak moved to its own release |
 | `helm/campaign-manager/` | `campaign-manager` | `campaign-manager` | `campaign-manager` | Campaign Manager (app, raya-sync, platform-sync), **off by default** (`_campaign_manager_enabled`). See `helm/campaign-manager/README.md` |
+| `helm/sunbird-rc/`     | `sunbird-rc`     | `sunbird-rc`      | `sunbird-rc`      | Sunbird RC identity service + Vault for profile verification, **off by default** (`_sunbird_rc_enabled`). Installed **without `--wait`**; never delete its namespace. See `helm/sunbird-rc/README.md` |
 
 Namespaces / releases / values-file paths are overridable via env vars (`CS_NS`, `SIGNALS_NS`, `CS_REL`, `GLOBAL_VALUES`, …) — see [docs/deployment_guide.md → Command reference](docs/deployment_guide.md#command-reference).
 
@@ -139,11 +140,12 @@ bash install.sh apply_tf_bastion         # bring up just the bastion (ignores ba
 ```bash
 # images are public by default; for private ones:
 export IMAGES_PUBLIC=false                # and export GHCR_PAT=ghp_xxx
-bash install.sh deploy_all_services       # preflight → ns+secrets → monitoring → common-services → keycloak → signals → aggregator → fix_acme_issuer_uri
+bash install.sh deploy_all_services       # preflight → ns+secrets → monitoring → common-services → keycloak → sunbird-rc → signals → aggregator → fix_acme_issuer_uri
 bash install.sh create_namespaces_and_secrets   # namespaces + ghcr-pull secret in each
 bash install.sh deploy_monitoring
 bash install.sh deploy_common_services    # applies Kong CRDs first, then helm --wait
 bash install.sh deploy_keycloak           # shared realm, into the common-services ns
+bash install.sh deploy_sunbird_rc         # identity service + Vault (renders nothing unless _sunbird_rc_enabled)
 bash install.sh deploy_signals
 bash install.sh deploy_aggregator
 bash install.sh cleanup_all_services      # DESTRUCTIVE: deletes namespaces incl. Postgres/Redis PVCs

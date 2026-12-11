@@ -90,6 +90,10 @@ resource "random_id" "notification_postgres_password" {
   byte_length = var.notification_postgres_password_bytes
 }
 
+resource "random_id" "identity_postgres_password" {
+  byte_length = var.identity_postgres_password_bytes
+}
+
 # `signals-api` confidential client. Feeds the realm render in the keycloak
 # release AND signals' KEYCLOAK_API_CLIENT_SECRET — must be one value.
 resource "random_id" "signals_api_client_secret" {

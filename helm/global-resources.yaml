@@ -319,3 +319,21 @@ ingress-nginx:
         cpu: 100m
         memory: 90Mi
       # limits: not set — matches ingress-nginx chart default
+
+identity-service:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+vault:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

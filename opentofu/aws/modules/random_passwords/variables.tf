@@ -102,6 +102,12 @@ variable "notification_postgres_password_bytes" {
   default     = 32
 }
 
+variable "identity_postgres_password_bytes" {
+  description = "Bytes of entropy for the Sunbird RC identity service's Postgres role password (hex-encoded, so URL/YAML safe)."
+  type        = number
+  default     = 32
+}
+
 variable "signals_api_client_secret_bytes" {
   type    = number
   default = 32

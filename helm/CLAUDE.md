@@ -275,6 +275,16 @@ same Alertmanager. They match log text: the voice bot alert keys on the aggregat
 `"finding":"voice_bots_dropped"` and the load alert on `network-config.load` with
 `"status":"failure"`. Renaming either silently stops them; promtool does not cover them.
 
+## Sunbird RC (identity service + Vault)
+
+`helm/sunbird-rc/` vendors two subcharts **unchanged** from the Sunbird RC team (`charts/vault`, `charts/identity-service`); our additions live in the umbrella `templates/`. Three things that are easy to get wrong:
+
+- **`deploy_sunbird_rc` must not use `--wait`.** Vault's setup Job is a post-install hook that writes the `vault-token` Secret; the identity service is not Ready until then. With `--wait` Helm waits for Ready before running hooks, so the release deadlocks (the same shape as the Keycloak note above). The function installs, then runs `rollout status`.
+- **Never delete the `sunbird-rc` namespace.** The setup Job creates `vault-keys` (unseal keys + root token) with kubectl, not Helm, so it survives `helm uninstall` but not a namespace delete, and without it Vault's data can never be unsealed. `destroy_sunbird_rc` is uninstall-only, like `destroy_keycloak`.
+- **`global.sunbird.web_did_base_url` is `https://<host>[:port]`, no path.** The Sunbird example adds `/identity-service`; that would make every DID `did:web:<host>:identity-service:<org>`, which the aggregator and Signals reject. The umbrella template fails the render on any other form.
+
+The `identity` role and database come from the common-services `postgresBootstrap` Job (`postgresBootstrap.identityRole`, switched by the same `_sunbird_rc_enabled` anchor), with the password from `random_passwords` (`credentials.identityPassword` == `global.db.password`).
+
 ## Cluster Autoscaler (#1.6)
 
 `common-services/templates/cluster-autoscaler.yaml` (first-party, not a vendored subchart) ships the Kubernetes Cluster Autoscaler as SA + cluster-wide RBAC + Deployment, gated by `clusterAutoscaler.enabled` (**default OFF**). It scales the EKS managed node group's ASG between the OpenTofu `node_count_min`/`node_count_max` (raised to **2 / 6** via the `_eks_node_count_min`/`_eks_node_count_max` anchors in `opentofu/aws/template/global-values.yaml` — was 1 / 2, which left no headroom; `_common/eks.hcl` reads these anchors directly, so the module defaults in `modules/eks/variables.tf` are shadowed under Terragrunt and were a no-op) via ASG auto-discovery (`--node-group-auto-discovery=asg:tag=k8s.io/cluster-autoscaler/enabled,...`; the node group carries those discovery tags, and EKS propagates them to the ASG). AWS access is **IRSA**, not node creds: `modules/eks/main.tf` adds a `cluster_autoscaler_irsa` role (scoped `attach_cluster_autoscaler_policy`, bound to `common-services:cluster-autoscaler`) and exports **`cluster_autoscaler_role_arn`**.

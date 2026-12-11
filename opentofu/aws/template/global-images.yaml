@@ -172,3 +172,17 @@ ingress-nginx:
 # refs must stay in lockstep with .github/dhi-mirror-images.txt, which is what
 # CI checks and what the mirror workflow actually copies. A per-env override
 # here would silently escape that check and deploy an unmirrored ref.
+
+identity-service:
+  image:
+    repository: ghcr.io/sunbird-rc/sunbird-rc-identity-service
+    tag: "v2.1.0.1"
+    pullPolicy: IfNotPresent
+
+vault:
+  image:
+    repository: hashicorp/vault
+    tag: "1.13.3"
+    pullPolicy: IfNotPresent
+  setup:
+    kubectlImage: alpine/k8s:1.36.6
