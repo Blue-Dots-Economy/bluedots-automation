@@ -126,7 +126,7 @@ dependency "random_passwords" {
     signals_redis_password               = "00000000000000000000000000000002"
     signals_auth_secret                  = "00000000000000000000000000000003"
     signals_pii_key                      = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-    signals_verification_hash_key        = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    signals_verification_hash_key        = ""
     signals_notification_secret          = "00000000000000000000000000000004"
     ns_admin_secret                      = ""
     signals_search_api_key               = "dummy-signals-search-api-key-00000000000000"
