@@ -1109,7 +1109,9 @@ function lint() {
     helm lint "$ESO_DIR"
     helm lint "$BAO_DIR"
     # Same secret guard as the aggregator: no real registry password at lint time.
-    helm lint "$EX_DIR" --set global.existingSecret=lint-only
+    helm lint "$EX_DIR" --set global.existingSecret=lint-only -f "$GLOBAL_IMAGES" \
+        --set global.exchange.exchangeId=lint-only.invalid \
+        --set exchange-frontdoor.toolbox.image.tag=lint-only
 }
 
 # helm --dry-run all 6 charts against the current cluster (renders + server-side checks,
