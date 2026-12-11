@@ -35,9 +35,6 @@ opentofu/aws/**/global-secrets.yaml
 # committed helm/**/templates/secrets.yaml files.
 opentofu/aws/**/secrets.yaml
 !opentofu/aws/**/secrets.example.yaml
-# Working copy of the exchange's OpenBao secrets (scripts/openbao/manage-secrets.py).
-# OpenBao is the source of truth; this holds private keys -- never commit.
-opentofu/aws/**/openbao-secrets.yaml
 opentofu/aws/**/tf.sh
 
 # Editor / OS junk

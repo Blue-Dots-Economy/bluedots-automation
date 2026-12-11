@@ -55,7 +55,7 @@ done
 [[ -n "$env" ]] || { echo "--env is required (the <env> directory name under opentofu/aws/)" >&2; exit 2; }
 
 # The token goes over stdin, never argv: exec arguments are part of the request
-# URL, so they reach the API server audit log. Same helper as manage-secrets.py.
+# URL, so they reach the API server audit log.
 # bao_in is for commands that also read stdin (`policy write -`); the token is
 # the first line, the rest is passed through.
 _bao_exec() {
@@ -190,6 +190,5 @@ bao write "auth/kubernetes/role/bluedots-${env}-operator" \
   token_ttl=15m \
   token_max_ttl=15m >/dev/null
 
-echo "done. Write secrets with a short-lived operator token, not the root token:"
+echo "done. For writes after this, use a short-lived operator token, not the root token:"
 echo "  export BAO_TOKEN=\"\$(./scripts/openbao/openbao-login.sh --env ${env})\""
-echo "  ./scripts/openbao/manage-secrets.py push --env ${env}"

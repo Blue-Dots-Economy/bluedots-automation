@@ -67,6 +67,10 @@ openbao:
             - namespaceSelector:
                 matchLabels:
                   kubernetes.io/metadata.name: external-secrets
+            # The adapter, keygen Job and handshake toolbox (AppRole logins).
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: exchange
             - podSelector: {}
           ports:
             - port: 8200

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Prints a short-lived OpenBao token with write on secret/bluedots/<env>/*, for
-# manage-secrets.py and resolve-key-ids.sh. Use it instead of the root token:
+# Prints a short-lived OpenBao token with write on secret/bluedots/<env>/*. Use
+# it instead of the root token:
 #
 #   export BAO_TOKEN="$(./scripts/openbao/openbao-login.sh --env dev)"
 #
