@@ -71,6 +71,13 @@ exchange-registry:
 
   envConfig:
     swagger_title: Blue Dots Exchange Registry
+    # v2.1.0's application.yml has no default for these, so startup fails on
+    # the unresolved placeholder even with search on Postgres and auth off.
+    elastic_search_password: ""
+    sunbird_keycloak_user_password: ""
+    sunbird_sso_publickey: ""
+    sunbird_sso_realm: ""
+    sunbird_sso_url: ""
 
 # -----------------------------------------------------------------------------
 # Registry seed — writes this exchange's Participant record (and the exchanges
