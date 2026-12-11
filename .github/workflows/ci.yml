@@ -71,7 +71,11 @@ jobs:
                 ;;
               exchange)
                 # Same guard: the registry's Postgres password is generated.
-                helm lint "helm/$chart" --set global.existingSecret=ci-smoke
+                # The exchange id and the adapter's image tag are per
+                # environment, with no chart default.
+                helm lint "helm/$chart" --set global.existingSecret=ci-smoke \
+                  -f opentofu/aws/template/global-images.yaml \
+                  --set global.exchange.exchangeId=ci-smoke.invalid
                 ;;
               *)
                 helm lint "helm/$chart"
@@ -127,7 +131,9 @@ jobs:
                 ;;
               exchange)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  --set global.existingSecret=ci-smoke >/dev/null
+                  -f opentofu/aws/template/global-images.yaml \
+                  --set global.existingSecret=ci-smoke \
+                  --set global.exchange.exchangeId=ci-smoke.invalid >/dev/null
                 ;;
               *)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml >/dev/null
@@ -292,8 +298,9 @@ jobs:
       # So: every rendered image must be either on the mirror, explicitly
       # exempted with a reason in .github/dhi-exempt-images.txt, or one of our
       # OWN app images (signals/aggregator/keycloak's own `image:` values, and
-      # opa-envoy, built on a DHI base from dockerfiles/opa-envoy here) —
-      # those are already built from a DHI base in their own repo's CI, a
+      # opa-envoy, built on a DHI base from dockerfiles/opa-envoy here; the
+      # exchange-adapter is ours too, on a Chainguard wolfi base) —
+      # those are already built from a hardened base in their own repo's CI, a
       # separate provenance chain this check has no visibility into and isn't
       # meant to police. What this check actually guards against is a VENDORED
       # SUBCHART quietly adding a new third-party container, which is a
@@ -311,7 +318,7 @@ jobs:
           grep -vE '^[[:space:]]*(#|$)' .github/dhi-exempt-images.txt \
             | tr -d '[:blank:]' | sort -u > /tmp/exempt.txt
 
-          own_app_images='^ghcr\.io/blue-dots-economy/(signals-dpg/|signals-search|notification-service|tei-bge-m3|aggregator-dpg/|keycloak-server|opa-envoy)'
+          own_app_images='^ghcr\.io/blue-dots-economy/(signals-dpg/|signals-search|notification-service|tei-bge-m3|aggregator-dpg/|keycloak-server|opa-envoy|exchange-adapter)'
 
           # Anything neither mirrored, exempted, nor one of our own app images.
           unexpected=$(grep -v '^ghcr\.io/blue-dots-economy/dhi/' /tmp/all-images.txt \

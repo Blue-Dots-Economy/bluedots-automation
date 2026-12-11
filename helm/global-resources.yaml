@@ -237,6 +237,26 @@ exchange-registry:
       cpu: "1"
       memory: 2Gi
 
+# Exchange adapter: one replica by design (its sync job schedules in-process).
+exchange-adapter:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# Keyset generator hook Job.
+exchange-keygen:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
 # OpenBao (helm/openbao): the store for the exchange's signing keys.
 openbao:
   server:

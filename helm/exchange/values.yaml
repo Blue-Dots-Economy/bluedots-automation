@@ -30,6 +30,11 @@ secrets:
   # postgres-bootstrap Job. Distinct key name: the `secrets:` root is shared
   # with the aggregator and keycloak charts.
   exchangeRegistryPostgresPassword: ""
+  # The shared Redis password (same root key the aggregator reads), for the
+  # adapter's registry lookup cache.
+  redisPassword: ""
+  # The adapter's signals-search api key (the exchange-adapter service user).
+  exchangeAdapterApiKey: ""
 
 # -----------------------------------------------------------------------------
 # Sunbird RC registry — one per exchange, no auth, shared Postgres.
@@ -81,3 +86,16 @@ exchange-registry:
     # A removed exchange can be admitted again only if its record is really
     # deleted (R1.1 K27); a soft delete keeps the unique index.
     hard_delete_enabled: "true"
+
+# -----------------------------------------------------------------------------
+# Exchange adapter: receiver, caller, the sync job. Config from global.exchange.
+# -----------------------------------------------------------------------------
+exchange-adapter:
+  # Resource names become <release>-adapter (exchange-adapter).
+  nameOverride: adapter
+
+# Keyset generator: a pre-install/pre-upgrade hook Job on the adapter image.
+exchange-keygen:
+  enabled: true
+  credentialsSecret: exchange-keygen-vault
+  resources: {}            # set in helm/global-resources.yaml
