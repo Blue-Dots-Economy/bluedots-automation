@@ -41,4 +41,3 @@ kong:3.9.3
 # upstream images today, exempted in dhi-exempt-images.txt until checked here.
 openbao
 external-secrets
-python

@@ -170,6 +170,48 @@
             "pattern": "^https://(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9.:-]*(/[A-Za-z0-9._~%-]+)*/?$"
           }
         },
+        "schemaMappings": {
+          "description": "How the peer's records are stored here: per pack, our pack and the mapping into it. A pack without an entry is stored as is.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/definitions/SchemaMapping"
+          }
+        },
+        "osid": {},
+        "osCreatedAt": {},
+        "osUpdatedAt": {},
+        "osCreatedBy": {},
+        "osUpdatedBy": {}
+      }
+    },
+    "SchemaMapping": {
+      "description": "One of the peer's packs, the pack of ours its records are stored as, and the mapping between them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaPack",
+        "mapTo"
+      ],
+      "properties": {
+        "schemaPack": {
+          "description": "The peer's pack URL, one of schemaPacks.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9.:-]*(/[A-Za-z0-9._~%-]+)*/?$"
+        },
+        "mapTo": {
+          "description": "Our pack URL the records are stored as.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9.:-]*(/[A-Za-z0-9._~%-]+)*/?$"
+        },
+        "mapping": {
+          "description": "The mapping file, a JSONata mapping in the jsonmapper format. Absent: stored unchanged.",
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^https://(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9.:-]*(/[A-Za-z0-9._~%-]+)*/?$"
+        },
         "osid": {},
         "osCreatedAt": {},
         "osUpdatedAt": {},

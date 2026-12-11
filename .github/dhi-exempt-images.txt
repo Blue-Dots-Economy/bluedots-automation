@@ -79,8 +79,6 @@ quay.io/openbao/openbao:2.6.3
 oci.external-secrets.io/external-secrets/external-secrets:v0.10.7
 # Sunbird RC registry: a third-party application image, like kong.
 ghcr.io/sunbird-rc/sunbird-rc-core:v2.1.0
-# registry-seed: a one-shot Job running a stdlib-only Python script; serves nothing.
-docker.io/python:3.13-slim
 # The registry's wait-for-database init container and its `helm test` pod.
 # dhi/busybox:1.38-alpine is already on the mirror and could replace it.
 docker.io/busybox:1.37

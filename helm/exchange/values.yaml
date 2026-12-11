@@ -78,25 +78,6 @@ exchange-registry:
     sunbird_sso_publickey: ""
     sunbird_sso_realm: ""
     sunbird_sso_url: ""
-
-# -----------------------------------------------------------------------------
-# Registry seed — writes this exchange's Participant record (and the exchanges
-# it admits) into the registry above. A plain Job whose name carries a checksum
-# of the seed document, so `helm upgrade` re-runs it and every write checks
-# first. The registry is append-only: a record seeded with a wrong public key
-# cannot be corrected, only abandoned under a new id.
-# -----------------------------------------------------------------------------
-exchange-registry-seed:
-  nameOverride: registry-seed
-
-  registry:
-    # The registry Service in this release.
-    url: http://exchange-registry:8081
-
-  authenticationEnabled: false
-
-  # Filled per environment once the exchange's keys exist in OpenBao:
-  #   - participantId, baseUrl (the public receiver address), signingPublicKey
-  #     (bare base64, no `base64:` label).
-  # Empty seeds nothing.
-  adapters: []
+    # A removed exchange can be admitted again only if its record is really
+    # deleted (R1.1 K27); a soft delete keeps the unique index.
+    hard_delete_enabled: "true"

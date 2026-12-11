@@ -6,7 +6,7 @@
 #   helm/common-services/ → postgresql, redis, ingress-nginx, cert-manager
 #   helm/signals/         → api, ui, notification-service, match-score, search, search-embeddings
 #   helm/aggregator/      → aggregator-api, web, worker, keycloak
-#   helm/exchange/        → exchange-registry, exchange-registry-seed
+#   helm/exchange/        → exchange-registry
 #
 # Note: aggregator's api subchart carries the alias "aggregator-api" (Chart.yaml)
 # to avoid collision with signals' api key in this shared file.
@@ -140,13 +140,6 @@ exchange-registry:
     registry: ghcr.io
     repository: sunbird-rc/sunbird-rc-core
     tag: "v2.1.0"
-    pullPolicy: IfNotPresent
-
-exchange-registry-seed:
-  image:
-    registry: docker.io
-    repository: python
-    tag: "3.13-slim"
     pullPolicy: IfNotPresent
 
 # ── Common services (platform) ───────────────────────────────────────────────
