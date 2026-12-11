@@ -31,8 +31,8 @@ serviceAccount:
 
 job:
   # Two retries. The usual first-run failure is the registry not being up yet,
-  # which the script already waits two minutes for, so more retries mostly
-  # repeat a real error.
+  # which the script already waits registry.waitSeconds for, so more retries
+  # mostly repeat a real error.
   backoffLimit: 2
   # Kept after completion by default: the osids are in its log, and they are the
   # output of this chart. Set a duration once you have recorded them.
@@ -45,6 +45,9 @@ registry:
   # In-cluster URL of the registry service, e.g.
   # http://registry.registry.svc.cluster.local:8081
   url: ""
+  # How long to wait for the registry to answer. Longer than its startupProbe
+  # (about 5 minutes): a first start runs the schema migrations.
+  waitSeconds: 600
 
 # Whether the REGISTRY checks a token. Must match the registry chart's own
 # authenticationEnabled: with it false the Job writes without one, and the

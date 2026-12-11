@@ -128,6 +128,7 @@ rather than written out whole.
 {{- end }}
 {{- $doc := dict
       "registryUrl" .Values.registry.url
+      "registryWaitSeconds" .Values.registry.waitSeconds
       "authenticationEnabled" .Values.authenticationEnabled
       "keycloak" (dict "url" .Values.keycloak.url "realm" .Values.keycloak.realm "clientId" .Values.keycloak.clientId "username" .Values.seedUser.username)
       "adapters" .Values.adapters

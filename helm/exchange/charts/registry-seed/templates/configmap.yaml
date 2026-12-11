@@ -105,13 +105,14 @@ data:
 
 
     def wait_for_registry():
-        for _ in range(60):
+        wait = int(DOC.get("registryWaitSeconds") or 120)
+        for _ in range(max(1, wait // 2)):
             try:
                 search("Participant", {})
                 return
             except Exception:
                 time.sleep(2)
-        sys.exit(f"seed: {REGISTRY} did not answer a search in two minutes")
+        sys.exit(f"seed: {REGISTRY} did not answer a search in {wait} seconds")
 
 
     def ensure(entity, key, value, payload, bearer, label):
@@ -157,6 +158,9 @@ data:
 
 
     def main():
+        if not any(DOC.get(k) for k in ("adapters", "upstreams", "bindings", "schemas")):
+            print("seed: nothing to seed")
+            return
         wait_for_registry()
         # No token when the registry runs with authentication off: there is
         # nothing to check it, and asking Keycloak for one means a Keycloak.
