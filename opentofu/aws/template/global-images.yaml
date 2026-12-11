@@ -151,6 +151,22 @@ exchange-adapter:
     tag: "v0.0.1-exchange-test"
     pullPolicy: IfNotPresent
 
+# Front door: nginx (unprivileged image, port 8080) and the handshake toolbox
+# (exchange-adapter deploy/exchange/federation/Dockerfile, published by its CI).
+exchange-frontdoor:
+  nginx:
+    image:
+      registry: docker.io
+      repository: nginxinc/nginx-unprivileged
+      tag: "1.27-alpine"
+      pullPolicy: IfNotPresent
+  toolbox:
+    image:
+      registry: ghcr.io
+      repository: blue-dots-economy/exchange-toolbox
+      tag: ""                    # set once exchange-adapter CI publishes it
+      pullPolicy: IfNotPresent
+
 # ── Common services (platform) ───────────────────────────────────────────────
 
 postgresql:

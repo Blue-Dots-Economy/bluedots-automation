@@ -75,7 +75,8 @@ jobs:
                 # environment, with no chart default.
                 helm lint "helm/$chart" --set global.existingSecret=ci-smoke \
                   -f opentofu/aws/template/global-images.yaml \
-                  --set global.exchange.exchangeId=ci-smoke.invalid
+                  --set global.exchange.exchangeId=ci-smoke.invalid \
+                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke
                 ;;
               *)
                 helm lint "helm/$chart"
@@ -133,7 +134,8 @@ jobs:
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
                   -f opentofu/aws/template/global-images.yaml \
                   --set global.existingSecret=ci-smoke \
-                  --set global.exchange.exchangeId=ci-smoke.invalid >/dev/null
+                  --set global.exchange.exchangeId=ci-smoke.invalid \
+                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke >/dev/null
                 ;;
               *)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml >/dev/null
@@ -239,6 +241,7 @@ jobs:
                   -f opentofu/aws/template/global-images.yaml \
                   -f opentofu/aws/template/global-values.yaml \
                   --set global.existingSecret=ci-smoke \
+                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke \
                   >> /tmp/all-rendered.yaml
                 ;;
               *)
@@ -318,7 +321,7 @@ jobs:
           grep -vE '^[[:space:]]*(#|$)' .github/dhi-exempt-images.txt \
             | tr -d '[:blank:]' | sort -u > /tmp/exempt.txt
 
-          own_app_images='^ghcr\.io/blue-dots-economy/(signals-dpg/|signals-search|notification-service|tei-bge-m3|aggregator-dpg/|keycloak-server|opa-envoy|exchange-adapter)'
+          own_app_images='^ghcr\.io/blue-dots-economy/(signals-dpg/|signals-search|notification-service|tei-bge-m3|aggregator-dpg/|keycloak-server|opa-envoy|exchange-adapter|exchange-toolbox)'
 
           # Anything neither mirrored, exempted, nor one of our own app images.
           unexpected=$(grep -v '^ghcr\.io/blue-dots-economy/dhi/' /tmp/all-images.txt \

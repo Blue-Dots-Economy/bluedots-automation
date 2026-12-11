@@ -99,3 +99,41 @@ exchange-keygen:
   enabled: true
   credentialsSecret: exchange-keygen-vault
   resources: {}            # set in helm/global-resources.yaml
+
+# -----------------------------------------------------------------------------
+# Front door: nginx + the handshake toolbox, on the exchange host (the exchange
+# id). Images in global-images.yaml, resources in helm/global-resources.yaml.
+# -----------------------------------------------------------------------------
+exchange-frontdoor:
+  enabled: true
+  ingress:
+    enabled: true
+    className: kong
+    clusterIssuer: letsencrypt-prod
+    tlsSecret: exchange-frontdoor-tls
+    plugin: rl-exchange          # KongClusterPlugin tier (common-services)
+    forceSSLRedirect: true
+    httpsRedirectStatusCode: 308
+    hsts:
+      enabled: true
+      maxAge: 31536000
+      includeSubDomains: false
+      preload: false
+  persistence:
+    size: 1Gi
+    storageClass: ""             # cluster default (gp3)
+  nginx:
+    image: {}
+    resources: {}
+  toolbox:
+    # Off only until the toolbox image is published; nginx then serves
+    # /discover but no documents.
+    enabled: true
+    operatingProfile: BlueDots/v0.1
+    image: {}
+    resources: {}
+  # Mapping files served at /mappings/<peerId>/<file>:
+  #   <peerId>:
+  #     job_posting_1.0.yaml: |
+  #       ...
+  mappings: {}

@@ -79,6 +79,9 @@ quay.io/openbao/openbao:2.6.3
 oci.external-secrets.io/external-secrets/external-secrets:v0.10.7
 # Sunbird RC registry: a third-party application image, like kong.
 ghcr.io/sunbird-rc/sunbird-rc-core:v2.1.0
+# Exchange front door: nginx serving static files and one proxied path; the
+# unprivileged variant runs as uid 101 on 8080. No DHI nginx on the mirror yet.
+docker.io/nginxinc/nginx-unprivileged:1.27-alpine
 # The registry's wait-for-database init container and its `helm test` pod.
 # dhi/busybox:1.38-alpine is already on the mirror and could replace it.
 docker.io/busybox:1.37

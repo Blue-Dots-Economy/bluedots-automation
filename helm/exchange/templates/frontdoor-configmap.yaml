@@ -1,0 +1,34 @@
+{{- $fd := index .Values "exchange-frontdoor" -}}
+{{- if $fd.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "frontdoor.fullname" . }}-nginx
+  labels:
+    {{- include "frontdoor.labels" . | nindent 4 }}
+data:
+  default.conf: |
+    {{- include "frontdoor.nginxConf" . | nindent 4 }}
+  # A separate file in the source because the server block went through
+  # envsubst there; these $ names are nginx's own.
+  headers.inc: |
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+---
+# Served at /mappings/<peerId>/<file>: exchange-frontdoor.mappings.<peerId>.<file>.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "frontdoor.fullname" . }}-mappings
+  labels:
+    {{- include "frontdoor.labels" . | nindent 4 }}
+data:
+  {{- range $peer, $files := ($fd.mappings | default dict) }}
+  {{- range $file, $content := $files }}
+  {{ printf "%s__%s" $peer $file }}: |
+    {{- $content | nindent 4 }}
+  {{- end }}
+  {{- end }}
+{{- end }}

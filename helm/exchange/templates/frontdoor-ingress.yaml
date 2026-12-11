@@ -1,0 +1,78 @@
+{{- /*
+The exchange's public surface (R1.7 W8, C89): only the four contract paths on
+the exchange host. Everything else on the host reaches nothing; the adapter's
+caller and /crawl/ stay cluster-only. Force-SSL, HSTS and a rate-limit tier
+as every Kong Ingress here (helm/CLAUDE.md). 308 rather than 301: /discover is
+a POST, which a 301 lets clients replay as a GET.
+*/ -}}
+{{- $fd := index .Values "exchange-frontdoor" -}}
+{{- if and $fd.enabled $fd.ingress.enabled }}
+{{- $id := include "frontdoor.exchangeId" . -}}
+{{- $ing := $fd.ingress -}}
+{{- $isKong := eq $ing.className "kong" -}}
+{{- if and $isKong $ing.forceSSLRedirect }}
+{{- if not (has ($ing.httpsRedirectStatusCode | int) (list 426 301 302 307 308)) }}
+{{- fail (printf "exchange-frontdoor.ingress.httpsRedirectStatusCode must be one of 426/301/302/307/308, got %v" $ing.httpsRedirectStatusCode) }}
+{{- end }}
+{{- end }}
+{{- $plugins := list -}}
+{{- if $ing.plugin }}{{ $plugins = append $plugins $ing.plugin }}{{ end -}}
+{{- if and $isKong $ing.hsts.enabled }}{{ $plugins = append $plugins (printf "%s-hsts" (include "frontdoor.fullname" .)) }}{{ end -}}
+{{- if and $isKong $ing.hsts.enabled }}
+apiVersion: configuration.konghq.com/v1
+kind: KongPlugin
+metadata:
+  name: {{ include "frontdoor.fullname" . }}-hsts
+  labels:
+    {{- include "frontdoor.labels" . | nindent 4 }}
+plugin: response-transformer
+config:
+  add:
+    headers:
+      - {{ printf "Strict-Transport-Security:max-age=%d%s%s" ($ing.hsts.maxAge | int) (ternary "; includeSubDomains" "" $ing.hsts.includeSubDomains) (ternary "; preload" "" $ing.hsts.preload) | quote }}
+---
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "frontdoor.fullname" . }}
+  labels:
+    {{- include "frontdoor.labels" . | nindent 4 }}
+  annotations:
+    {{- with $ing.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ . | quote }}
+    {{- end }}
+    {{- if $plugins }}
+    konghq.com/plugins: {{ join "," $plugins | quote }}
+    {{- end }}
+    {{- if and $isKong $ing.forceSSLRedirect }}
+    konghq.com/protocols: "https"
+    konghq.com/https-redirect-status-code: {{ $ing.httpsRedirectStatusCode | int | quote }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $ing.className }}
+  tls:
+    - hosts:
+        - {{ $id | quote }}
+      secretName: {{ $ing.tlsSecret }}
+  rules:
+    - host: {{ $id | quote }}
+      http:
+        paths:
+          {{- range list "/.well-known/" "/schemas/" "/mappings/" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "frontdoor.fullname" $ }}
+                port:
+                  name: http
+          {{- end }}
+          - path: /discover
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "frontdoor.fullname" . }}
+                port:
+                  name: http
+{{- end }}

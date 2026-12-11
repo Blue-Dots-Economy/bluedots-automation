@@ -183,6 +183,8 @@ kong:
     rl-signals-ui:   { minute: 3000 }    # / — SPA loads burst many requests, so high
     # monitoring
     rl-monitoring:   { minute: 3000 }     # /monitoring (Grafana) — dashboards burst many panel queries
+    # exchange
+    rl-exchange:     { minute: 600 }      # exchange front door — published documents and signed /discover from other exchanges
 
   # Shared Redis backing the counters (policy: redis) so the limit stays correct
   # across Kong replicas. host/port point at the common-services Redis; the
