@@ -46,6 +46,14 @@ resource "random_id" "signals_pii_key" {
   byte_length = var.signals_pii_key_bytes
 }
 
+resource "random_id" "signals_verification_hash_key" {
+  byte_length = var.signals_verification_hash_key_bytes
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 resource "random_id" "signals_notification_secret" {
   byte_length = var.signals_notification_secret_bytes
 }

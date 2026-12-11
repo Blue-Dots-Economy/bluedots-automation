@@ -127,6 +127,8 @@ _signals_served_domains: &signals_served_domains "blue_dot/provider,blue_dot/see
 _keycloak_realm: &keycloak_realm "bluedots"
 
 _network: &network "blue_dot"
+_sunbird_rc_url: &sunbird_rc_url ""
+_verification_did_host: &verification_did_host ""
 _brand: &brand ""
 
 # Which state's college/institute list backs the UI's reference-autocomplete
@@ -469,6 +471,11 @@ global:
   # the browser that generated them and fail for everyone else.
   signalsUiUrls: *signals_ui_urls
 
+  credentialService: ""
+  sunbirdRc:
+    url: *sunbird_rc_url
+    didHost: *verification_did_host
+
   signalstackBaseUrl: 'http://signals-api.signals.svc.cluster.local:2742'
   signalstack:
     # Set after signals is deployed. Several service orgs share type
@@ -740,6 +747,8 @@ api:
     PHONE_COUNTRIES: *phone_countries       # see _phone_countries above; a bad entry stops the api
     MARKERS_MAX_LIMIT: "25000"              # most map listings per request; keep it above ui VITE_MAP_MARKER_CAP
     MAP_PROVIDER: *map_provider             # see _map_provider above
+    VERIFICATION_DID_HOST: *verification_did_host
+    VERIFICATION_DID_FETCH_BASE_URL: ""
   postgres:
     host: common-services-postgresql.common-services.svc.cluster.local
   redis:
