@@ -1,0 +1,34 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/sunbird-rc/sunbird-rc-identity-service
+  pullPolicy: IfNotPresent
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 3332
+
+vaultToken:
+  secretName: vault-token
+  key: VAULT_TOKEN
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+  path: /identity-service(/|$)(.*)
+  pathType: ImplementationSpecific
+  tls: []
+
+extraEnv: {}
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

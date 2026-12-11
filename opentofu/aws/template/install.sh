@@ -121,6 +121,7 @@ AGG_NS="${AGG_NS:-aggregator}"
 MON_NS="${MON_NS:-monitoring}"
 CM_NS="${CM_NS:-campaign-manager}"
 S3E_NS="${S3E_NS:-s3-export}"
+SB_NS="${SB_NS:-sunbird-rc}"
 # Keycloak is a shared common service: its own RELEASE, but it lives in the
 # common-services NAMESPACE (deliberate exception to the dir==ns convention).
 KC_NS="${KC_NS:-$CS_NS}"
@@ -133,6 +134,7 @@ MON_REL="${MON_REL:-monitoring}"
 KC_REL="${KC_REL:-keycloak}"
 CM_REL="${CM_REL:-campaign-manager}"
 S3E_REL="${S3E_REL:-s3-export}"
+SB_REL="${SB_REL:-sunbird-rc}"
 S3E_PULL_SECRET="${S3E_PULL_SECRET:-s3-export-pull}"
 
 # Chart directories.
@@ -143,6 +145,7 @@ MON_DIR="$REPO_ROOT/helm/monitoring"
 KC_DIR="$REPO_ROOT/helm/keycloak"
 CM_DIR="$REPO_ROOT/helm/campaign-manager"
 S3E_DIR="$REPO_ROOT/helm/s3-export"
+SB_DIR="$REPO_ROOT/helm/sunbird-rc"
 
 # Resource overrides (replica counts, HPA, PDB, container resources) — shared across environments.
 # Edit helm/global-resources.yaml to change settings across all environments.
@@ -625,6 +628,24 @@ function deploy_campaign_manager() {
         --wait --timeout 10m
 }
 
+function deploy_sunbird_rc() {
+    echo -e "\nDeploying sunbird-rc"
+    # No --wait: identity is Ready only after Vault's post-install setup hook has run.
+    helm upgrade --install "$SB_REL" "$SB_DIR" \
+        -n "$SB_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" \
+        -f "$GLOBAL_IMAGES" \
+        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_CLOUD_VALUES" \
+        -f "$GLOBAL_SECRETS" \
+        $EXTRA_HELM_ARGS \
+        --timeout 10m
+    if kubectl -n "$SB_NS" get deploy "$SB_REL-identity-service" >/dev/null 2>&1; then
+        kubectl -n "$SB_NS" rollout status statefulset/vault --timeout=10m
+        kubectl -n "$SB_NS" rollout status "deploy/$SB_REL-identity-service" --timeout=10m
+    fi
+}
+
 function create_s3_exporter_image_pull_secret() {
     local pat="${S3E_GHCR_PAT:-}"
     if [[ -z "$pat" ]] && kubectl -n "$S3E_NS" get secret "$S3E_PULL_SECRET" >/dev/null 2>&1; then
@@ -664,11 +685,12 @@ function deploy_all_services() {
     deploy_monitoring
     deploy_common_services
     deploy_keycloak
+    deploy_sunbird_rc
     deploy_signals
     deploy_aggregator
     deploy_campaign_manager
     fix_acme_issuer_uri
-    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, signals, aggregator, campaign-manager"
+    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, sunbird-rc, signals, aggregator, campaign-manager"
 }
 
 # cert-manager v1.20.2 bug (cert-manager/cert-manager#7846): the controller
@@ -770,6 +792,12 @@ function cleanup_cert_manager_leftovers() {
     kubectl delete secret letsencrypt-prod-account-key -n "$CS_NS" --ignore-not-found 2>/dev/null || true
 }
 
+# Never deletes the namespace: that deletes vault-keys, and Vault's data can then never be unsealed.
+function destroy_sunbird_rc() {
+    echo -e "\nDestroying sunbird-rc (release only — namespace $SB_NS, its Secrets and PVCs are left intact)"
+    helm uninstall "$SB_REL" -n "$SB_NS" || true
+}
+
 function destroy_signals() {
     echo -e "\nDestroying signals"
     helm uninstall "$SIGNALS_REL" -n "$SIGNALS_NS" || true
@@ -781,6 +809,7 @@ function destroy_signals() {
 function cleanup_all_services() {
     destroy_aggregator
     destroy_signals
+    destroy_sunbird_rc
     destroy_keycloak
     destroy_common_services
     destroy_monitoring
@@ -840,6 +869,7 @@ function lint() {
         --set app.database.admin.password=lint-only \
         --set app.secrets.SESSION_SECRET=lint-only --set app.secrets.CRON_SECRET=lint-only
     helm lint "$S3E_DIR"
+    helm lint "$SB_DIR"
 }
 
 # helm --dry-run all 6 charts against the current cluster (renders + server-side checks,
@@ -863,6 +893,8 @@ function dry_run() {
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$CM_REL" "$CM_DIR" -n "$CM_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+    helm upgrade --install "$SB_REL" "$SB_DIR" -n "$SB_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
 }
 
 # helm --dry-run ONLY signals, with the same -f layering as deploy_signals.

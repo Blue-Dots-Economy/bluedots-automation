@@ -1,0 +1,33 @@
+{{- if index .Values "identity-service" "enabled" }}
+{{- $didBase := required "global.sunbird.web_did_base_url is required: https://<DID host>" .Values.global.sunbird.web_did_base_url }}
+{{- if not (regexMatch "^https://[A-Za-z0-9.-]+(:[0-9]+)?$" $didBase) }}
+{{- fail (printf "global.sunbird.web_did_base_url must be https://<host>[:port] with no path, got %q" $didBase) }}
+{{- end }}
+{{- $_ := required "global.db.host is required" .Values.global.db.host }}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-identity-service
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: identity-service
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: {{ toJson .Values.networkPolicy.allowedFromNamespaces }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.port }}
+{{- end }}
+{{- end }}

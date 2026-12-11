@@ -52,7 +52,7 @@ jobs:
 
       - name: helm lint (all charts)
         run: |
-          for chart in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak signals aggregator campaign-manager s3-export sunbird-rc; do
             echo "::group::helm lint $chart"
             # The aggregator chart guards its mandatory secrets (renders fail on
             # `change-me`/empty defaults); skip that block for the static check
@@ -82,7 +82,7 @@ jobs:
           # schema files that install.sh fetches at deploy time
           # (fetch_signals_configs) and are not committed, so a bare `helm
           # template` fails on the missing files. `helm lint` above still covers it.
-          for chart in monitoring common-services keycloak aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak aggregator campaign-manager s3-export sunbird-rc; do
             echo "::group::helm template $chart"
             # aggregator: bypass the mandatory-secret guard + the fetched-config
             # requirement (see helm lint step). web.reference.enabled=false does
@@ -120,6 +120,14 @@ jobs:
                   --set global.s3.bucket=ci-smoke \
                   --set s3-export.databaseUrl=postgresql://ci-smoke \
                   --set s3-export.aggDatabaseUrl=postgresql://ci-smoke >/dev/null
+                ;;
+              sunbird-rc)
+                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                  -f opentofu/aws/template/global-images.yaml \
+                  --set vault.enabled=true --set identity-service.enabled=true \
+                  --set global.sunbird.web_did_base_url=https://did.ci-smoke.invalid \
+                  --set global.db.host=ci-smoke.invalid \
+                  --set global.db.password=ci-smoke >/dev/null
                 ;;
               *)
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml >/dev/null

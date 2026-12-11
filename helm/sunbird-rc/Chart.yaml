@@ -1,0 +1,13 @@
+apiVersion: v2
+name: sunbird-rc
+description: Sunbird RC identity service and Vault for profile verification.
+type: application
+version: 0.1.0
+appVersion: "v2.1.0.1"
+dependencies:
+  - name: vault
+    version: 0.0.1
+    condition: vault.enabled
+  - name: identity-service
+    version: 0.1.0
+    condition: identity-service.enabled

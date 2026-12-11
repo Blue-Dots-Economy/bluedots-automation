@@ -1,0 +1,38 @@
+image:
+  repository: vault
+  tag: "1.13.3"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8200
+
+persistence:
+  size: 1Gi
+  storageClass: ""
+
+resources: {}
+
+networkPolicy:
+  enabled: true
+  allowFrom:            # app.kubernetes.io/name of pods allowed (plus the setup Job)
+    - identity-service
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+setup:
+  enabled: true
+  keysSecretName: vault-keys
+  tokenSecretName: vault-token
+  tokenSecretKey: VAULT_TOKEN
+  keyShares: 5
+  keyThreshold: 3
+  kvPath: kv
+  restartDeployments: []
+  kubectlImage: alpine/k8s:1.36.6
+
+autoUnseal:
+  enabled: true
+  intervalSeconds: 10

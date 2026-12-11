@@ -101,6 +101,9 @@ _campaign_manager_platform_enabled: &campaign_manager_platform_enabled false
 _campaign_manager_instance_id:      &campaign_manager_instance_id      ""   # never change once set
 _s3_export_enabled: &s3_export_enabled false
 
+_sunbird_rc_enabled:   &sunbird_rc_enabled   false
+_sunbird_did_base_url: &sunbird_did_base_url ""   # https://<DID host>, no path; never change once DIDs exist
+
 # ── Keycloak's own hostname ────────────────────────────────────────────────────
 # Keycloak's own neutral domain, so users from EITHER DPG log in here instead of
 # at the aggregator's address. Empty = keep serving Keycloak at
@@ -515,6 +518,9 @@ global:
     password: ""                 # set by global-secrets.yaml
   rayaApiKey: ""                 # set by global-secrets.yaml
 
+  sunbird:
+    web_did_base_url: *sunbird_did_base_url
+
 # Umbrella-level. Safe as a root key: `.Values.smtp` is read only by
 # helm/keycloak (configmap-global.yaml + job-keycloak-init.yaml), by no other
 # chart this file is layered into.
@@ -866,3 +872,13 @@ s3-export:
     - id: *campaign_manager_instance_id
       network: *network
       schedule: "0 0,12 * * *"
+
+postgresBootstrap:
+  identityRole:
+    enabled: *sunbird_rc_enabled
+
+vault:
+  enabled: *sunbird_rc_enabled
+
+identity-service:
+  enabled: *sunbird_rc_enabled
