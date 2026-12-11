@@ -3,7 +3,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/blue-dots-economy/signals-dpg/notification-service
+  repository: ghcr.io/blue-dots-economy/notification-service
   tag: ""            # defaults to .Chart.AppVersion
   pullPolicy: IfNotPresent
 
@@ -88,7 +88,17 @@ config:
   SMTP_HOST: ""
   SMTP_PORT: ""      # default 587 when SMTP_HOST is set
   SMTP_SECURE: ""    # default: true only on port 465, else STARTTLS on 587
-  SMTP_FROM: ""      # fixed envelope sender; empty = the caller's fromEmail
+  SMTP_FROM: ""      # relay only: overrides the From address; empty = EMAIL_FROM_ADDRESS (Gmail: SMTP_USER)
+  # From for every v1 email. The address must be a mailbox the relay accepts as
+  # sender, usually SMTP_USER; the render fails without it. The name is optional
+  # (NS shows the address when it is empty), and a cluster sets its own name by
+  # overriding this key in its values. On an SMTP relay (SMTP_HOST), SMTP_FROM
+  # when set, or SMTP_USER on smtp.gmail.com, supplies the address in the From
+  # header and EMAIL_FROM_NAME stays as the display name, so keep SMTP_FROM and
+  # EMAIL_FROM_ADDRESS on the same mailbox. With SMTP_AWS_SES=true the From is
+  # EMAIL_FROM_ADDRESS itself, so set it to a verified SES identity.
+  EMAIL_FROM_ADDRESS: ""
+  EMAIL_FROM_NAME: ""
   # Inert: the service never reads this key (it appears only in the upstream
   # repo's docker-compose.yaml and example.env). WhatsApp is a supported
   # channel — `src/lib/providers/whatsapp` registers at boot like any other —
@@ -97,8 +107,8 @@ config:
   SEND_WHATSAPP_NOTIFICATION: ""
   MAIL_LOG: "true"
   LOG_ACTIVITY: "true"
-  # SMS vendor for this deployment: "msg91" (default) or "pinnacle". One vendor
-  # per deployment; both register as channel `sms`, so no caller changes. The
+  # SMS vendor for this deployment: "msg91" (default), "pinnacle" or "muzztech". One vendor
+  # per deployment; all register as channel `sms`, so no caller changes. The
   # app THROWS at boot on an unknown value rather than falling back, because the
   # wrong vendor means the wrong sender id and DLT entity.
   SMS_PROVIDER: "msg91"
@@ -110,9 +120,27 @@ config:
   PINNACLE_DLT_HEADER_ID: ""    # optional; omitted from the request when empty
   PINNACLE_DLT_TAG_ID: ""       # optional
   PINNACLE_TMID: ""             # optional
-  # Pinnacle's DLT template id for `login_otp`. Blank until approval lands; a
-  # blank id dead-letters the job with an explicit "not configured yet".
+  # Pinnacle's DLT template id for `login_otp`. At boot, when NS has no pinnacle
+  # login_otp row yet, it seeds one from this id and SMS_LOGIN_OTP_BODY: id and
+  # body give an active template, an id alone gives a draft for an admin to
+  # complete and publish. Blank until approval lands, and a blank id seeds no
+  # login_otp row; until one is active (set the id and restart NS, or publish
+  # through the admin API), a login_otp send answers 422 `not_found`.
   PINNACLE_LOGIN_OTP_TEMPLATE_ID: ""
+  # Muzztech (SMS_PROVIDER=muzztech, NS Send API v1 only): templates come from the catalogue.
+  # Sender used when a template row has no sender_id.
+  MUZZTECH_SENDER_NAME: ""
+  # Network this deployment serves (e.g. blue_dot). Stamped on every template,
+  # policy and audit row; never taken from a request. Set by opentofu.
+  NS_NETWORK: ""
+  # Serve the API docs and schema (`/`, `/openapi.json`). Off in deployments.
+  NS_DOCS_ENABLED: "false"
+  # Keycloak clients (token `azp`) allowed to call NS with a bearer token. Read
+  # only when bearer auth is on, i.e. when NS_KEYCLOAK_ISSUER renders (derived
+  # from the shared Keycloak coordinates in templates/_helpers.tpl, never set
+  # here). Each caller also needs a notification-service client role in the
+  # realm. Stage 2: add aggregator-dpg.
+  NS_AUTH_ALLOWED_AZP: "signals-api"
   # The login_otp body, used by vendors that cannot render. Must be
   # BYTE-IDENTICAL to the DLT-approved text or the operator scrubs the message.
   # `{{message}}` is the OTP code.
@@ -128,6 +156,14 @@ config:
   PINNACLE_TEMPLATE_SIGNALS_SIGNUP_OTP: ""
   PINNACLE_TEMPLATE_AGGREGATOR_SIGNIN_OTP: ""
   PINNACLE_TEMPLATE_AGGREGATOR_SIGNUP_OTP: ""
+  # MSG91 OTP templates (notification-service#200): one JSON template config each,
+  # same shape as the Pinnacle rows, provider "msg91". LOGIN_OTP is the guardian
+  # OTP. Blank = not declared.
+  MSG91_TEMPLATE_SIGNALS_SIGNIN_OTP: ""
+  MSG91_TEMPLATE_SIGNALS_SIGNUP_OTP: ""
+  MSG91_TEMPLATE_AGGREGATOR_SIGNIN_OTP: ""
+  MSG91_TEMPLATE_AGGREGATOR_SIGNUP_OTP: ""
+  MSG91_TEMPLATE_LOGIN_OTP: ""
   # Path the app reads for runtime secrets JSON (mounted from internalSecrets.json below).
   INTERNAL_SECRETS_JSON: /app/config/internal-secrets.json
 
@@ -144,15 +180,28 @@ secrets:
     SMTP_PASS: ""
     # MSG91 SMS provider — required for mobile OTP login flow.
     MSG91_AUTH_KEY: ""
-    MSG91_TEMPLATE_ID: ""
     # Pinnacle SMS provider — required when config.SMS_PROVIDER=pinnacle.
     PINNACLE_API_KEY: ""
+    # Muzztech SMS provider — required when config.SMS_PROVIDER=muzztech.
+    MUZZTECH_API_KEY: ""
 
 # In-cluster Redis wiring. Injects REDIS_HOST/REDIS_PORT into the ConfigMap.
 redis:
   enabled: true
-  host: dpg-redis-master
+  host: common-services-redis-master.common-services.svc.cluster.local
   port: 6379
+
+# Shared per-cluster Postgres (RDS). Database + role are created by the
+# common-services postgresBootstrap job; the password arrives as the
+# DATABASE_PASSWORD secret. NS migrates its own schema on boot.
+postgres:
+  enabled: true
+  host: ""
+  port: 5432
+  database: notification
+  user: notification
+  # disable | require. Matches how the other services connect to the shared RDS.
+  ssl: disable
 
 # internal-secrets.json mounted at /app/config/internal-secrets.json.
 # Compose mounts a host file; in k8s we render the JSON into a Secret key and
@@ -164,8 +213,31 @@ internalSecrets:
   fileName: internal-secrets.json
   mountPath: /app/config
   # Raw JSON contents. Override via --set-file internalSecrets.json=./internal-secrets.json
+  # Each key/secret must match the api's NOTIFICATION_SERVICE_KEY_ID / _SECRET.
   json: |
-    {}
+    {
+      "dpg-api-client": {
+        "secret": ""
+      }
+    }
+
+# Shared public content (e.g. T&C urls/text) resolved by NS for `content_ref` template
+# variables. Empty = no ConfigMap, no mount, no NS_CONTENT_FILE. Shape:
+#   content:
+#     version: "2026-10-01"
+#     entries:
+#       tnc.in_force.url: { en: "https://...", hi-IN: "https://..." }
+# Keys are dotted lowercase (`tnc.in_force.url`, `tnc.on_offer.text`); locales look
+# like `en` or `hi-IN`. Mounted at /app/content (NOT /app/config, which is the
+# read-only internal-secrets mount); NS reloads the file every 30 s. `version` is
+# required (render fails without it); a numeric version is rendered as a string.
+content: {}
+
+# Pinnacle event templates (profile, welcome, connections, guardian OTP, ...):
+# rows in the same shape as the PINNACLE_TEMPLATE_* OTP rows above. Rendered as
+# a JSON file NS reads via PINNACLE_TEMPLATES_FILE and seeds into its template
+# table at boot (absent rows only). Empty = nothing rendered or mounted.
+pinnacleTemplates: []
 
 podDisruptionBudget:
   enabled: false
@@ -213,3 +285,8 @@ metrics:
     dlqGrowthThreshold: 10
     # Realtime (OTP) queue depth that means sends are lagging, not just busy.
     realtimeBacklogThreshold: 50
+    # Seconds since any pod last loaded the content file before warning. Only
+    # rendered when `content` is set. NS reloads every 30 s and stamps
+    # ns_content_loaded on every successful reload, so 600 s is ~20 missed
+    # reloads — well clear of a slow tick or a rolling restart.
+    contentStaleSeconds: 600

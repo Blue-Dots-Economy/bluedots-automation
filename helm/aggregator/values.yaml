@@ -59,6 +59,8 @@ global:
   # orange_dot); switching brand = change this value + redeploy the matching
   # keycloak theme image tag.
   aggregatorBrand: ''
+  # Phone countries the api and worker accept, e.g. "IN:+91,GB:+44"; blank = India only.
+  phoneCountries: ''
 
   # Deliver aggregator.config.yaml to api + worker from the {release}-network-config
   # ConfigMap (source: files/network-config/aggregator.config.yaml, fetched per
@@ -72,6 +74,9 @@ global:
   # A change to that file needs a pod restart — subPath mounts don't hot-update and
   # the config is boot-cached in-process. deploy_aggregator handles this.
   networkConfigDelivery: true
+  # Replace aggregator.voice_bots / default_voice_bots in the delivered config when set.
+  voiceBots: []
+  defaultVoiceBots: {}
 
   # ── Upstream network.json source ──────────────────────────────────────────
   # The aggregator fetches network.json over HTTPS at boot rather than mounting it,
@@ -112,41 +117,7 @@ global:
   # mount doesn't hot-update).
   consentSupportEmail: hello@bluedotseconomy.org
 
-  # ── Onboarding capability allow-list (AGGREGATOR_ONBOARDING_ENABLED) ───────
-  # Comma-separated allow-list of the registration modes this deployment offers.
-  # Recognised today: `form`, `voice` (`bulk` is reserved and currently gates
-  # nothing). Emitted to the api only — worker and web do not read it.
-  #
-  # READ THIS BEFORE CHANGING: empty is NOT the same as unset.
-  #   unset / omitted  -> ALL capabilities enabled (the api's default)
-  #   "form"           -> form only; voice registration is off
-  #   ""  (empty!)     -> NOTHING enabled — every registration mode is disabled
-  #                       and every public-link creation fails with a 400
-  # The api is fail-closed by design, so the api ConfigMap template OMITS the key
-  # entirely when this is empty rather than rendering `""`. That conditional is
-  # load-bearing; do not "tidy" it into an unconditional line.
-  #
-  # UAT: blue_dot and purple_dot want `form` (voice forms off).
-  onboardingEnabled: ''
-
-  # ── Signals UI hand-off (SIGNALS_UI_URLS) ─────────────────────────────────
-  # Comma-separated `domain=url` pairs mapping each network domain to the login
-  # page of the Signals UI that fronts it, e.g.
-  #   seeker=https://seeker.example.org/auth/login,provider=https://provider.example.org/auth/login
-  # Each network domain is served by its OWN Signals UI, so there is one pair per
-  # domain — not one shared URL. Emitted to the api only.
-  #
-  # It powers the "Already Registered — Sign In" chooser and the post-submit
-  # redirect; leave it empty and that hand-off is invisible to every user.
-  #
-  # The URL MUST be the Signals **UI** login page (normally `<origin>/auth/login`)
-  # and NEVER a Keycloak authorization URL. A Keycloak authorize URL embeds
-  # one-time `state`/PKCE values bound to the browser session that generated them,
-  # so a copied one fails for every user who follows it.
-  #
-  # Omitted from the rendered ConfigMap when empty — an empty value here is merely
-  # inert rather than dangerous, but it keeps both new keys consistent.
-  signalsUiUrls: ''
+  orgHierarchyEnabled: true
 
   # Signal-stack integration. Used by api/worker to call the signal-stack
   # admin API (POST /api/v1/admin/aggregator/upsert, etc.).
@@ -164,48 +135,11 @@ global:
     clientId: aggregator-portal
     scope: 'openid profile email'
 
-  # ── Token client-scoping (`azp` allow-lists, api-only) ────────────────────
-  # Defence-in-depth over issuer-only verification: `azp` is the client that
-  # requested the token, so an allow-list stops a token minted for a DIFFERENT
-  # client in the same realm being replayed against this API.
-  #
-  # BOTH ARE FAIL-OPEN IN THE APP, which is why they carry real defaults here
-  # rather than empty strings. `assertAllowedAzp` returns early on an empty
-  # list ("gate disabled when unconfigured"), so a blank value is not a
-  # tightening — it silently removes the check. Keep them populated.
-  #
-  # keycloakAllowedAzp: the three clients the shared realm defines for this DPG
-  # (helm/keycloak realm.json). Must stay in step with that realm — a client
-  # renamed there and not here fails every exchange with AzpNotAllowedError.
-  keycloakAllowedAzp: 'aggregator-portal,aggregator-api,aggregator-bff'
-  # campaignManagerAllowedAzp: REPLACES the list above on the /v1/campaign/*
-  # routes only (export, email, voice), scoping them to the external
-  # campaign-manager client. The app falls back to this same literal when the
-  # var is blank or parses to an empty list, so it can never un-gate the most
-  # sensitive routes — set explicitly anyway, so the deployed value is visible
-  # in the ConfigMap instead of implied by the image.
-  campaignManagerAllowedAzp: 'campaign-manager'
-  campaignDumpInstanceId: ''
-  campaignDumpPrefix: ''
-
   # UPDATE: S3 wiring for bulk uploads, QR PNGs, error CSVs.
   s3:
     region: ap-south-1
     bucket: aggregator-bulk-uploads
     forcePathStyle: false
-
-  # ── Raya voice provider (worker-only) ─────────────────────────────────────
-  # Outbound leg of the campaign voice channel: the worker calls Raya's hosted
-  # API to place calls. The API KEY is a real third-party credential and lives
-  # in the umbrella Secret as `secrets.rayaApiKey` below, never here.
-  #
-  # Leave this EMPTY to use the app's own default (https://v1.getraya.app/api);
-  # the worker ConfigMap omits the key entirely when blank. Do not "helpfully"
-  # render it unconditionally: the worker parses it as
-  # `z.string().url().default(...)`, and `""` is not a valid URL, so an empty
-  # render fails ConfigSchema.parse at boot and takes the WHOLE worker down —
-  # every queue, not just voice jobs. Set it only for a non-prod Raya endpoint.
-  rayaBaseUrl: ''
 
   # If set, subcharts reference this Secret name instead of the umbrella's
   # templated `{release}-secrets`. The named Secret MUST exist before
@@ -215,15 +149,15 @@ global:
   # Shared data layer location (common-services release). Cross-namespace
   # service coordinates for the shared Postgres + Redis. Lives under `global`
   # so subcharts (keycloak) can resolve the DB host too. Defaults assume the
-  # common-services release name `platform` in namespace `common-services`.
+  # common-services release name `common-services` in namespace `common-services`.
   dataPlatform:
     namespace: common-services
     # Full Postgres endpoint (e.g. an RDS hostname). When set, it takes precedence
     # over postgresService in the aggregator.postgresHost helper + keycloak KC_DB_URL.
     # Populated by the opentofu overlay; empty falls back to the in-cluster FQDN.
     postgresHost: ""
-    postgresService: platform-postgresql
-    redisService: platform-redis-master
+    postgresService: common-services-postgresql
+    redisService: common-services-redis-master
     redisPort: 6379
 
   # Workaround for compose `extra_hosts: PUBLIC_HOST:host-gateway`. Add an
@@ -346,106 +280,7 @@ mail:
     configurationSet: ''
 
 # ─── App subcharts ─────────────────────────────────────────────────────────
-web:
-  # UPDATE: bump for prod (2-3 replicas typical). HPA below scales further.
-  replicaCount: 1
-  image:
-    repository: ghcr.io/blue-dots-economy/aggregator-dpg/web
-    tag: 'sha-a374c46'
-    pullPolicy: Always
-  service:
-    port: 3000
-  # Template-driven ingress (charts/web/templates/ingress.yaml): path / is fixed
-  # in the template. This object owns the cert-manager issuance for the shared
-  # host cert; api + keycloak reuse it. Host = global.publicHost.
-  ingress:
-    enabled: true
-    className: kong
-    clusterIssuer: letsencrypt-prod
-    plugin: rl-agg-web
-    annotations:
-      konghq.com/read-timeout: "300000"
-      konghq.com/write-timeout: "300000"
-  resources:
-    requests: { cpu: 100m, memory: 256Mi }
-    limits: { cpu: 1, memory: 1Gi }
-    # Tune up for prod (apps/web is a Next.js standalone build).
-  hpa:
-    enabled: false
-    minReplicas: 2
-    maxReplicas: 6
-    targetCPU: 70
-  # Public registration form: college/institute reference picker. Region is
-  # overridden per environment from the _college_dataset anchor in
-  # <env>/global-values.yaml — the SAME anchor signals' ui reads, so one
-  # deployment serves one region on both halves. See charts/web/values.yaml.
-  collegeDataset: "ka"
-  referenceBaseUrl: ""
-  reference:
-    enabled: true
-    maxBytes: 1000000
-  # googleMapsApiKey is deliberately absent: it is hand-entered per environment
-  # in <env>/secrets.yaml and layered in from the generated global-secrets.yaml,
-  # never committed. Absent => the form uses a plain text address input.
-
-aggregator-api:
-  replicaCount: 1
-  image:
-    repository: ghcr.io/blue-dots-economy/aggregator-dpg/api
-    tag: 'sha-a374c46'
-    pullPolicy: Always
-  service:
-    port: 4000
-  # Template-driven ingress (charts/api/templates/ingress.yaml): path /backend +
-  # strip-path are fixed in the template. No issuer (web owns the shared cert).
-  ingress:
-    enabled: true
-    className: kong
-    plugin: rl-agg-api
-    annotations:
-      konghq.com/read-timeout: "300000"
-      konghq.com/write-timeout: "300000"
-  resources:
-    requests: { cpu: 200m, memory: 512Mi }
-    limits: { cpu: 2, memory: 1Gi }
-  runMigrationsOnBoot: true
-  bulk:
-    uploadUrlTtlSeconds: 900
-    uploadMaxBytes: 10485760
-    qrDownloadUrlTtlSeconds: 900
-  adminEmails: ''
-  publicLinkBaseUrl: '' # empty => derived from global.publicProtocol+publicHost
-  serviceAccount:
-    create: true
-    # IRSA role for S3/SES (EKS). Pods assume this role via the SA token.
-    annotations:
-      eks.amazonaws.com/role-arn: ""
-  hpa:
-    enabled: false
-    minReplicas: 2
-    maxReplicas: 6
-    targetCPU: 70
-
-worker:
-  replicaCount: 1
-  image:
-    repository: ghcr.io/blue-dots-economy/aggregator-dpg/worker
-    tag: 'sha-a374c46'
-    pullPolicy: Always
-  resources:
-    requests: { cpu: 100m, memory: 384Mi }
-    limits: { cpu: 1, memory: 1Gi }
-  bulk:
-    maxRows: 10000
-    maxRowBytes: 65536
-  cron:
-    linkMetricsRollupIntervalMs: 300000
-    watchdogIntervalMs: 3600000
-  serviceAccount:
-    create: true
-    # IRSA role for S3/SES (EKS). Pods assume this role via the SA token.
-    annotations:
-      eks.amazonaws.com/role-arn: ""
+# web, aggregator-api and worker take their defaults from charts/*/values.yaml.
 
 # ─── Shared Keycloak ────────────────────────────────────────────────────────
 # Keycloak MOVED OUT of this chart. It is now the shared `keycloak` release in the

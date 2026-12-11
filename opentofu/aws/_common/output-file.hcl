@@ -36,9 +36,23 @@ locals {
   manual_secrets_path = "${get_terragrunt_dir()}/../secrets.yaml"
   manual_secrets      = fileexists(local.manual_secrets_path) ? yamldecode(file(local.manual_secrets_path)) : {}
 
-  smtp_password            = try(local.manual_secrets.smtp_password, "UPDATE_THIS_VALUE")
-  msg91_auth_key           = try(local.manual_secrets.msg91_auth_key, "UPDATE_THIS_VALUE")
-  msg91_template_id        = try(local.manual_secrets.msg91_template_id, "UPDATE_THIS_VALUE")
+  smtp_password  = try(local.manual_secrets.smtp_password, "UPDATE_THIS_VALUE")
+  msg91_auth_key = try(local.manual_secrets.msg91_auth_key, "UPDATE_THIS_VALUE")
+  # msg91_template_id is "" when unset OR still the placeholder, never
+  # UPDATE_THIS_VALUE: it becomes NS's SMS_LOGIN_OTP_TEMPLATE_ID, and NS seeds and
+  # PUBLISHES an active login_otp row from it on its first NS_SEED_FILE boot. A
+  # later fix to the env var does not reach that row (the seed sees it exists),
+  # so a placeholder here sticks. "" is dropped by the NS chart (no row seeded)
+  # and only logs a "not fully configured" warning in Keycloak's msg91 provider.
+  msg91_template_id_raw = try(local.manual_secrets.msg91_template_id, "")
+  msg91_template_id     = local.msg91_template_id_raw == "UPDATE_THIS_VALUE" ? "" : local.msg91_template_id_raw
+
+  # Muzztech: "" when unset or still the placeholder, so NS reports "not configured".
+  muzztech_api_key_raw     = try(local.manual_secrets.muzztech_api_key, "")
+  muzztech_api_key         = local.muzztech_api_key_raw == "UPDATE_THIS_VALUE" ? "" : local.muzztech_api_key_raw
+  muzztech_sender_name_raw = try(local.manual_secrets.muzztech_sender_name, "")
+  muzztech_sender_name     = local.muzztech_sender_name_raw == "UPDATE_THIS_VALUE" ? "" : local.muzztech_sender_name_raw
+
   google_maps_api_key      = try(local.manual_secrets.google_maps_api_key, "UPDATE_THIS_VALUE")
   google_geocoding_api_key = try(local.manual_secrets.google_geocoding_api_key, "UPDATE_THIS_VALUE")
 
@@ -46,6 +60,10 @@ locals {
   # google_maps_api_key: referrer restrictions are per-origin and the aggregator
   # is a different origin from every signals host.
   aggregator_google_maps_api_key = try(local.manual_secrets.aggregator_google_maps_api_key, "UPDATE_THIS_VALUE")
+
+  # Mappls keys, used only when the map provider is mappls.
+  mappls_web_key   = try(local.manual_secrets.mappls_web_key, "UPDATE_THIS_VALUE")
+  mappls_cloud_key = try(local.manual_secrets.mappls_cloud_key, "UPDATE_THIS_VALUE")
 
   # Raya voice API key — aggregator WORKER -> Raya's hosted API (outbound). Same
   # shape as smtp_password/msg91_auth_key: a third-party credential no generator
@@ -93,6 +111,10 @@ dependency "rds" {
   }
 }
 
+# Shallow merge also applies these mocks on a real apply, for any output the
+# random_passwords state does not carry yet. ns_admin_secret is therefore blank:
+# NS skips an internal-secrets entry whose secret is blank, so a mock can never
+# become a working admin key. Apply random_passwords first to get the real one.
 dependency "random_passwords" {
   config_path                            = "../random_passwords"
   mock_outputs_merge_strategy_with_state = "shallow"
@@ -111,12 +133,14 @@ dependency "random_passwords" {
     signals_auth_secret                  = "00000000000000000000000000000003"
     signals_pii_key                      = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
     signals_notification_secret          = "00000000000000000000000000000004"
+    ns_admin_secret                      = ""
     signals_search_api_key               = "dummy-signals-search-api-key-00000000000000"
     raya_voice_bot_api_key               = "dummy-raya-voice-bot-api-key-0000000000000000"
     signals_instance_shared_secret       = "000000000000000000000000000000000000000000000000000000000000000d"
 
     aggregator_postgres_password            = "0000000000000000000000000000000000000000000000000000000000000006"
     keycloak_postgres_password              = "000000000000000000000000000000000000000000000000000000000000000f"
+    notification_postgres_password          = "000000000000000000000000000000000000000000000000000000000000000e"
     signals_api_client_secret               = "0000000000000000000000000000000000000000000000000000000000000010"
     signalstack_client_secret               = "0000000000000000000000000000000000000000000000000000000000000011"
     voice_dpg_signals_secret                = "0000000000000000000000000000000000000000000000000000000000000012"
@@ -127,6 +151,7 @@ dependency "random_passwords" {
     aggregator_approval_token_secret        = "0000000000000000000000000000000000000000000000000000000000000009"
     aggregator_session_key                  = "000000000000000000000000000000000000000000000000000000000000000a"
     aggregator_oidc_client_secret           = "000000000000000000000000000000000000000000000000000000000000000b"
+    sms_http_secret                         = "0000000000000000000000000000000000000000000000000000000000000018"
     monitoring_grafana_password             = "dummy-grafana-password"
   }
 }
@@ -165,12 +190,14 @@ inputs = {
   signals_auth_secret                  = dependency.random_passwords.outputs.signals_auth_secret
   signals_pii_key                      = dependency.random_passwords.outputs.signals_pii_key
   signals_notification_secret          = dependency.random_passwords.outputs.signals_notification_secret
+  ns_admin_secret                      = dependency.random_passwords.outputs.ns_admin_secret
   signals_search_api_key               = dependency.random_passwords.outputs.signals_search_api_key
   raya_voice_bot_api_key               = dependency.random_passwords.outputs.raya_voice_bot_api_key
   signals_instance_shared_secret       = dependency.random_passwords.outputs.signals_instance_shared_secret
 
   aggregator_postgres_password            = dependency.random_passwords.outputs.aggregator_postgres_password
   keycloak_postgres_password              = dependency.random_passwords.outputs.keycloak_postgres_password
+  notification_postgres_password          = dependency.random_passwords.outputs.notification_postgres_password
   signals_api_client_secret               = dependency.random_passwords.outputs.signals_api_client_secret
   signalstack_client_secret               = dependency.random_passwords.outputs.signalstack_client_secret
   voice_dpg_signals_secret                = dependency.random_passwords.outputs.voice_dpg_signals_secret
@@ -181,6 +208,7 @@ inputs = {
   aggregator_approval_token_secret        = dependency.random_passwords.outputs.aggregator_approval_token_secret
   aggregator_session_key                  = dependency.random_passwords.outputs.aggregator_session_key
   aggregator_oidc_client_secret           = dependency.random_passwords.outputs.aggregator_oidc_client_secret
+  sms_http_secret                         = dependency.random_passwords.outputs.sms_http_secret
 
   smtp_user = local.smtp_user
 
@@ -188,6 +216,8 @@ inputs = {
   smtp_password            = local.smtp_password
   msg91_auth_key           = local.msg91_auth_key
   msg91_template_id        = local.msg91_template_id
+  muzztech_api_key         = local.muzztech_api_key
+  muzztech_sender_name     = local.muzztech_sender_name
   google_maps_api_key      = local.google_maps_api_key
   google_geocoding_api_key = local.google_geocoding_api_key
 
@@ -198,6 +228,9 @@ inputs = {
   discord_critical_webhook                     = local.discord_critical_webhook
   discord_warning_webhook                      = local.discord_warning_webhook
   discord_info_webhook                         = local.discord_info_webhook
+
+  mappls_web_key   = local.mappls_web_key
+  mappls_cloud_key = local.mappls_cloud_key
 
   monitoring_grafana_password = dependency.random_passwords.outputs.monitoring_grafana_password
 }

@@ -21,6 +21,15 @@ spec:
         {{- if .Values.internalSecrets.create }}
         checksum/internal-secret: {{ include (print $.Template.BasePath "/internal-secret.yaml") . | sha256sum }}
         {{- end }}
+        {{- if .Values.content }}
+        checksum/content: {{ include (print $.Template.BasePath "/configmap-content.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if .Values.pinnacleTemplates }}
+        checksum/pinnacle-templates: {{ include (print $.Template.BasePath "/configmap-pinnacle-templates.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+        checksum/catalogue: {{ include (print $.Template.BasePath "/configmap-catalogue.yaml") . | sha256sum }}
+        {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -49,9 +58,15 @@ spec:
                 name: {{ include "dpg-notification-service.fullname" . }}
             - secretRef:
                 name: {{ include "dpg-notification-service.secretName" . }}
-          {{- with .Values.extraEnv }}
+          {{- if or .Values.extraEnv .Values.pinnacleTemplates }}
           env:
+            {{- if .Values.pinnacleTemplates }}
+            - name: PINNACLE_TEMPLATES_FILE
+              value: /app/pinnacle/pinnacle-templates.json
+            {{- end }}
+            {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           {{- with .Values.livenessProbe }}
           livenessProbe:
@@ -69,6 +84,25 @@ spec:
             - name: internal-secrets
               mountPath: {{ .Values.internalSecrets.mountPath }}
               readOnly: true
+            {{- if .Values.content }}
+            # Directory mount (no subPath) so kubelet pushes ConfigMap edits into the pod.
+            # Deliberately NOT under /app/config: that path is the read-only internal-secrets mount.
+            - name: content
+              mountPath: /app/content
+              readOnly: true
+            {{- end }}
+            {{- if .Values.pinnacleTemplates }}
+            # Read once at boot. Own directory: under /app/config it would hide internal-secrets.
+            - name: pinnacle-templates
+              mountPath: /app/pinnacle
+              readOnly: true
+            {{- end }}
+            {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+            # Read once at boot (seed). Not under /app/config (internal-secrets) or /app/content.
+            - name: catalogue
+              mountPath: /app/seed
+              readOnly: true
+            {{- end }}
       volumes:
         - name: internal-secrets
           secret:
@@ -76,6 +110,21 @@ spec:
             items:
               - key: {{ .Values.internalSecrets.fileName }}
                 path: {{ .Values.internalSecrets.fileName }}
+        {{- if .Values.content }}
+        - name: content
+          configMap:
+            name: {{ include "dpg-notification-service.fullname" . }}-content
+        {{- end }}
+        {{- if .Values.pinnacleTemplates }}
+        - name: pinnacle-templates
+          configMap:
+            name: {{ include "dpg-notification-service.fullname" . }}-pinnacle-templates
+        {{- end }}
+        {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+        - name: catalogue
+          configMap:
+            name: {{ include "dpg-notification-service.fullname" . }}-catalogue
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

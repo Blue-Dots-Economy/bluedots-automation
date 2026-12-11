@@ -10,7 +10,7 @@ ingress:
   enabled: false
   className: ""               # e.g. kong
   clusterIssuer: ""           # e.g. letsencrypt-prod
-  plugin: ""                  # KongClusterPlugin tier, e.g. rl-agg-web
+  plugin: rl-agg-web          # KongClusterPlugin tier
   annotations: {}
   # Kong route-level protocol restriction: only accept https, and redirect a
   # plain-http request to https (see httpsRedirectStatusCode) instead of erroring (GITHUB-ISSUES #10).
@@ -40,7 +40,7 @@ ingress:
 
 replicaCount: 1
 image:
-  repository: aggregator-dpg/web
+  repository: ghcr.io/blue-dots-economy/aggregator-dpg/web
   tag: ""
   pullPolicy: Always
 service:
@@ -91,6 +91,13 @@ geoCountry: ""
 # is the default (e.g. "IN:+91,GB:+44"; more than one shows a picker). Empty =
 # India only. Same format as signals' ui.runtimeConfig.VITE_PHONE_COUNTRIES.
 phoneCountries: ""
+# Address search provider: leaflet | google-maps | mappls (from _map_provider).
+# Empty: Google when googleMapsApiKey is set, else Photon.
+mapProvider: ""
+# mappls only: browser key, from mappls_web_key in <env>/secrets.yaml.
+# mapplsWebKey: ""
+# mappls only: browser search/pin lookup timeout in ms. Empty = app default (8000).
+mapplsSearchTimeoutMs: ""
 
 # College/institute reference list delivered to the web pod as a ConfigMap
 # mounted at /app/apps/web/public/reference/, so the list updates with a value

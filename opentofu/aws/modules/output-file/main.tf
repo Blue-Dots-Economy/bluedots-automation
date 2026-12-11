@@ -43,6 +43,7 @@ resource "local_sensitive_file" "global_secrets" {
     signals_redis_password                       = var.signals_redis_password
     monitoring_grafana_password                  = var.monitoring_grafana_password
     keycloak_postgres_password                   = var.keycloak_postgres_password
+    notification_postgres_password               = var.notification_postgres_password
     signals_api_client_secret                    = var.signals_api_client_secret
     signalstack_client_secret                    = var.signalstack_client_secret
     voice_dpg_signals_secret                     = var.voice_dpg_signals_secret
@@ -57,6 +58,7 @@ resource "local_sensitive_file" "global_secrets" {
     signals_auth_secret                          = var.signals_auth_secret
     signals_pii_key                              = var.signals_pii_key
     signals_notification_secret                  = var.signals_notification_secret
+    ns_admin_secret                              = var.ns_admin_secret
     signals_search_api_key                       = var.signals_search_api_key
     raya_voice_bot_api_key                       = var.raya_voice_bot_api_key
     signals_instance_shared_secret               = var.signals_instance_shared_secret
@@ -74,12 +76,17 @@ resource "local_sensitive_file" "global_secrets" {
     pinnacle_dlt_entity_id         = var.pinnacle_dlt_entity_id
     pinnacle_login_otp_template_id = var.pinnacle_login_otp_template_id
     sms_login_otp_body             = var.sms_login_otp_body
+    muzztech_api_key               = var.muzztech_api_key
+    muzztech_sender_name           = var.muzztech_sender_name
     sms_http_secret                = var.sms_http_secret
 
     google_maps_api_key      = var.google_maps_api_key
     google_geocoding_api_key = var.google_geocoding_api_key
 
     aggregator_google_maps_api_key = var.aggregator_google_maps_api_key
+
+    mappls_web_key   = var.mappls_web_key
+    mappls_cloud_key = var.mappls_cloud_key
 
     discord_critical_webhook = var.discord_critical_webhook
     discord_warning_webhook  = var.discord_warning_webhook

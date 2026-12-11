@@ -67,3 +67,17 @@ data:
 {{- if and $mapsKey (ne $mapsKey "UPDATE_THIS_VALUE") }}
   GOOGLE_MAPS_API_KEY: "{{ $mapsKey }}"
 {{- end }}
+{{- /* Map provider (signals-dpg#954). Mappls keys render only when mapProvider is mappls. */ -}}
+{{- with .Values.mapProvider }}
+  MAP_PROVIDER: {{ . | quote }}
+{{- end }}
+{{- if eq (.Values.mapProvider | default "" | toString | lower) "mappls" }}
+{{- $mapplsWebKey := .Values.mapplsWebKey | default "" }}
+{{- if and $mapplsWebKey (ne $mapplsWebKey "UPDATE_THIS_VALUE") }}
+  MAPPLS_WEB_KEY: {{ $mapplsWebKey | quote }}
+{{- end }}
+{{- /* Numbers via int64 so 1000000 doesn't render as 1e+06. */ -}}
+{{- with .Values.mapplsSearchTimeoutMs }}
+  MAPPLS_SEARCH_TIMEOUT_MS: {{ ternary . (int64 .) (kindIs "string" .) | toString | quote }}
+{{- end }}
+{{- end }}

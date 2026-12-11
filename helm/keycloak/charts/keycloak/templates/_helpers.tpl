@@ -100,8 +100,9 @@ allowed (signals not deployed) — render-realm.sh warns and keeps the fallback.
 
 {{- define "keycloak.image" -}}
 {{- $tag := default .Chart.AppVersion .Values.image.tag -}}
-{{- if .Values.global.imageRegistry -}}
-{{ .Values.global.imageRegistry }}/{{ .Values.image.repository }}:{{ $tag }}
+{{- $registry := coalesce .Values.global.imageRegistry .Values.imageRegistry -}}
+{{- if $registry -}}
+{{ $registry }}/{{ .Values.image.repository }}:{{ $tag }}
 {{- else -}}
 {{ .Values.image.repository }}:{{ $tag }}
 {{- end -}}
@@ -131,4 +132,14 @@ imagePullSecrets:
   - name: {{ . }}
 {{- end }}
 {{- end }}
+{{- end -}}
+
+{{/* Country a phone without a code is read in: the first PHONE_COUNTRIES entry ("IN:+91,GB:+44" -> IN). */}}
+{{- define "keycloak.phoneDefaultRegion" -}}
+{{- $first := . | default "" | toString | splitList "," | first | default "" | trim -}}
+{{- $iso := splitList ":" $first | first | default "" | trim | upper | default "IN" -}}
+{{- if not (regexMatch "^[A-Z]{2}$" $iso) -}}
+{{- fail (printf "phoneCountries must start with a two-letter country, e.g. IN:+91 (got %q)" $first) -}}
+{{- end -}}
+{{- $iso -}}
 {{- end -}}

@@ -35,9 +35,14 @@ opentofu/aws/**/global-secrets.yaml
 # committed helm/**/templates/secrets.yaml files.
 opentofu/aws/**/secrets.yaml
 !opentofu/aws/**/secrets.example.yaml
+# Pinnacle event-template rows (real DLT ids + approved SMS wording): per-deployment,
+# not for this shared repo's history. deploy_signals layers it only when present.
+opentofu/aws/**/pinnacle-templates.yaml
+!opentofu/aws/**/pinnacle-templates.example.yaml
 opentofu/aws/**/tf.sh
 
 # Editor / OS junk
+__pycache__/
 .DS_Store
 .idea/
 .vscode/
@@ -57,8 +62,7 @@ opentofu/aws/dev/*
 # drift from the source.
 helm/signals/charts/api/files/networks/*.json
 helm/signals/charts/api/files/consent/*.json
-helm/signals/charts/api/files/messages/*.properties
-helm/signals/charts/api/files/sms/*.properties
+helm/signals/charts/notification-service/files/catalogue/*.json
 helm/signals/charts/ui/files/reference/*.json
 helm/aggregator/charts/web/files/reference/*.json
 helm/aggregator/files/consent/consent.json
