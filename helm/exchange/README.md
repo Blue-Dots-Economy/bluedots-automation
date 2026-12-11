@@ -45,11 +45,11 @@ hs list
 hs suspend <peer> | hs remove <peer> # remove also purges the peer's copies from signals-search
 ```
 
-Run a sync now, from inside the cluster (`/crawl/` is not public):
+Run a sync now (`/crawl/` is not public, so through a port-forward):
 
 ```bash
-kubectl -n exchange exec deploy/exchange-adapter -- \
-  wget -qO- --post-data '{"exchangeId":"<peer>"}' http://localhost:8081/crawl/sync
+kubectl -n exchange port-forward deploy/exchange-adapter 8081:8081 &
+curl -sS -X POST localhost:8081/crawl/sync -d '{"exchangeId":"<peer>"}'
 ```
 
 ## Rotation
