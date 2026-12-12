@@ -126,11 +126,11 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 | `network` | `network.*` |
 | `eks` | `cluster.*`, `aws.node_*`, `aws.ebs_csi_addon_version`, `aws.cloudwatch.*` |
 | `iam` | `aws.permissions_boundary_policy_name`, `aws.service_account_subjects` |
-| `storage` | `storage.*` |
+| `storage` | `storage.*`, `global.aggregator_host` (S3 CORS origin) and `global.campaignExportExpiryDays` from `global-values.yaml` |
 | `rds` | `database.*`, `aws.database_instance_class` |
 | `backup` | `backup.*` |
 | `bastion` | `bastion.*`, `aws.bastion_instance_type`, `aws.key_pair_name` |
 | `pritunl` | `vpn.*`, `aws.vpn_instance_type` |
-| `output-file` | `database.enabled`, the signals hosts in `global-values.yaml`; writes `cloud-values.yaml` |
+| `output-file` | `database.enabled`, and from `global-values.yaml` the signals hosts, `signals_host_bindings`, `network` and `signals_served_domains`; writes `cloud-values.yaml` |
 
 After changing a key, plan and apply only that part: `bash provision_infra.sh aws <part> plan`, then `apply`. If the change affects what the services read (hosts, bucket, database host), run `bash provision_infra.sh aws output-file apply` and redeploy the affected releases.

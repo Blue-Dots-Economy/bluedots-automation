@@ -6,7 +6,7 @@ Configuration references: [infra.yaml](docs/infra-reference.md) · [global-value
 
 ## Before you start
 
-Tools: `bash`, `git`, `aws` (v2), `tofu` (1.10 or newer), `terragrunt` (0.90+), `kubectl`, `helm` (3.12+), `yq` (v4), `jq`, `openssl`.
+Tools: `bash`, `git`, `aws` (v2), `tofu` (1.10 or newer), `terragrunt` (0.90+), `kubectl`, `helm` (3.13+), `yq` (v4), `jq`, `openssl`.
 
 You also need AWS credentials that can create VPC, EKS, IAM, S3 and RDS resources, control of the DNS for your hostnames, SMTP credentials, and a GHCR token (`read:packages`) only if an image is private.
 
@@ -50,7 +50,7 @@ Edit `$INSTANCE_DIR/infra.yaml` (every key is in the [infra.yaml reference](docs
 - `bastion.authorized_keys`: SSH public keys of the people who need access
 - `cluster.public_endpoint`: `true` if you will run `kubectl` from outside the VPC
 
-Set the hosts before step 3, in `$INSTANCE_DIR/global-values.yaml`: `_signals_public_hosts`, `_aggregator_host`, `_grafana_host`. The infra step copies the signals hosts into `cloud-values.yaml`.
+Set the hosts before step 3, in `$INSTANCE_DIR/global-values.yaml`: `_signals_public_hosts`, `_aggregator_host`, `_grafana_host`. The infra step copies the signals hosts into `cloud-values.yaml`. Also set `_campaign_manager_redirect_uris` (for example `https://<aggregator host>/campaign-manager/callback`): `deploy_keycloak` fails while it is empty, even when Campaign Manager is off.
 
 ## 2. Generate the secrets
 
@@ -97,7 +97,7 @@ Parts: `network`, `iam`, `eks` (or `cluster`), `storage`, `rds` (or `database`),
 bash provision_infra.sh aws destroy
 ```
 
-It first deletes the cluster's LoadBalancer Services (it asks to confirm; `AUTO_APPROVE=1` skips the question), then destroys the parts that are switched on. The state bucket, the final database snapshot and a backup vault that holds recovery points are not removed; delete them by hand. Remove the services first with `cleanup_all_services` if you want a clean teardown.
+It first deletes the cluster's LoadBalancer Services (it asks to confirm; `AUTO_APPROVE=1` skips the question), then destroys the parts that are switched on. The state bucket and the final database snapshot are not removed; delete them by hand. With `backup.force_destroy: true` (the template default) destroying the backup part also deletes its recovery points. With `backup.vault_lock: true` (also the default) AWS refuses that until the points pass their retention, so the backup part fails and the destroy stops; set `vault_lock: false` on throwaway instances. Remove the services first with `cleanup_all_services` if you want a clean teardown.
 
 ---
 
@@ -176,7 +176,7 @@ Also: `deploy_monitoring`, `deploy_common_services`, `deploy_keycloak`, `deploy_
 | App setting | `global-values.yaml` or `<release>-overrides.yaml` | `deploy_<release>` for each release that uses it |
 | Image tag | `global-images.yaml` | `deploy_<release>` |
 | Secret | `secrets.yaml` | `deploy_<release>` for each release that reads it |
-| Hostnames | `_signals_public_hosts`, `_aggregator_host` | `bash provision_infra.sh aws output-file apply`, then `deploy_signals deploy_aggregator` |
+| Hostnames | `_signals_public_hosts`, `_aggregator_host`, `_grafana_host` | `bash provision_infra.sh aws output-file apply`, plus `aws storage apply` when `_aggregator_host` changed (S3 CORS). Then `deploy_keycloak deploy_signals deploy_search deploy_aggregator` (and `deploy_monitoring` for `_grafana_host`) |
 | Infrastructure | `infra.yaml` | `bash provision_infra.sh aws <part> plan`, then `apply` |
 
 Roll back a release:
@@ -190,19 +190,36 @@ Then restore the edited file so the next deploy does not reapply the change. Inf
 
 Some releases change data that lives outside the charts and have their own runbook; follow it instead of a plain deploy: [user-id-claim-rollout-runbook.md](docs/user-id-claim-rollout-runbook.md), [unified-keycloak-migration-runbook.md](docs/unified-keycloak-migration-runbook.md).
 
+## Move an existing instance to this layout
+
+Secrets are now one `secrets.yaml` per instance. Copy the live values in before running `generate_secrets.sh`, which only fills empty keys. A regenerated database password no longer matches the running database, and RDS keeps its old master password until its maintenance window.
+
+| Old (`global-secrets.yaml`, `credentials.*`) | New (`global.secrets.*` in `secrets.yaml`) |
+|---|---|
+| `postgresAdminPassword` | `postgres.adminPassword` |
+| `dpgPassword` | `postgres.signalsPassword` |
+| `aggregatorPassword` | `postgres.aggregatorPassword` |
+| `keycloakPassword` | `postgres.keycloakPassword` |
+| `aggregatorExportRoPassword` | `postgres.aggregatorExportRoPassword` |
+| `campaignManagerSignalsRoPassword` | `postgres.campaignManagerSignalsRoPassword` |
+| `redisPassword` | `redis.password` |
+
+Hand-entered values move the same way: `smtp_password` to `smtp.password`, `msg91_auth_key` and `msg91_template_id` to `msg91.authKey` and `msg91.templateId`, and the three Google keys to `signals.googleMapsApiKey`, `signals.googleGeocodingApiKey` and `aggregator.googleMapsApiKey`. For anything else, match the name in `deploy/template/secrets.yaml`. The old `_building_block`, `_environment` and `_cloud_storage_region` anchors become `name`, `environment` and `region` in `infra.yaml`.
+
 ## Remove the services
 
 ```bash
 bash deploy_services.sh cleanup_all_services
 ```
 
-This uninstalls aggregator, search, signals, notification-service, keycloak, common-services and monitoring and deletes their namespaces, including the databases and volumes inside them. `campaign-manager` and `s3-export` are not covered; remove them with `helm uninstall`.
+This uninstalls aggregator, search, signals, notification-service, keycloak, common-services and monitoring and deletes their namespaces, including the databases and volumes inside them. It shows the kube context and asks you to type `yes` first (`AUTO_APPROVE=1` skips the question); the `destroy_<release>` functions ask the same. `campaign-manager` and `s3-export` are not covered; remove them with `helm uninstall`.
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | `INSTANCE_DIR is not set` | The folder is not exported | `export INSTANCE_DIR=<instance folder>` |
+| `kube context ... is not this instance's cluster` | `kubectl` points at another cluster than `<name>-<environment>-cluster` from `infra.yaml` | `aws eks update-kubeconfig ...`; if the cluster is named differently, `ALLOW_CONTEXT_MISMATCH=1` |
 | `cluster unreachable` | No kubeconfig, or a private endpoint with no VPN | `aws eks update-kubeconfig ...`; connect to the VPN or the bastion |
 | `cloud-values.yaml not found`, or `global.s3.bucket is empty` | The infra step has not run | `bash provision_infra.sh aws`, or fill the file in by hand |
 | `secrets.yaml ... not generated` | Secrets were not generated | `bash generate_secrets.sh` |

@@ -209,7 +209,7 @@ When you open a PR, include an **In Plain Terms** section in the description: a 
 | `tofu` (OpenTofu) | provisioning via terragrunt | 1.10+ (state locking uses `use_lockfile`) |
 | `terragrunt` | OpenTofu orchestration | 0.90+ |
 | `kubectl` | cluster communication | 1.24+ |
-| `helm` | Kubernetes deployments | 3.12+ |
+| `helm` | Kubernetes deployments | 3.13+ (`--hide-secret` on dry runs) |
 | `yq` | `create_tf_backend.sh` reads infra.yaml with it | v4 |
 | `jq` | fetch-configs validates the notification catalogue | 1.6+ |
 | `openssl` | `generate_secrets.sh` | any |

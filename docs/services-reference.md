@@ -36,7 +36,7 @@ The anchors at the top (`_name: &name value`) are the settings to edit. The `glo
 | `_aggregator_host` | Aggregator portal hostname. |
 | `_grafana_host` | Grafana hostname. |
 | `_auth_host` | Keycloak's own hostname, used as the token issuer. Empty shares `<aggregator_host>/auth`. Changing it logs everyone out. |
-| `_campaign_manager_redirect_uris` | Campaign Manager OAuth callback URLs, comma-separated, matched exactly by Keycloak. Leave empty until the real URL is known: empty fails `deploy_keycloak` loudly. |
+| `_campaign_manager_redirect_uris` | Campaign Manager OAuth callback URLs, comma-separated, matched exactly by Keycloak. Set it before `deploy_keycloak`, e.g. `https://<aggregator host>/campaign-manager/callback`: the deploy fails while it is empty, even when Campaign Manager is off. |
 
 Point each hostname at the Kong load balancer once the services are deployed.
 
@@ -157,7 +157,7 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | App setting | `global-values.yaml` or `<release>-overrides.yaml` | `deploy_<release>` for each release that uses it |
 | Image tag | `global-images.yaml` | `deploy_<release>` |
 | Secret | `secrets.yaml` | `deploy_<release>` for each release that reads it |
-| Hostnames | `_signals_public_hosts`, `_aggregator_host` | `bash provision_infra.sh aws output-file apply`, then `deploy_signals deploy_aggregator` |
+| Hostnames | `_signals_public_hosts`, `_aggregator_host`, `_grafana_host` | `bash provision_infra.sh aws output-file apply`, plus `aws storage apply` when `_aggregator_host` changed (S3 CORS). Then `deploy_keycloak deploy_signals deploy_search deploy_aggregator` (and `deploy_monitoring` for `_grafana_host`) |
 | Infrastructure | `infra.yaml` | See [infra.yaml reference](infra-reference.md) |
 
 Roll back a release with `helm -n <namespace> rollback <release> <revision>`, then restore the edited file so the next deploy does not reapply the change.
