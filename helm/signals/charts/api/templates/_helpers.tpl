@@ -94,7 +94,7 @@ directly.
 {{/* Pull secret for this image, only when imagePullSecret.private is true; old list keys fail the render. */}}
 {{- define "dpg-api.imagePullSecrets" -}}
 {{- if or .Values.imagePullSecrets (.Values.global | default dict).imagePullSecrets }}
-{{- fail "imagePullSecrets lists are no longer read: set <image>.imagePullSecret.private: true in global-images.yaml and use the current install.sh" }}
+{{- fail "imagePullSecrets lists are no longer read: set <image>.imagePullSecret.private: true in global-images.yaml and use the current deploy_services.sh" }}
 {{- end }}
 {{- $ps := .Values.imagePullSecret | default dict }}
 {{- if eq (toString $ps.private) "true" }}
@@ -148,7 +148,7 @@ the mount and the env var cannot disagree.
 {{- range $k, $v := ($ctx.Values.config | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
 {{- include "dpg-api.cloudCheck" $ctx -}}
 {{- $s := ((($ctx.Values.global | default dict).cloud | default dict).signals | default dict) -}}
-{{- range $k := list "publicHost" "network" }}{{ if and (hasKey $s $k) (empty (get $s $k)) }}{{ fail (printf "global.cloud.signals.%s is empty; regenerate global-cloud-values.yaml (bash install.sh apply_tf_output_file)" $k) }}{{ end }}{{ end -}}
+{{- range $k := list "publicHost" "network" }}{{ if and (hasKey $s $k) (empty (get $s $k)) }}{{ fail (printf "global.cloud.signals.%s is empty; set it in cloud-values.yaml (written by ../provision_infra.sh aws, or filled by hand)" $k) }}{{ end }}{{ end -}}
 {{- with $s.publicHost }}{{ $_ := set $out "API_DOMAIN" (printf "https://%s" .) }}{{ $_ := set $out "FRONTEND_BASE_URL" (printf "https://%s" .) }}{{ end -}}
 {{- if hasKey $s "hostBindings" }}{{ $_ := set $out "UI_HOST_BINDINGS" $s.hostBindings }}{{ end -}}
 {{- if hasKey $s "allowedOrigins" }}{{ $_ := set $out "ALLOWED_ORIGINS" $s.allowedOrigins }}{{ end -}}

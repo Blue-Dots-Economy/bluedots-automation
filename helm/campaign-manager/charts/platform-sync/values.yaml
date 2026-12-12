@@ -7,7 +7,7 @@ image:
   tag: ""                      # UPDATE: required when enabled
   pullPolicy: IfNotPresent
 
-# private: true to pull with the ghcr-pull Secret install.sh creates in the namespace.
+# private: true to pull with the ghcr-pull Secret deploy_services.sh creates in the namespace.
 imagePullSecret:
   private: true
   name: ghcr-pull

@@ -6,7 +6,7 @@
 # subchart as .Values.* (same mechanism as global-images.yaml).  No global.*
 # nesting or template-side lookup logic needed.
 #
-# Pass order in install.sh:  -f global-resources.yaml  -f global-images.yaml  -f <env-values>
+# Pass order in deploy_services.sh:  -f global-resources.yaml  -f global-images.yaml  -f <env-values>
 # Last file wins, so per-environment values can always override these defaults.
 # ─────────────────────────────────────────────────────────────────────────────
 

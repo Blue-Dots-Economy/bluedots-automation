@@ -17,7 +17,7 @@
 # copies that known-good vector.so + extension SQL over Bitnami's, keeping the
 # rest of the image 100% Bitnami (entrypoint, uid 1001, /opt/bitnami paths,
 # PostGIS, etc.). Result: a drop-in image override for the Bitnami subchart —
-# only opentofu/aws/<env>/global-images.yaml `postgresql.image` changes, no chart
+# only deploy/<instance>/global-images.yaml `postgresql.image` changes, no chart
 # templating changes — with a pgvector that builds HNSW indexes anywhere.
 #
 # Same PG major (17) and CPU arch, so the pgvector extension .so is load-

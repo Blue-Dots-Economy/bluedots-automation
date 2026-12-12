@@ -17,7 +17,7 @@
 
   Consequence for static checks: `helm template`/`lint` on this subchart alone
   finds no dataset unless a deploy (or fetch-configs.sh) has run, which is why
-  install.sh's lint tolerates it and CI keeps signals lint-only.
+  deploy_services.sh's lint tolerates it and CI keeps signals lint-only.
 
   The UI image already bakes the datasets at /usr/share/nginx/html/reference/;
   the deployment mounts this ConfigMap over that directory, so this wins and the
@@ -44,7 +44,7 @@
 {{- $file := printf "files/reference/%s.json" $id -}}
 {{- $raw := $.Files.Get $file -}}
 {{- if not $raw }}
-{{- fail (printf "ui.runtimeConfig.VITE_COLLEGE_DATASET=%q needs %s, which is missing. It is fetched at deploy time — run `bash install.sh deploy_signals` (or scripts/fetch-configs.sh signals --global-values <env>/global-values.yaml), check the region exists at Blue-Dots-Economy/bluedots-schemas apps/ui/public/reference/ on the fetched ref, or set ui.reference.enabled=false to fall back to the datasets baked into the UI image." $region $file) }}
+{{- fail (printf "ui.runtimeConfig.VITE_COLLEGE_DATASET=%q needs %s, which is missing. It is fetched at deploy time — run `../deploy_services.sh deploy_signals` (or scripts/fetch-configs.sh signals --global-values <env>/global-values.yaml), check the region exists at Blue-Dots-Economy/bluedots-schemas apps/ui/public/reference/ on the fetched ref, or set ui.reference.enabled=false to fall back to the datasets baked into the UI image." $region $file) }}
 {{- end }}
 {{- $json := $raw | fromJson | toJson -}}
 {{- $bytes := len $json -}}
