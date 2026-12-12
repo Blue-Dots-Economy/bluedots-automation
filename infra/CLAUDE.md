@@ -41,7 +41,7 @@ AWS Backup for EKS, not Velero — no Helm release, no CRDs, no in-cluster agent
 
 Two IAM roles, deliberately not one: `eks_backup` (attached to the plan/selection, backup-only permissions, runs unattended every night) and `eks_restore` (carries `AWSBackupServiceRolePolicyForRestores` only, and is **never** referenced by the plan/selection, so nothing automated can ever pass it). Neither role is "assumed by hand" — both trust policies only allow `backup.amazonaws.com`; a restore happens when a human calls `start-restore-job --iam-role-arn` and AWS Backup itself assumes the role, gated by account-level IAM (`backup:StartRestoreJob` + `iam:PassRole` on that ARN), not by anything in this module. **This module assumes that gate already exists as an external precondition** — it creates the roles but ships no policy granting or restricting who can pass them. Apply it in an account with no equivalent policy and there is no human-side gate at all: either nobody can restore, or anyone with broad IAM can. `AWSBackupFullAccessPolicyForRestore` — cluster-admin-equivalent — is **not** attached anywhere: despite its name it isn't an IAM managed policy at all (`arn:aws:iam::aws:policy/...` 404s — confirmed on a real apply), it's an EKS *cluster access policy* (`arn:aws:eks::aws:cluster-access-policy/...`), a different mechanism granted via an EKS access entry. AWS's own restore docs list only `AWSBackupServiceRolePolicyForRestores` as required and state that AWS Backup creates whatever access entries it needs itself during the restore job, gated on `authentication_mode = API_AND_CONFIG_MAP` above — nothing pre-attached on our side.
 
-The vault lock runs in **governance mode** — `aws_backup_vault_lock_configuration` deliberately omits `changeable_for_days`; setting that argument (to any value) switches to compliance mode, which is irreversible after a 72-hour cooling-off period. `backup_min_retention_days`/`backup_max_retention_days` bracket whatever `backup_retention_days` is for the environment (module-enforced by a `precondition`) — they're a floor/ceiling on what retention a plan may request, not the retention value itself.
+The vault lock runs in **governance mode** — `aws_backup_vault_lock_configuration` deliberately omits `changeable_for_days`; setting that argument (to any value) switches to compliance mode, which is irreversible after a 72-hour cooling-off period. `backup_min_retention_days`/`backup_max_retention_days` bracket whatever `backup_retention_days` is for the environment (module-enforced by a `precondition`) — they're a floor/ceiling on what retention a plan may request, not the retention value itself. `backup.vault_lock: false` skips the lock (throwaway instances); `backup.force_destroy` (default true) makes a vault destroy delete its recovery points, which a lock still blocks inside the retention window.
 
 `backup_schedule` and `backup_retention_days` are required variables with **no default inside the module itself** — the template's `global-values.yaml` supplies the prod values (daily / 30 days); dev/UAT environments override both. If either is ever missing at apply time (e.g. an environment that set `backup_enabled: true` without the other two keys), the module's own `precondition` fails loudly at `tofu plan`, not silently.
 
@@ -115,7 +115,7 @@ Most keys are **one per distinct secret**, fanned out to every consumer so per-c
 
 The two browser keys also need a **different API restriction** from the server one: **Maps JavaScript API *and* Places API (New)**, both. The browser loads `maps.googleapis.com/maps/api/js` and only then calls Places' `AutocompleteSuggestion`, so a Places-only restriction blocks the loader script itself.
 
-**`global-secrets.yaml` writes every value once**, under `global.secrets.<group>.<key>` (see `modules/output-file/global-secrets.yaml.tfpl`); each chart maps that key onto its own (older) keys in a `*.globalSecrets` helper, with `global.secrets` winning. Grafana's admin password is the one value left at `prometheus.grafana.adminPassword`, because that third-party subchart can't read globals. No YAML anchors, so the file is safe to SOPS-encrypt. The table below lists the chart keys each value ends up in.
+**`global-secrets.yaml` writes every value once**, under `global.secrets.<group>.<key>` (see `modules/output-file/global-secrets.yaml.tfpl`); each chart maps that key onto its own (older) keys in a `*.globalSecrets` helper, with `global.secrets` winning. Grafana's admin password is the one value left at `prometheus.grafana.adminPassword`, because that third-party subchart can't read globals. The table below lists the chart keys each value ends up in.
 
 | `secrets.yaml` key | Rendered into |
 |---|---|
@@ -143,18 +143,18 @@ Two optional modules that make the cluster reachable without a public EKS endpoi
 
 Access is **SSH public key only** (`bastion_authorized_keys`, shared by both hosts; private keys stay with devs, so nothing secret lands in tfstate). Add/remove a key or CIDR in `global-values.yaml` and re-apply `bastion`/`pritunl`. Note the VPN itself is **not** IP-gated — see the `pritunl` bullet above. To go fully private-endpoint: set both `eks_endpoint_public_access` and `eks_endpoint_private_access` `true`, verify from the bastion, then flip public access `false`.
 
-### Granting a human cluster-admin — `<env>/grant-cluster-admin.sh`
+### Granting a human cluster-admin — `provision_infra.sh aws grant_admin`
 
 The bastion's access entry is Terraform (`modules/bastion/main.tf`) because its principal is a role
 Terraform itself creates. A **human's** principal is not: it changes with whoever runs the apply, and
 encoding "the caller" in state means the next engineer's apply revokes the previous one's access. So
-that half is a standalone script, run directly like `get-signalstack-org-id.sh`:
+that half is a standalone script (`infra/aws/scripts/grant-cluster-admin.sh`), run through `provision_infra.sh` with `INSTANCE_DIR` exported:
 
 ```bash
-./grant-cluster-admin.sh                     # grant whoever is running it
-./grant-cluster-admin.sh <principal-arn>     # grant someone else
-./grant-cluster-admin.sh --list              # existing entries
-./grant-cluster-admin.sh --dry-run           # preview (works before the cluster exists)
+deploy/provision_infra.sh aws grant_admin                     # grant whoever is running it
+deploy/provision_infra.sh aws grant_admin <principal-arn>     # grant someone else
+deploy/provision_infra.sh aws grant_admin --list              # existing entries
+deploy/provision_infra.sh aws grant_admin --dry-run           # preview (works before the cluster exists)
 ```
 
 **The ARN conversion is the point.** `aws sts get-caller-identity` returns an STS *session* ARN

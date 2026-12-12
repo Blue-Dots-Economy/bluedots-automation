@@ -4,7 +4,8 @@ locals {
   building_block = local.infra.name
   aws_region     = local.infra.region
 
-  admin_password = yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword # deploy/generate_secrets.sh writes it
+  db_enabled     = try(local.infra.database.enabled, true)
+  admin_password = local.db_enabled ? yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword : "" # deploy/generate_secrets.sh writes it
 }
 
 terraform {

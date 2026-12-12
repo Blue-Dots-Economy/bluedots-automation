@@ -194,7 +194,7 @@ hostAliases:
 {{- $value := .value -}}
 {{- $name := .name -}}
 {{- if or (not $value) (hasPrefix "change-me" (toString $value)) -}}
-{{- fail (printf "%s must be set to a real value (found empty or a 'change-me' placeholder). Provide it via the generated global-secrets.yaml / -f overlay, or set global.existingSecret to a pre-created Secret." (ternary (printf "%s (or secrets.%s)" .key $name) (printf "secrets.%s" $name) (not (empty .key)))) -}}
+{{- fail (printf "%s must be set to a real value (found empty or a 'change-me' placeholder). Provide it via the instance's secrets.yaml (../generate_secrets.sh), or set global.existingSecret to a pre-created Secret." (ternary (printf "%s (or secrets.%s)" .key $name) (printf "secrets.%s" $name) (not (empty .key)))) -}}
 {{- end -}}
 {{- $value -}}
 {{- end -}}

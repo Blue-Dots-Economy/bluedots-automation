@@ -4,7 +4,7 @@
 #
 # Replaces the manual "add my role to the cluster's access entries in the
 # console" step. Defaults to whoever is running it, so the common case is a bare
-# `./grant-cluster-admin.sh` right after `provision_infra.sh aws`.
+# `deploy/provision_infra.sh aws grant_admin` right after `provision_infra.sh aws apply`.
 #
 # WHY A SCRIPT AND NOT TERRAFORM: the bastion's access entry IS terraform
 # (modules/bastion/main.tf) because its principal is a role terraform itself
@@ -46,10 +46,10 @@
 # state most existing clusters are in.
 #
 # Usage:
-#   ./grant-cluster-admin.sh                        # grant the current caller
-#   ./grant-cluster-admin.sh <principal-arn>        # grant someone else
-#   ./grant-cluster-admin.sh --list                 # show existing entries
-#   ./grant-cluster-admin.sh --dry-run              # print what it would do
+#   deploy/provision_infra.sh aws grant_admin                   # grant the current caller
+#   deploy/provision_infra.sh aws grant_admin <principal-arn>   # grant someone else
+#   deploy/provision_infra.sh aws grant_admin --list            # show existing entries
+#   deploy/provision_infra.sh aws grant_admin --dry-run         # print what it would do
 #
 # Overridable via env: CLUSTER_NAME, AWS_REGION, ACCESS_POLICY_ARN, ACCESS_SCOPE
 #
@@ -101,11 +101,11 @@ else
     : "${AWS_REGION:=${BASH_REMATCH[1]}}"
     log "cluster: $CLUSTER_NAME (from the current kubeconfig context)"
   elif [[ -f "$INFRA_VALUES" ]]; then
-    # The eks module names the cluster "<name>-<environment>".
+    # The eks module names the cluster "<name>-<environment>-cluster".
     _bb="$(_infra_value name)"
     _env="$(_infra_value environment)"
     if [[ -n "$_bb" && -n "$_env" ]]; then
-      CLUSTER_NAME="${_bb}-${_env}"
+      CLUSTER_NAME="${_bb}-${_env}-cluster"
       log "cluster: $CLUSTER_NAME (derived from $(basename "$INFRA_VALUES"))"
     fi
   fi

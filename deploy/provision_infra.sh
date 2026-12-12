@@ -9,12 +9,34 @@ INSTANCE_DIR="$(cd "$INSTANCE_DIR" && pwd)"
 for f in global-values.yaml infra.yaml; do
     [[ -f "$INSTANCE_DIR/$f" ]] || { echo "ERROR: no $f in $INSTANCE_DIR; INSTANCE_DIR must be an instance folder" >&2; exit 1; }
 done
-[[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run deploy/generate_secrets.sh first" >&2; exit 1; }
+[[ "$INSTANCE_DIR" != "$REPO_ROOT/deploy/template" ]] || { echo "ERROR: deploy/template is the starting copy, not an instance; copy it to deploy/<instance>" >&2; exit 1; }
 export INSTANCE_DIR
 
+# Scalar at a dotted path (block mappings only), quotes and comment stripped; empty when absent.
+_yaml_get() {
+    awk -v want="$2" '
+        { sub(/\r$/, "") }
+        match($0, /^ *[A-Za-z0-9_-]+:/) {
+            end = RLENGTH; ind = match($0, /[^ ]/) - 1; key = substr($0, ind + 1, end - ind - 1)
+            while (d > 0 && indent[d] >= ind) d--
+            name[++d] = key; indent[d] = ind
+            p = name[1]; for (i = 2; i <= d; i++) p = p "." name[i]
+            if (p == want) {
+                v = substr($0, end + 1); sub(/^[ \t]+/, "", v); sub(/^#.*/, "", v); sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v)
+                gsub(/^["\047]|["\047]$/, "", v); print v; exit
+            }
+        }' "$1"
+}
+
 # Default StorageClass from infra.yaml cluster.storage_class (gp3 when absent).
-STORAGE_CLASS_TYPE=$(awk '/^[^[:space:]#]/ { in_b = ($0 ~ /^cluster:/) } in_b && /^  storage_class:/ { sub(/^  storage_class:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["\047]/, ""); print; exit }' "$INSTANCE_DIR/infra.yaml")
+STORAGE_CLASS_TYPE=$(_yaml_get "$INSTANCE_DIR/infra.yaml" cluster.storage_class)
 STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
+
+# The RDS password comes from secrets.yaml; only needed when infra.yaml database.enabled is not false.
+need_secrets() {
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
+    [[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run deploy/generate_secrets.sh first" >&2; exit 1; }
+}
 
 usage() {
     cat >&2 <<EOF
@@ -23,6 +45,7 @@ Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh <cloud> [action]
   <cloud> plan|destroy            plan or destroy all pieces
   <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
   <cloud> backend|default_sc      only the state backend, or only the default StorageClass
+  aws grant_admin [<principal-arn>|--list|--dry-run]   give an IAM principal (default: you) cluster-admin on the EKS cluster
 Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')(also cluster=eks, database=rds, vpn=pritunl)
 Set AUTO_APPROVE=1 to skip apply/destroy prompts on a single piece.
 EOF
@@ -43,13 +66,38 @@ aws_env() {
     source "$INSTANCE_DIR/tf.sh"
 }
 
+# Deletes the cluster's LoadBalancer Services (Kubernetes-made ELBs tofu does not track) so network destroy is not blocked.
+aws_clear_load_balancers() {
+    local cluster region kc svcs svc
+    cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
+    region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
+    if ! aws eks describe-cluster --name "$cluster" --region "$region" >/dev/null 2>&1; then
+        echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 0
+    fi
+    kc="$(mktemp)"
+    aws eks update-kubeconfig --name "$cluster" --region "$region" --kubeconfig "$kc" >/dev/null
+    if ! svcs="$(kubectl --kubeconfig "$kc" get svc -A -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}')"; then
+        rm -f "$kc"; echo "ERROR: cluster $cluster is unreachable (private endpoint? connect the VPN); its load balancers would block the network destroy" >&2; return 1
+    fi
+    if [[ -n "$svcs" ]]; then
+        echo "Cluster $cluster: destroy first deletes these LoadBalancer Services (their public endpoints go offline):"; echo "$svcs"
+        if [[ -z "${AUTO_APPROVE:-}" ]]; then
+            read -r -p "Continue? [y/N] " ans; [[ "$ans" =~ ^[Yy]$ ]] || { rm -f "$kc"; echo "Aborted"; return 1; }
+        fi
+        for svc in $svcs; do
+            kubectl --kubeconfig "$kc" delete svc -n "${svc%%/*}" "${svc#*/}" --wait --timeout=300s
+        done
+    fi
+    rm -f "$kc"
+}
+
 aws_all() {
     aws_env
     cd "$(aws_units)"
     case "$1" in
         plan)    terragrunt run --all init && terragrunt run --all plan ;;
         apply)   terragrunt run --all apply ;;
-        destroy) terragrunt run --all destroy ;;
+        destroy) aws_clear_load_balancers && terragrunt run --all destroy ;;
     esac
 }
 
@@ -64,13 +112,14 @@ aws_piece() {
     case "$action" in
         plan)    terragrunt init && terragrunt plan ;;
         apply)   terragrunt init -input=false && terragrunt apply -input=false ${AUTO_APPROVE:+-auto-approve} ;;
-        destroy) terragrunt init -input=false && terragrunt destroy -input=false ${AUTO_APPROVE:+-auto-approve} ;;
+        destroy) { [[ "$piece" != eks ]] || aws_clear_load_balancers; } && terragrunt init -input=false && terragrunt destroy -input=false ${AUTO_APPROVE:+-auto-approve} ;;
     esac
 }
 
 # Makes $STORAGE_CLASS_TYPE the cluster default; creates it only when it is gp3, the one class defined here.
 aws_default_sc() {
     local sc="$STORAGE_CLASS_TYPE" other
+    echo "Default StorageClass $sc on kube context: $(kubectl config current-context)"
     if kubectl get sc "$sc" >/dev/null 2>&1; then
         echo "StorageClass \"$sc\" already exists -- marking it default"
     elif [[ "$sc" == "gp3" ]]; then
@@ -96,11 +145,16 @@ case "$cloud" in
 esac
 
 case "${1:-}" in
+    backend|default_sc|grant_admin|-h|--help) ;;
+    *) need_secrets ;;
+esac
+case "${1:-}" in
     "")          aws_env; aws_all apply; aws_default_sc ;;
     plan|destroy) aws_all "$1" ;;
     apply)       aws_all apply ;;
     backend)     aws_backend ;;
     default_sc)  aws_default_sc ;;
+    grant_admin) shift; bash "$REPO_ROOT/infra/aws/scripts/grant-cluster-admin.sh" "$@" ;;
     -h|--help)   usage ;;
     *)           aws_piece "$1" "${2:-apply}" ;;
 esac
