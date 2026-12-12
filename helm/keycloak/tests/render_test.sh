@@ -12,6 +12,24 @@ UMBRELLA=".."
 TPL="../../../deploy/template"
 NS_URL='http://notification-service.bd-notifications.svc.cluster.local:3000/v1/notify'
 fail() { echo "FAIL: $*" >&2; exit 1; }
+# fill_secrets <secrets.yaml> [path=value ...]: every "" becomes "x", then the given paths are set.
+fill_secrets() {
+  python3 - "$@" <<'PY'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+def walk(n):
+    for k, v in n.items():
+        if isinstance(v, dict): walk(v)
+        elif v == "": n[k] = "x"
+walk(d)
+for a in sys.argv[2:]:
+    p, v = a.split("=", 1); n = d
+    *h, last = p.split(".")
+    for k in h: n = n[k]
+    n[last] = v
+print(yaml.safe_dump(d, sort_keys=False))
+PY
+}
 # Chart defaults only (smsProvider: log, otpEmailProvider: smtp).
 render() {
   helm template keycloak "$UMBRELLA" --namespace common-services \
@@ -21,7 +39,7 @@ render() {
 }
 # The way a cluster renders it: the template env's values (smsProvider: msg91).
 cluster() {
-  render -f ../../global-resources.yaml -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/keycloak-overrides.yaml" "$@"
+  render -f "$TPL/global-resources.yaml" -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/keycloak-overrides.yaml" "$@"
 }
 has() { grep -qF -- "$1" <<<"$out"; }
 
@@ -98,20 +116,16 @@ done
 err="$(own --set keycloak.otpEmailProvider=http 2>&1 >/dev/null || true)"
 grep -q 'signing secret' <<<"$err" || fail "blank-secret failure does not name the signing secret: $err"
 
-# The generated secrets file, layered the way a deploy layers it, carries
-# sms_http_secret into the keycloak release's root secrets: block. Placeholders
-# are filled; sms_http_secret gets a value of its own.
-TFPL=../../../infra/aws/modules/output-file/global-secrets.yaml.tfpl
+# The instance secrets.yaml (generated keys filled), layered the way a deploy layers it.
 secrets_values="$(mktemp)"
 trap 'rm -f "$secrets_values"' EXIT
-sed -E -e 's/\$\{jsonencode\(sms_http_secret\)\}/"rt-tfpl-sign"/g' \
-  -e 's/\$\{jsonencode\([^}]*\)\}/"x"/g' "$TFPL" > "$secrets_values"
+fill_secrets "$TPL/secrets.yaml" global.secrets.notification.keycloakSecret=rt-tfpl-sign > "$secrets_values"
 deployed() {
-  helm template keycloak "$UMBRELLA" --namespace common-services -f ../../global-resources.yaml \
+  helm template keycloak "$UMBRELLA" --namespace common-services -f "$TPL/global-resources.yaml" \
     -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/keycloak-overrides.yaml" -f "$secrets_values" \
     --show-only templates/secrets.yaml "$@"
 }
 out="$(deployed --set keycloak.otpEmailProvider=http 2>&1)" \
-  || fail "tfpl-layered otpEmailProvider=http stops the render: $out"
-has 'SMS_HTTP_SECRET: "rt-tfpl-sign"' || fail "the generated sms_http_secret does not reach keycloak SMS_HTTP_SECRET"
+  || fail "secrets-layered otpEmailProvider=http stops the render: $out"
+has 'SMS_HTTP_SECRET: "rt-tfpl-sign"' || fail "notification.keycloakSecret does not reach keycloak SMS_HTTP_SECRET"
 echo "keycloak render_test: ok"

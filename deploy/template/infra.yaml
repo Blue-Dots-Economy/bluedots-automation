@@ -10,10 +10,10 @@ network:
   # vpc_id: ""
   # private_subnet_ids: []
   # public_subnet_ids: []
-  cidr: "10.0.0.0/22"         # /16 to /22
+  cidr: "10.0.0.0/16"         # /16 to /22
   nat_gateway: true
   # ingress_cidrs: ["0.0.0.0/0"]   # allowed HTTP/HTTPS sources
-  # Each subnet defaults to /24 and cidr_netnum is its block index (/22: 0..3); with prefix_length, blocks of that size.
+  # Each subnet defaults to /24 and cidr_netnum is its block index (/16: 0..255); with prefix_length, blocks of that size.
   subnet_config:
     public-a:
       type: public
@@ -59,6 +59,7 @@ cluster:
   # node_subnets: ["private-eks-a"]
   public_endpoint: false    # cluster API reachable from the internet
   private_endpoint: true
+  storage_class: gp3        # made the cluster's default StorageClass; gp3 is created if missing, any other must already exist
 
 database:
   version: "17"
