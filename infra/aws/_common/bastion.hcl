@@ -14,8 +14,9 @@ terraform {
 }
 
 dependency "network" {
-  config_path                            = "../network"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../network"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     vpc_id                 = "vpc-dummy"
     vpc_cidr_block         = "10.0.0.0/16"
@@ -26,20 +27,21 @@ dependency "network" {
 # Bastion needs the cluster name to create its EKS access entry. This makes the
 # apply order: network → eks → bastion.
 dependency "eks" {
-  config_path                            = "../eks"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../eks"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     cluster_name = "cluster-dummy"
   }
 }
 
 inputs = {
-  environment    = local.environment
-  building_block = local.building_block
-  aws_region     = local.aws_region
-  vpc_id         = dependency.network.outputs.vpc_id
-  vpc_cidr       = dependency.network.outputs.vpc_cidr_block
-  subnet_id      = dependency.network.outputs.private_eks_subnet_ids[0]
+  environment     = local.environment
+  building_block  = local.building_block
+  aws_region      = local.aws_region
+  vpc_id          = dependency.network.outputs.vpc_id
+  vpc_cidr        = dependency.network.outputs.vpc_cidr_block
+  subnet_id       = dependency.network.outputs.private_eks_subnet_ids[0]
   cluster_name    = dependency.eks.outputs.cluster_name
   instance_type   = local.instance_type
   key_name        = local.key_name

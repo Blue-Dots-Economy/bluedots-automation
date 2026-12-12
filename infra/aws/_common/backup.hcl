@@ -11,8 +11,9 @@ terraform {
 
 # The only dependency: the cluster ARN this plan protects.
 dependency "eks" {
-  config_path                            = "../eks"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../eks"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     cluster_arn = "arn:aws:eks:ap-south-1:000000000000:cluster/dummy"
   }

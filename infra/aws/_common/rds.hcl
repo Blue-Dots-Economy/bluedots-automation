@@ -11,8 +11,9 @@ terraform {
 
 # Private subnets for the DB subnet group + the VPC.
 dependency "network" {
-  config_path                            = "../network"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../network"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     vpc_id             = "vpc-dummy"
     private_subnet_ids = ["subnet-dummy-1", "subnet-dummy-2"]
@@ -22,8 +23,9 @@ dependency "network" {
 # EKS cluster security group — the only source allowed to reach Postgres on 5432.
 # Managed node ENIs carry this SG, so this covers node→RDS traffic without extra plumbing.
 dependency "eks" {
-  config_path                            = "../eks"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../eks"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     cluster_security_group_id = "sg-dummy"
   }
@@ -31,8 +33,9 @@ dependency "eks" {
 
 # Master password (shared with the helm `data-postgres` secret the bootstrap Job uses).
 dependency "random_passwords" {
-  config_path                            = "../random_passwords"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../random_passwords"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     postgres_admin_password = "0000000000000000000000000000000c"
   }

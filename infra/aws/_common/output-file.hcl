@@ -86,16 +86,18 @@ terraform {
 }
 
 dependency "iam" {
-  config_path                            = "../iam"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../iam"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     app_sa_role_arn = "arn:aws:iam::123456789012:role/dummy-app-sa"
   }
 }
 
 dependency "storage" {
-  config_path                            = "../storage"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../storage"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     storage_bucket_public = ""
     buckets               = {}
@@ -103,8 +105,9 @@ dependency "storage" {
 }
 
 dependency "rds" {
-  config_path                            = "../rds"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../rds"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     # RDS endpoint resolves to a real, reachable host instead of a dummy.
     db_address = "common-services-postgresql.common-services.svc.cluster.local"
@@ -116,8 +119,9 @@ dependency "rds" {
 # NS skips an internal-secrets entry whose secret is blank, so a mock can never
 # become a working admin key. Apply random_passwords first to get the real one.
 dependency "random_passwords" {
-  config_path                            = "../random_passwords"
-  mock_outputs_merge_strategy_with_state = "shallow"
+  config_path                             = "../random_passwords"
+  mock_outputs_merge_strategy_with_state  = "shallow"
+  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
     signalstack_admin_key = "dummy-signalstack-admin-key-0000000000000000"
 
@@ -157,7 +161,7 @@ dependency "random_passwords" {
 }
 
 inputs = {
-  base_location        = get_env("INSTANCE_DIR")  # the module writes the generated files here
+  base_location        = get_env("INSTANCE_DIR") # the module writes the generated files here
   cloud_storage_region = local.cloud_storage_region
 
   # Signals computed config inputs
