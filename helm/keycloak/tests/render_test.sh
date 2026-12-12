@@ -21,7 +21,7 @@ render() {
 }
 # The way a cluster renders it: the template env's values (smsProvider: msg91).
 cluster() {
-  render -f ../../global-resources.yaml -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" "$@"
+  render -f ../../global-resources.yaml -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/keycloak-overrides.yaml" "$@"
 }
 has() { grep -qF -- "$1" <<<"$out"; }
 
@@ -108,7 +108,7 @@ sed -E -e 's/\$\{jsonencode\(sms_http_secret\)\}/"rt-tfpl-sign"/g' \
   -e 's/\$\{jsonencode\([^}]*\)\}/"x"/g' "$TFPL" > "$secrets_values"
 deployed() {
   helm template keycloak "$UMBRELLA" --namespace common-services -f ../../global-resources.yaml \
-    -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$secrets_values" \
+    -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/keycloak-overrides.yaml" -f "$secrets_values" \
     --show-only templates/secrets.yaml "$@"
 }
 out="$(deployed --set keycloak.otpEmailProvider=http 2>&1)" \

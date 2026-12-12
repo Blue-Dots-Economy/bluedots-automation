@@ -23,7 +23,7 @@ Like every other chart, from the env's global files, under `s3-export:`:
 
 | File | Key | What |
 |---|---|---|
-| `global-values.yaml` | `_s3_export_enabled` | On/off. Off renders nothing. |
+| `s3-export-overrides.yaml` | `s3-export.enabled` | On/off. Off renders nothing. |
 | `global-values.yaml` | `s3-export.instances` | Instance id (`_campaign_manager_instance_id`), network, schedule |
 | `global-images.yaml` | `s3-export.image.tag` | Exporter image tag |
 | `global-cloud-values.yaml` (generated) | `s3-export.serviceAccount` | `app_sa` role ARN (IRSA) |
@@ -37,7 +37,7 @@ Like every other chart, from the env's global files, under `s3-export:`:
   The export reads `organisations` (renamed from `aggregator_orgs` in 0028) and its
   `parent_id`, `depth` and `known_as` columns (0028 and 0032). On an older aggregator
   the bootstrap grant is skipped and every run fails validation and writes nothing.
-  Keep `_s3_export_enabled: false` until that release is deployed, then re-run
+  Keep `s3-export.enabled: false` until that release is deployed, then re-run
   `deploy_common_services` so the grant picks up the new columns.
 - **Serving the files needs `GET /v1/campaign/dump` in the same aggregator release.**
   Releases up to `202609-*` have the route but not migration 0032; `202610-s1-rc2`
@@ -55,8 +55,8 @@ Like every other chart, from the env's global files, under `s3-export:`:
 
 ## Deploy
 
-1. In `<env>/global-values.yaml`, set `_s3_export_enabled: true` and make sure
-   `_campaign_manager_instance_id` is set. Also confirm that
+1. In `<env>/s3-export-overrides.yaml`, set `s3-export.enabled: true`; in
+   `<env>/global-values.yaml` make sure `_campaign_manager_instance_id` is set. Also confirm that
    `system:serviceaccount:s3-export:signals-s3-export` is listed in
    `global.service_account_subjects`.
 2. Apply the role change, then regenerate the generated files, from the env dir:

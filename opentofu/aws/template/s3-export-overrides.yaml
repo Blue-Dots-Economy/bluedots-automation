@@ -1,0 +1,3 @@
+# s3-export release settings for this instance; install.sh passes this file right after global-values.yaml.
+s3-export:
+  enabled: false

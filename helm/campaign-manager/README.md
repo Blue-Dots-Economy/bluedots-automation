@@ -24,7 +24,7 @@ kubectl -n <namespace> delete secret -l app.kubernetes.io/instance=<release-name
 - An ingress controller in the cluster, and a DNS record for your domain pointing at its load balancer (for `app`'s ingress).
 - cert-manager with a ClusterIssuer, to issue the HTTPS certificate automatically.
 - A namespace of your choice. Install the release into it, and create it with `--create-namespace` if it does not exist.
-- The chart deploys nothing until `global.enabled: true` (`_campaign_manager_enabled` in `global-values.yaml`). It is off by default; turn it on only where Campaign Manager is needed.
+- The chart deploys nothing until `global.enabled: true` (`global.enabled` in `campaign-manager-overrides.yaml`). It is off by default; turn it on only where Campaign Manager is needed.
 - If `platform-sync` is enabled: re-run `deploy_common_services` after Signals and the aggregator are deployed, so the read-only grants land on their tables, and set `ghcr_username` / `ghcr_pat` in `secrets.yaml` (the adhoc-scripts image is private); `deploy_campaign_manager` creates the pull secret.
 - If `raya-sync` or `platform-sync` are enabled, the images they need (`ghcr.io/blue-dots-economy/campaign-manager-pipeline`, not published yet, and `ghcr.io/blue-dots-economy/adhoc-scripts/platform-sync` respectively) and the database roles `platform-sync` reads from (`campaign_manager_signals_ro` on Signals, `aggregator_export_ro` on the aggregator database — both provisioned by `helm/common-services`' `postgresBootstrap`).
 

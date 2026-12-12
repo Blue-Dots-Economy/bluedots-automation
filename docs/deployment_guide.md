@@ -183,7 +183,8 @@ building block, environment, region and account are what you expect.
 > **On a non-AWS Kubernetes platform**, set `STORAGE_CLASS_TYPE` to a class that
 > platform already provides before step 3 — `apply_default_sc` can only *create*
 > `gp3` (AWS-specific); any other name must already exist:
-> `export STORAGE_CLASS_TYPE=<your-class>`.
+> `export STORAGE_CLASS_TYPE=<your-class>`. Also set the same class in
+> `<env>/monitoring-overrides.yaml` (`_storage_class`), which is what the monitoring disks use.
 
 Step 2 also **generates the two files the deploy needs**:
 
@@ -323,7 +324,7 @@ Safe to run every time — it's a no-op if the URI is already set.
 bash install.sh deploy_all_services
 ```
 
-This runs all six releases **including aggregator** (campaign-manager renders nothing unless `_campaign_manager_enabled` is on), back to back, with no
+This runs all six releases **including aggregator** (campaign-manager renders nothing unless `global.enabled` is on in `campaign-manager-overrides.yaml`), back to back, with no
 pause for `actingOrgId`, and finishes with `fix_acme_issuer_uri` automatically.
 Aggregator will come up healthy but logins will fail until you complete A8
 above and then re-run `bash install.sh deploy_aggregator`. Use the step-by-step
@@ -594,7 +595,7 @@ bash install.sh deploy_common_services
 bash install.sh deploy_keycloak
 bash install.sh deploy_signals
 bash install.sh deploy_aggregator
-bash install.sh deploy_campaign_manager  # off unless _campaign_manager_enabled; see helm/campaign-manager/README.md
+bash install.sh deploy_campaign_manager  # off unless global.enabled in campaign-manager-overrides.yaml; see helm/campaign-manager/README.md
 bash install.sh create_image_pull_secret "" "" campaign-manager  # pull secret in one namespace (deploy_campaign_manager also runs this)
 
 # --- checks (no cluster changes) ---
