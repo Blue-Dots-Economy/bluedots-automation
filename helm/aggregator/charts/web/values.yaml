@@ -43,6 +43,9 @@ image:
   repository: ghcr.io/blue-dots-economy/aggregator-dpg/web
   tag: ""
   pullPolicy: Always
+imagePullSecret:
+  private: false  # true = pull with the named Secret (install.sh create_image_pull_secret)
+  name: ghcr-pull
 service:
   port: 3000
 resources:

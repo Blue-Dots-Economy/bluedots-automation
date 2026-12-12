@@ -196,15 +196,3 @@ hostAliases:
 {{- end -}}
 {{- $value -}}
 {{- end -}}
-
-{{/*
-  imagePullSecrets block.
-*/}}
-{{- define "aggregator.imagePullSecrets" -}}
-{{- with .Values.global.imagePullSecrets }}
-imagePullSecrets:
-{{- range . }}
-  - name: {{ . }}
-{{- end }}
-{{- end }}
-{{- end -}}

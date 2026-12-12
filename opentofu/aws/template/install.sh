@@ -40,22 +40,6 @@ AGGREGATOR_DPG_REF="${AGGREGATOR_DPG_REF:-main}"
 # one variable for both is what stops the two halves resolving different schemas.
 SIGNALS_DPG_REPO="${SIGNALS_DPG_REPO:-Blue-Dots-Economy/bluedots-schemas}"
 
-# ── Image pull credentials ────────────────────────────────────────────────────
-# IMAGES_PUBLIC=true (default)  public images; no ghcr-pull Secret is created and
-#   the charts reference none. Two keys are cleared, not one: the Bitnami
-#   postgresql subchart merges its own image.pullSecrets with the global instead
-#   of deferring to it.
-# IMAGES_PUBLIC=false           private images; GHCR_PAT is required and the
-#   ghcr-pull Secret is written into each namespace.
-IMAGES_PUBLIC="${IMAGES_PUBLIC:-true}"
-
-# Namespaces needing the `ghcr-pull` Secret even when IMAGES_PUBLIC=true, for the
-# "one private image in an otherwise-public stack" case.
-# IMAGES_PUBLIC=false would instead attach the secret to every pod in every
-# namespace. Space-separated; empty = no-op. Pair it with a per-chart
-# `imagePullSecrets` in <env>/global-values.yaml — the Secret alone does nothing.
-PRIVATE_IMAGE_NAMESPACES="${PRIVATE_IMAGE_NAMESPACES:-}"
-
 # ── Storage ───────────────────────────────────────────────────────────────────
 # The StorageClass this environment runs on. apply_default_sc makes it the
 # CLUSTER DEFAULT, which is what common-services' postgres/redis bind to — they
@@ -87,18 +71,6 @@ STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 # flags, so it can override those too; helm takes the last --set for a key.
 EXTRA_HELM_ARGS="${EXTRA_HELM_ARGS:-}"
 
-IMAGE_PULL_HELM_ARGS=""
-if [[ "$IMAGES_PUBLIC" == "true" ]]; then
-    IMAGE_PULL_HELM_ARGS='--set-json global.imagePullSecrets=[] --set-json postgresql.image.pullSecrets=[]'
-    # Loud, because `true` is the DEFAULT and these --set-json flags beat any
-    # pull-secret value from a -f overlay: exporting GHCR_PAT and expecting private
-    # images to work would otherwise fail as ImagePullBackOff with no clue why.
-    if [[ -n "${GHCR_PAT:-}" ]]; then
-        echo "WARNING: GHCR_PAT is set but IMAGES_PUBLIC=true — the PAT is IGNORED." >&2
-        echo "         No ghcr-pull Secret is created and the charts reference none." >&2
-        echo "         For private images: export IMAGES_PUBLIC=false" >&2
-    fi
-fi
 # Source of aggregator.config.yaml — INDEPENDENT of the schemas repo above, because
 # canonical for that file is the aggregator-dpg config/ tree. All four parts are
 # configurable; override any of them to repoint (e.g. at bluedots-schemas once it
@@ -133,7 +105,6 @@ MON_REL="${MON_REL:-monitoring}"
 KC_REL="${KC_REL:-keycloak}"
 CM_REL="${CM_REL:-campaign-manager}"
 S3E_REL="${S3E_REL:-s3-export}"
-S3E_PULL_SECRET="${S3E_PULL_SECRET:-s3-export-pull}"
 
 # Chart directories.
 CS_DIR="$REPO_ROOT/helm/common-services"
@@ -286,78 +257,65 @@ function create_namespaces() {
     done
 }
 
-# Optional; create_campaign_manager_image_pull_secret calls it.
-function create_campaign_manager_namespace() {
-    echo -e "\nCreating namespace: $CM_NS"
-    kubectl get ns "$CM_NS" >/dev/null 2>&1 || kubectl create ns "$CM_NS"
+# Value of a top-level YAML key read from stdin: quotes stripped, a trailing " #" comment and an &anchor dropped.
+function yaml_scalar() {
+    awk -v k="$1" -v dq='"' -v sq="'" '
+        index($0, k ":") == 1 {
+            v = substr($0, length(k) + 2); sub(/^[ \t]+/, "", v); sub(/^&[A-Za-z0-9_-]+[ \t]*/, "", v)
+            q = substr(v, 1, 1)
+            if (q == dq || q == sq) { v = substr(v, 2); i = index(v, q); if (i) v = substr(v, 1, i - 1) }
+            else { sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v) }
+            print v; exit }'
 }
 
-# Write/refresh the `ghcr-pull` docker-registry Secret in each namespace.
-# No-op when IMAGES_PUBLIC=true. Never deletes an existing Secret.
-#
-# Usage:
-#   GHCR_PAT=ghp_xxx bash install.sh create_image_pull_secret   # PAT via env
-#   bash install.sh create_image_pull_secret                    # interactive prompt
+# create_image_pull_secret [<user> <pat> <namespace> <secret-name>]; defaults: secrets.yaml login, every existing app namespace, _image_pull_secret from global-images.yaml.
 function create_image_pull_secret() {
-    if [[ "$IMAGES_PUBLIC" == "true" ]]; then
-        echo -e "\nIMAGES_PUBLIC=true — skipping the ghcr-pull secret (images are public)."
+    local sf="$SCRIPT_DIR/secrets.yaml" secrets="" ns strict=$(( $# > 0 )) missing=()
+    if [[ -f "$sf" ]]; then
+        if grep -q '^sops:' "$sf"; then secrets=$(sops -d "$sf"); else secrets=$(cat "$sf"); fi
+    fi
+    local user="${1:-$(yaml_scalar ghcr_username <<<"$secrets")}"
+    local pat="${2:-$(yaml_scalar ghcr_pat <<<"$secrets")}"
+    [[ "$user" != UPDATE_THIS_VALUE ]] || user=""
+    [[ "$pat" != UPDATE_THIS_VALUE ]] || pat=""
+    local name="${4:-}"
+    [[ -n "$name" || ! -f "$GLOBAL_IMAGES" ]] || name=$(yaml_scalar _image_pull_secret <"$GLOBAL_IMAGES")
+    name="${name:-ghcr-pull}"
+    local namespaces=("${3:-}")
+    if [[ -z "${3:-}" ]]; then
+        namespaces=()
+        for ns in "$CS_NS" "$SIGNALS_NS" "$AGG_NS" "$CM_NS" "$S3E_NS"; do
+            kubectl get ns "$ns" >/dev/null 2>&1 && namespaces+=("$ns")
+        done
+    fi
+    if [[ -z "$user" || -z "$pat" ]]; then
+        for ns in ${namespaces[@]+"${namespaces[@]}"}; do
+            kubectl -n "$ns" get secret "$name" >/dev/null 2>&1 || missing+=("$ns")
+        done
+        if (( ${#missing[@]} == 0 )); then
+            echo -e "\nNo GHCR login; keeping the existing image pull secret $name."
+            return 0
+        fi
+        if (( strict )); then
+            echo "ERROR: no GHCR login and image pull secret $name is missing in: ${missing[*]}; set ghcr_username / ghcr_pat in secrets.yaml or pass <user> <pat>" >&2
+            return 1
+        fi
+        echo -e "\nNo GHCR login (ghcr_username / ghcr_pat in secrets.yaml); skipping image pull secret $name."
         return 0
     fi
-
-    echo -e "\nCreating ghcr-pull secret in each namespace"
-    test -f "$SCRIPT_DIR/rotate-ghcr-pull.sh" || {
-        echo "ERROR: $SCRIPT_DIR/rotate-ghcr-pull.sh missing"
-        exit 1
-    }
-    bash "$SCRIPT_DIR/rotate-ghcr-pull.sh" "${GHCR_PAT:-}" "$CS_NS" "$SIGNALS_NS" "$AGG_NS"
-}
-
-# Write `ghcr-pull` into ONLY $PRIVATE_IMAGE_NAMESPACES. Deliberately ignores
-# IMAGES_PUBLIC — that is the point: the global stays `true` so no other chart
-# references a pull secret.
-#
-#   PRIVATE_IMAGE_NAMESPACES=signals GHCR_PAT=ghp_xxx \
-#       bash install.sh create_private_image_pull_secret
-function create_private_image_pull_secret() {
-    if [[ -z "$PRIVATE_IMAGE_NAMESPACES" ]]; then
-        echo -e "\nPRIVATE_IMAGE_NAMESPACES is empty — nothing to do."
-        echo "  Set it to the namespace(s) whose pods pull a PRIVATE image, e.g."
-        echo "    PRIVATE_IMAGE_NAMESPACES=\"$SIGNALS_NS\" bash install.sh create_private_image_pull_secret"
-        return 0
-    fi
-
-    echo -e "\nCreating ghcr-pull secret in: $PRIVATE_IMAGE_NAMESPACES"
-    test -f "$SCRIPT_DIR/rotate-ghcr-pull.sh" || {
-        echo "ERROR: $SCRIPT_DIR/rotate-ghcr-pull.sh missing"
-        exit 1
-    }
-    # Unquoted on purpose: the namespace list is space-separated and must word-split.
-    # shellcheck disable=SC2086
-    bash "$SCRIPT_DIR/rotate-ghcr-pull.sh" "${GHCR_PAT:-}" $PRIVATE_IMAGE_NAMESPACES
-
-    echo "Reminder: the pod must also REFERENCE it — set the chart's own"
-    echo "  imagePullSecrets in <env>/global-values.yaml, or it pulls anonymously."
-}
-
-# Write `ghcr-pull` into the campaign-manager namespace (created if missing).
-#   GHCR_PAT=ghp_xxx bash install.sh create_campaign_manager_image_pull_secret
-function create_campaign_manager_image_pull_secret() {
-    create_campaign_manager_namespace
-    echo -e "\nCreating ghcr-pull secret in: $CM_NS"
-    test -f "$SCRIPT_DIR/rotate-ghcr-pull.sh" || {
-        echo "ERROR: $SCRIPT_DIR/rotate-ghcr-pull.sh missing"
-        exit 1
-    }
-    bash "$SCRIPT_DIR/rotate-ghcr-pull.sh" "${GHCR_PAT:-}" "$CM_NS"
-    echo "Set <subchart>.imagePullSecret.private: true for each private campaign-manager image."
+    for ns in ${namespaces[@]+"${namespaces[@]}"}; do
+        echo "Creating image pull secret $name in $ns"
+        kubectl get ns "$ns" >/dev/null 2>&1 || kubectl create ns "$ns"
+        kubectl create secret docker-registry "$name" \
+            --docker-server=ghcr.io --docker-username="$user" --docker-password="$pat" \
+            -n "$ns" --dry-run=client -o yaml | kubectl apply -f -
+    done
 }
 
 # Both, in order. Kept because deploy_all_services and the runbooks call it.
-# The third is a no-op unless PRIVATE_IMAGE_NAMESPACES is set.
 function create_namespaces_and_secrets() {
     create_namespaces
     create_image_pull_secret
-    create_private_image_pull_secret
 }
 
 # ═══ helm: deploy individual services ═════════════════════════════════════════
@@ -402,7 +360,6 @@ function deploy_monitoring() {
         -n "$MON_NS" --create-namespace \
         -f "$GLOBAL_VALUES" \
         -f "$GLOBAL_SECRETS" \
-        $IMAGE_PULL_HELM_ARGS \
         $sc_args \
         --wait --timeout 10m
 }
@@ -458,7 +415,6 @@ function deploy_common_services() {
         -f "$GLOBAL_VALUES" \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
-        $IMAGE_PULL_HELM_ARGS \
         $EXTRA_HELM_ARGS \
         --wait --timeout 5m
 }
@@ -528,7 +484,6 @@ function deploy_keycloak() {
         -f "$GLOBAL_VALUES" \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
-        $IMAGE_PULL_HELM_ARGS \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
 }
@@ -546,7 +501,7 @@ function deploy_signals() {
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $pinnacle_args \
-        $IMAGE_PULL_HELM_ARGS \
+        \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
 }
@@ -565,7 +520,6 @@ function deploy_aggregator() {
         -f "$GLOBAL_VALUES" \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
-        $IMAGE_PULL_HELM_ARGS \
         --set "global.networkSource.repo=$SIGNALS_DPG_REPO" \
         --set "global.networkSource.ref=$SIGNALS_DPG_REF" \
         $EXTRA_HELM_ARGS \
@@ -613,44 +567,22 @@ function restart_aggregator_config_consumers() {
 # Renders nothing unless _campaign_manager_enabled / its sync toggles are on.
 function deploy_campaign_manager() {
     echo -e "\nDeploying campaign-manager"
-    helm upgrade --install "$CM_REL" "$CM_DIR" \
-        -n "$CM_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" \
-        -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
-        -f "$GLOBAL_CLOUD_VALUES" \
-        -f "$GLOBAL_SECRETS" \
-        $IMAGE_PULL_HELM_ARGS \
+    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
+    rendered=$(helm template "$CM_REL" "$CM_DIR" -n "$CM_NS" "${args[@]}" $EXTRA_HELM_ARGS)
+    # A pod in this release pulls a private image: its namespace needs the pull secret.
+    if grep -q '^ *imagePullSecrets:' <<<"$rendered"; then create_image_pull_secret "" "" "$CM_NS"; fi
+    helm upgrade --install "$CM_REL" "$CM_DIR" -n "$CM_NS" --create-namespace "${args[@]}" \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
 }
 
-function create_s3_exporter_image_pull_secret() {
-    local pat="${S3E_GHCR_PAT:-}"
-    if [[ -z "$pat" ]] && kubectl -n "$S3E_NS" get secret "$S3E_PULL_SECRET" >/dev/null 2>&1; then
-        echo "Secret $S3E_PULL_SECRET exists in $S3E_NS; keeping it (set S3E_GHCR_PAT to replace)."
-        return 0
-    fi
-    [[ -n "$pat" ]] || { read -rsp "GHCR PAT for the s3-export image (read:packages): " pat; echo; }
-    [[ -n "$pat" ]] || { echo "ERROR: empty PAT" >&2; exit 1; }
-    local user="${S3E_GHCR_USER:-}"
-    [[ -n "$user" ]] || { echo "ERROR: set S3E_GHCR_USER to the GitHub account that owns S3E_GHCR_PAT" >&2; exit 1; }
-    kubectl get ns "$S3E_NS" >/dev/null 2>&1 || kubectl create ns "$S3E_NS"
-    kubectl create secret docker-registry "$S3E_PULL_SECRET" \
-        --docker-server=ghcr.io --docker-username="$user" --docker-password="$pat" \
-        -n "$S3E_NS" --dry-run=client -o yaml | kubectl apply -f -
-}
-
 function deploy_s3_exporter() {
     echo -e "\nDeploying s3-export"
-    create_s3_exporter_image_pull_secret
-    helm upgrade --install "$S3E_REL" "$S3E_DIR" \
-        -n "$S3E_NS" --create-namespace \
-        -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
-        -f "$GLOBAL_CLOUD_VALUES" \
-        -f "$GLOBAL_SECRETS" \
-        --set-json "s3-export.imagePullSecrets=[{\"name\":\"$S3E_PULL_SECRET\"}]" \
+    local args=(-f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
+    rendered=$(helm template "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" "${args[@]}" $EXTRA_HELM_ARGS)
+    # A pod in this release pulls a private image: its namespace needs the pull secret.
+    if grep -q '^ *imagePullSecrets:' <<<"$rendered"; then create_image_pull_secret "" "" "$S3E_NS"; fi
+    helm upgrade --install "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" --create-namespace "${args[@]}" \
         $EXTRA_HELM_ARGS \
         --wait --timeout 5m
 }
@@ -852,17 +784,17 @@ function dry_run() {
     mon_sc_args="$(_monitoring_sc_args)"
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$MON_REL" "$MON_DIR" -n "$MON_NS" --create-namespace \
-        -f "$GLOBAL_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $mon_sc_args --dry-run
+        -f "$GLOBAL_VALUES" -f "$GLOBAL_SECRETS" $mon_sc_args --dry-run
     helm upgrade --install "$CS_REL" "$CS_DIR" -n "$CS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$KC_REL" "$KC_DIR" -n "$KC_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$AGG_REL" "$AGG_DIR" -n "$AGG_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$CM_REL" "$CM_DIR" -n "$CM_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
 }
 
 # helm --dry-run ONLY signals, with the same -f layering as deploy_signals.
@@ -880,13 +812,19 @@ function dry_run_signals() {
     local pinnacle_args=""
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $EXTRA_HELM_ARGS --dry-run
 }
 
 # ─── dispatcher ──────────────────────────────────────────────────────────────
 function invoke_functions() {
-    for func in "$@"; do
-        $func
+    local func args
+    while [[ $# -gt 0 ]]; do
+        func="$1"; shift; args=()
+        # Only create_image_pull_secret takes arguments: the words up to the next function name.
+        if [[ "$func" == "create_image_pull_secret" ]]; then
+            while [[ $# -gt 0 ]] && ! declare -F "$1" >/dev/null; do args+=("$1"); shift; done
+        fi
+        "$func" ${args[@]+"${args[@]}"}
     done
 }
 

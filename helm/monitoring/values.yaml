@@ -10,8 +10,7 @@
 # bytes and digests are upstream's, unchanged. They do not point at dhi.io
 # because that registry refuses anonymous pulls, and these are third-party
 # charts: the kubelet does the pull itself, so a direct reference would need a
-# dhi.io credential in every namespace (and install.sh's IMAGES_PUBLIC=true
-# default actively CLEARS pull secrets). The mirror is public, so the pull stays
+# dhi.io credential in every namespace. The mirror is public, so the pull stays
 # anonymous and the credential count stays at zero.
 #
 # Mirrored by .github/workflows/mirror-dhi-images.yml from the list in

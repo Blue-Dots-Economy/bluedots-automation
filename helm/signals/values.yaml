@@ -8,10 +8,6 @@
 # Global — values Helm propagates to every subchart's .Values.global.
 # -----------------------------------------------------------------------------
 global:
-  # Pull secrets for every subchart. install.sh clears this unless
-  # IMAGES_PUBLIC=false.
-  imagePullSecrets:
-    - name: ghcr-pull
   # Public FQDN shared by /api (signals-api) and / (signals-ui). The api/ui
   # ingress templates read this. UPDATE per environment via the overlay.
   publicHost: dpg.example.com
@@ -37,18 +33,6 @@ global:
     publicBaseUrl: ""          # e.g. https://aggregator.example.com/auth
     # In-cluster address for JWKS + Admin REST (keeps them off the public path).
     internalBaseUrl: http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth
-
-# ─── Image pull Secret (optional, renders templates/ghcr-pull-secret.yaml) ──
-# Default: pre-create the Secret out-of-band; chart only references it.
-# Set create=true + supply username/password to let helm manage it instead.
-# DO NOT commit a real PAT here — pass via --set at install time.
-imagePullSecret:
-  create: false
-  name: ghcr-pull
-  registry: ghcr.io
-  username: ''
-  password: ''   # GHCR PAT with read:packages scope
-  email: ''
 
 # Shared Postgres/Redis Secret values, set by install.sh; never commit real values.
 credentials:
