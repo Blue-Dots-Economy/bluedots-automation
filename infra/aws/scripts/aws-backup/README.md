@@ -4,9 +4,9 @@ Scripts for manually triggering, listing, restoring, and verifying AWS Backup
 recovery points for this environment's EKS cluster.
 
 This is a companion to the `backup` Terraform module
-(`opentofu/aws/modules/backup/`), which creates the vault/plan/IAM roles and
+(`infra/aws/modules/backup/`), which creates the vault/plan/IAM roles and
 runs the *scheduled* backup automatically (daily or weekly, per
-`backup_schedule`). The scripts here cover everything else: an on-demand
+`backup.schedule` in `infra.yaml`). The scripts here cover everything else: an on-demand
 backup, finding a recovery point, restoring it, and checking it actually
 worked.
 
@@ -17,10 +17,10 @@ worked.
 - `aws` CLI configured with a profile that has AWS Backup / EC2 / IAM access
   in this environment's account — `export AWS_PROFILE=...` first.
 - `jq` and `kubectl` installed.
-- Run these from `<env>/aws-backup-scripts/`. They read `<env>/global-values.yaml`
-  one directory up to resolve the vault name, IAM role ARNs and cluster name
-  automatically — nothing is hardcoded, so copying the whole `<env>/`
-  directory brings these scripts with it, working unchanged.
+- Export `INSTANCE_DIR` as the absolute path of the instance folder
+  (`deploy/<instance>`) and run the scripts from `infra/aws/scripts/aws-backup/`.
+  They read `$INSTANCE_DIR/infra.yaml` to resolve the vault name, IAM role ARNs
+  and cluster name — nothing is hardcoded.
 
 ---
 
@@ -44,7 +44,8 @@ to see it without executing.
 ## 1. Trigger a backup
 
 ```bash
-cd <env>/aws-backup-scripts
+export INSTANCE_DIR=$PWD/deploy/<instance>   # absolute path
+cd infra/aws/scripts/aws-backup
 export AWS_PROFILE=<your-profile>
 
 ./trigger-backup.sh
@@ -196,8 +197,8 @@ kubectl patch pv <name> -p '{"metadata":{"finalizers":null}}' --type=merge
 > Don't skip to step 4 without 2–3 first — removing a PV's finalizer before
 > the real volume is deleted orphans it with nothing left to track it.
 
-If the target cluster has the full app stack deployed, `<env>/install.sh
-cleanup_all_services` is the repo's own proper teardown (Helm releases +
+If the target cluster has the full app stack deployed, `bash deploy_services.sh
+cleanup_all_services` (from `deploy/`) is the repo's own proper teardown (Helm releases +
 cert-manager's cluster-scoped CRDs/webhooks) — it still won't resolve the
 stuck-PV issue above; you'll need the manual volume cleanup afterward either
 way.
@@ -218,7 +219,7 @@ way.
 
 ## Reference
 
-- **Two IAM roles, on purpose.** `<env>-eks-backup-role` runs the scheduled
-  backup and only has backup permissions. `<env>-eks-backup-restore-role` is
+- **Two IAM roles, on purpose.** `<name>-<environment>-eks-backup-role` runs the scheduled
+  backup and only has backup permissions. `<name>-<environment>-eks-backup-restore-role` is
   what these scripts use for restores — a separate, more powerful policy,
   never attached to anything that runs unattended.
