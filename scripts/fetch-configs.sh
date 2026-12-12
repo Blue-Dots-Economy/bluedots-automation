@@ -133,11 +133,9 @@ case "$TARGET" in
     FILES="$OUT_ROOT/signals/charts/api/files"
     mkdir -p "$FILES/networks" "$FILES/consent"
 
-    # network.json: brand copy first (always a full document); instance_url becomes the chart's placeholder.
+    # network.json: the brand copy (always a full document) when a brand is set, else the network's; no fallback, a missing brand file fails.
     tmp="$WORK/network.json"
-    cands=()
-    [ -n "$BRAND" ] && cands+=("${RAW}/${NETWORK}/${BRAND}/network.json")
-    cands+=("${RAW}/${NETWORK}/network.json")
+    if [ -n "$BRAND" ]; then cands=("${RAW}/${NETWORK}/${BRAND}/network.json"); else cands=("${RAW}/${NETWORK}/network.json"); fi
     try_fetch "$tmp" "${cands[@]}"
     sed -E 's/("instance_url"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"__PUBLIC_API_URL__"/' "$tmp" > "$FILES/networks/${NETWORK}.json"
     echo "  network -> $FILES/networks/${NETWORK}.json"
