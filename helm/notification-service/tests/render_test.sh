@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 CHART="../charts/notification-service"
 CAT_DIR="$CHART/files/catalogue"
-BASE=(--namespace signals --set config.SMTP_AWS_SES=true --set config.EMAIL_FROM_ADDRESS=from@example.test --set postgres.host=pg.test)
+BASE=(--namespace bd-notifications --set config.SMTP_AWS_SES=true --set config.EMAIL_FROM_ADDRESS=from@example.test --set postgres.host=pg.test)
 fail() { echo "FAIL: $*" >&2; exit 1; }
 render() { helm template ns "$CHART" "${BASE[@]}" "$@"; }
 
@@ -39,10 +39,10 @@ sum2="$(render | grep 'checksum/catalogue')"
 [ "$sum1" != "$sum2" ] || fail "checksum did not change with the file"
 
 # render fails without EMAIL_FROM_ADDRESS (every v1 email would fail permanently)
-if helm template ns "$CHART" --namespace signals --set config.SMTP_AWS_SES=true --set postgres.host=pg.test >/dev/null 2>&1; then
+if helm template ns "$CHART" --namespace bd-notifications --set config.SMTP_AWS_SES=true --set postgres.host=pg.test >/dev/null 2>&1; then
   fail "rendered without EMAIL_FROM_ADDRESS"
 fi
-if helm template ns "$CHART" --namespace signals --set config.SMTP_AWS_SES=true --set postgres.host=pg.test --set 'config.EMAIL_FROM_ADDRESS= ' >/dev/null 2>&1; then
+if helm template ns "$CHART" --namespace bd-notifications --set config.SMTP_AWS_SES=true --set postgres.host=pg.test --set 'config.EMAIL_FROM_ADDRESS= ' >/dev/null 2>&1; then
   fail "rendered with a whitespace-only EMAIL_FROM_ADDRESS"
 fi
 out="$(render --set config.EMAIL_FROM_NAME='Blue Dots')"
@@ -52,14 +52,12 @@ grep -q 'EMAIL_FROM_NAME: "Blue Dots"' <<<"$out" || fail "EMAIL_FROM_NAME not re
 # the umbrella wires the sender from the cluster's SMTP anchors, and a cluster
 # values file layered later can give NS its own From name (e.g. "UP SDM")
 TPL="../../../opentofu/aws/template"
-umbrella() {
-  helm template signals .. --namespace signals -f ../../global-resources.yaml \
-    -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/signals-overrides.yaml" \
-    --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false \
-    --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
-    --set notification-service.postgres.host=ci-smoke.invalid \
-    --show-only charts/notification-service/templates/configmap.yaml "$@"
+nsrel() {
+  helm template notification-service .. --namespace bd-notifications -f ../../global-resources.yaml \
+    -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/notification-service-overrides.yaml" \
+    --set notification-service.postgres.host=ci-smoke.invalid "$@"
 }
+umbrella() { nsrel --show-only charts/notification-service/templates/configmap.yaml "$@"; }
 out="$(umbrella)"
 grep -q 'EMAIL_FROM_ADDRESS: "sender@example.com"' <<<"$out" || fail "umbrella EMAIL_FROM_ADDRESS is not the smtp_user anchor"
 grep -q 'EMAIL_FROM_NAME: "Blue Dots"' <<<"$out" || fail "umbrella EMAIL_FROM_NAME is not the smtp_from_display anchor"
@@ -74,7 +72,7 @@ grep -q 'EMAIL_FROM_NAME: "UP SDM"' <<<"$out" || fail "cluster values cannot ove
 # SMS template id, no from-address, and no in-app email/SMS copy files. Copy
 # lives in notification-service, seeded from the cluster's catalogue.
 # Fixture files carry a name no network uses, and only they are removed on exit.
-API_FILES="../charts/api/files"
+API_FILES="../../signals/charts/api/files"
 FX=rtfx; FXB=rtbrand
 fx_files=("networks/$FX.json" "consent/$FX.json" "consent/$FX.$FXB.json"
   "messages/$FX.properties" "messages/$FX.$FXB.properties"
@@ -96,7 +94,7 @@ printf '{"documents":{}}' > "$API_FILES/consent/$FX.$FXB.json"
 for f in messages/$FX.properties messages/$FX.$FXB.properties sms/$FX.properties sms/$FX.$FXB.properties; do
   printf 'k=v\n' > "$API_FILES/$f"
 done
-apiw="$(helm template a ../charts/api --set global.publicHost=x.test --set keycloak.realm=test \
+apiw="$(helm template a ../../signals/charts/api --set global.publicHost=x.test --set keycloak.realm=test \
   --set-json "schemas.networks=[\"$FX\"]" --set schemas.consentNetwork=$FX --set schemas.consentBrand=$FXB \
   --show-only templates/schemas-configmap.yaml --show-only templates/deployment.yaml)"
 grep -q '^  consent.json: |' <<<"$apiw" || fail "Signals lost the consent.json ConfigMap key"
@@ -104,11 +102,10 @@ grep -q "path: $FXB/consent.json" <<<"$apiw" || fail "Signals lost brand consent
 grep -q 'messages.properties' <<<"$apiw" && fail "Signals still gets messages.properties"
 grep -q 'sms.properties' <<<"$apiw" && fail "Signals still gets sms.properties"
 signals() {
-  helm template signals .. --namespace signals -f ../../global-resources.yaml \
+  helm template signals ../../signals --namespace signals -f ../../global-resources.yaml \
     -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/signals-overrides.yaml" \
     --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false \
-    --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
-    --set notification-service.postgres.host=ci-smoke.invalid "$@"
+    --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke "$@"
 }
 # The generated secrets file, placeholders filled, layered the way a deploy
 # layers it; signals_notification_secret gets a value of its own.
@@ -118,7 +115,7 @@ sed -E -e 's/\$\{jsonencode\(signals_notification_secret\)\}/"rt-ns-secret"/g' \
   -e 's/\$\{jsonencode\(sms_http_secret\)\}/"rt-kc-sign"/g' -e 's/\$\{jsonencode\(ns_admin_secret\)\}/"rt-ns-admin"/g' \
   -e 's/\$\{jsonencode\([^}]*\)\}/"x"/g' "$TFPL" > "$secrets_values"
 api="$(signals -f "$secrets_values" --show-only charts/api/templates/secret.yaml --show-only charts/api/templates/configmap.yaml)"
-ns="$(signals -f "$secrets_values" --show-only charts/notification-service/templates/internal-secret.yaml)"
+ns="$(nsrel -f "$secrets_values" --show-only charts/notification-service/templates/internal-secret.yaml)"
 grep -q 'SMS_TEMPLATE_ID' <<<"$api" && fail "Signals still gets SMS_TEMPLATE_ID"
 grep -q 'NOTIFICATION_SERVICE_ENDPOINT' <<<"$api" || fail "Signals lost NOTIFICATION_SERVICE_ENDPOINT"
 grep -q 'KEYCLOAK_API_CLIENT_ID' <<<"$api" || fail "Signals lost KEYCLOAK_API_CLIENT_ID"
@@ -143,12 +140,12 @@ jq -e '.keycloak == {"secret": "rt-kc-sign"}' <<<"$ns_json" >/dev/null \
   || fail "NS keycloak entry is not the sms_http_secret send key: $ns_json"
 jq -e 'has("dpg-api-client")' <<<"$ns_json" >/dev/null || fail "NS lost dpg-api-client: $ns_json"
 # Source values carry no SMS_TEMPLATE_ID, and keep the HMAC pair until Part B
-for f in ../values.yaml ../charts/api/values.yaml "$TPL/global-values.yaml" "$TFPL"; do
+for f in ../../signals/values.yaml ../../signals/charts/api/values.yaml "$TPL/global-values.yaml" "$TFPL"; do
   if grep -n 'SMS_TEMPLATE_ID' "$f"; then fail "$f still carries SMS_TEMPLATE_ID"; fi
 done
-grep -q 'NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"' ../charts/api/values.yaml || fail "api HMAC key id must stay until Part B"
-grep -q 'NOTIFICATION_SERVICE_SECRET: ""' ../charts/api/values.yaml || fail "api HMAC secret must stay until Part B"
-grep -q 'notificationKeyId: dpg-api-client' ../charts/api/values.yaml || fail "api notificationKeyId must stay until Part B"
+grep -q 'NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"' ../../signals/charts/api/values.yaml || fail "api HMAC key id must stay until Part B"
+grep -q 'NOTIFICATION_SERVICE_SECRET: ""' ../../signals/charts/api/values.yaml || fail "api HMAC secret must stay until Part B"
+grep -q 'notificationKeyId: dpg-api-client' ../../signals/charts/api/values.yaml || fail "api notificationKeyId must stay until Part B"
 grep -q 'dpgApiClientSecret: ${jsonencode(signals_notification_secret)}' "$TFPL" || fail "tfpl dpgApiClientSecret must stay until Part B"
 # msg91_template_id -> SMS_LOGIN_OTP_TEMPLATE_ID: NS publishes login_otp from it
 # once and never re-reads it, so the placeholder must never reach the ConfigMap.
@@ -164,7 +161,7 @@ grep -q 'SMS_LOGIN_OTP_TEMPLATE_ID' <<<"$out" && fail "empty SMS_LOGIN_OTP_TEMPL
 out="$(render --set config.SMS_LOGIN_OTP_TEMPLATE_ID=flow-123)"
 grep -q 'SMS_LOGIN_OTP_TEMPLATE_ID: "flow-123"' <<<"$out" || fail "a real SMS_LOGIN_OTP_TEMPLATE_ID was dropped"
 # Part A keeps dpg-api-client so old Signals pods keep delivering mid-rollout (F4-1)
-ns="$(signals --show-only charts/notification-service/templates/internal-secret.yaml)"
+ns="$(nsrel --show-only charts/notification-service/templates/internal-secret.yaml)"
 grep -q 'dpg-api-client' <<<"$ns" || fail "Part A must keep dpg-api-client in internal-secrets"
 grep -q 'dpgApiClientSecret:' ../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl \
   || fail "Part A must keep dpg-api-client in the generated internal-secrets"
@@ -179,6 +176,6 @@ grep -q 'checksum/pinnacle-templates' <<<"$out" || fail "pinnacle templates chan
 cm="$(render -f <(sed 's/^notification-service://; s/^  //' "$ex") --show-only templates/configmap-pinnacle-templates.yaml)"
 yq '.data."pinnacle-templates.json"' <<<"$cm" | jq -e 'length == 2 and .[0].template_key == "profile_created_sms" and .[0].body_text == "Your profile on Example Dots has been created. View it: {{url}} - Team Example"' >/dev/null \
   || fail "pinnacle templates ConfigMap is not the rows as JSON, byte-for-byte"
-out="$(signals -f "$ex" --show-only charts/notification-service/templates/deployment.yaml)"
+out="$(nsrel -f "$ex" --show-only charts/notification-service/templates/deployment.yaml)"
 grep -q 'name: PINNACLE_TEMPLATES_FILE' <<<"$out" || fail "the example file does not reach NS through the umbrella"
 echo "render_test: ok"

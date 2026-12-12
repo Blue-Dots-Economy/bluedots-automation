@@ -50,9 +50,6 @@ credentials:
 
 # Subchart defaults live in charts/*/values.yaml; only the dependency on/off switches stay here.
 
-notification-service:
-  enabled: true
-
 # NOTE: Postgres + Redis subcharts removed — the shared instances in the
 # common-services release provide them. The `dpg` user/database and
 # pgcrypto/cube/earthdistance extensions are created by the common-services

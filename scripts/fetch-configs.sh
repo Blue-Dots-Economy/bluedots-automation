@@ -164,7 +164,7 @@ case "$TARGET" in
 
     # notification-service catalogue (all email/SMS copy), required: the brand's file only when a brand is set.
     command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required to check ns-catalogue.json" >&2; exit 1; }
-    CAT_DIR="$OUT_ROOT/signals/charts/notification-service/files/catalogue"
+    CAT_DIR="$OUT_ROOT/notification-service/charts/notification-service/files/catalogue"
     mkdir -p "$CAT_DIR"
     rm -f "$CAT_DIR/ns-catalogue.json"
     cat_path="${NETWORK}${BRAND:+/$BRAND}/ns-catalogue.json"

@@ -333,59 +333,59 @@ prometheus:
         - name: signals.alerts
           rules:
             - alert: PodHighRestartCount
-              expr: increase(kube_pod_container_status_restarts_total{namespace="signals"}[15m]) > 3
+              expr: increase(kube_pod_container_status_restarts_total{namespace=~"signals|bd-notifications"}[15m]) > 3
               for: 0m
               labels:
                 severity: critical
                 group: signals
               annotations:
-                summary: "Pod {{ $labels.pod }} restarting in signals"
+                summary: "Pod {{ $labels.pod }} restarting in {{ $labels.namespace }}"
                 description: "Container {{ $labels.container }} restarted {{ $value | printf \"%.0f\" }} times in the last 15 minutes — possible CrashLoopBackOff"
 
             - alert: PodOOMKilled
               expr: |
-                kube_pod_container_status_last_terminated_reason{namespace="signals",reason="OOMKilled"} == 1
+                kube_pod_container_status_last_terminated_reason{namespace=~"signals|bd-notifications",reason="OOMKilled"} == 1
                 and
-                increase(kube_pod_container_status_restarts_total{namespace="signals"}[15m]) > 0
+                increase(kube_pod_container_status_restarts_total{namespace=~"signals|bd-notifications"}[15m]) > 0
               for: 0m
               labels:
                 severity: critical
                 group: signals
               annotations:
-                summary: "OOMKilled: signals/{{ $labels.pod }}"
+                summary: "OOMKilled: {{ $labels.namespace }}/{{ $labels.pod }}"
                 description: "Container {{ $labels.container }} was killed because it exceeded its memory limit"
 
             - alert: PodHighCPUUsage
-              expr: (rate(container_cpu_usage_seconds_total{namespace="signals",container!="",container!="POD"}[5m]) / on(namespace,pod,container) kube_pod_container_resource_limits{namespace="signals",resource="cpu"}) * 100 > 80
+              expr: (rate(container_cpu_usage_seconds_total{namespace=~"signals|bd-notifications",container!="",container!="POD"}[5m]) / on(namespace,pod,container) kube_pod_container_resource_limits{namespace=~"signals|bd-notifications",resource="cpu"}) * 100 > 80
               for: 5m
               labels:
                 severity: warning
                 group: signals
               annotations:
-                summary: "High CPU: signals/{{ $labels.pod }}"
+                summary: "High CPU: {{ $labels.namespace }}/{{ $labels.pod }}"
                 description: "Container {{ $labels.container }} is using {{ $value | printf \"%.1f\" }}% of its CPU limit"
 
             - alert: PodHighMemoryUsage
-              expr: (container_memory_working_set_bytes{namespace="signals",container!="",container!="POD"} / on(namespace,pod,container) kube_pod_container_resource_limits{namespace="signals",resource="memory"}) * 100 > 80
+              expr: (container_memory_working_set_bytes{namespace=~"signals|bd-notifications",container!="",container!="POD"} / on(namespace,pod,container) kube_pod_container_resource_limits{namespace=~"signals|bd-notifications",resource="memory"}) * 100 > 80
               for: 5m
               labels:
                 severity: warning
                 group: signals
               annotations:
-                summary: "High memory: signals/{{ $labels.pod }}"
+                summary: "High memory: {{ $labels.namespace }}/{{ $labels.pod }}"
                 description: "Container {{ $labels.container }} is using {{ $value | printf \"%.1f\" }}% of its memory limit"
 
             - alert: DeploymentUnavailable
               expr: |
-                kube_deployment_status_replicas_available{namespace="signals"} == 0
+                kube_deployment_status_replicas_available{namespace=~"signals|bd-notifications"} == 0
                   unless
-                kube_deployment_spec_replicas{namespace="signals"} == 0
+                kube_deployment_spec_replicas{namespace=~"signals|bd-notifications"} == 0
               for: 10m
               labels:
                 severity: warning
                 group: signals
               annotations:
-                summary: "Deployment signals/{{ $labels.deployment }} has 0 replicas"
+                summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has 0 replicas"
                 description: "Deployment {{ $labels.deployment }} has had 0 available replicas for more than 10 minutes"
 
         - name: aggregator.alerts
