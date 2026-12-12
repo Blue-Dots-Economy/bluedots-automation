@@ -128,10 +128,19 @@ resource "aws_backup_vault" "eks" {
   name        = "${local.name}-vault"
   kms_key_arn = aws_kms_key.backup.arn
 
+  force_destroy = var.backup_force_destroy
+
   tags = local.common_tags
 }
 
+moved {
+  from = aws_backup_vault_lock_configuration.eks
+  to   = aws_backup_vault_lock_configuration.eks[0]
+}
+
 resource "aws_backup_vault_lock_configuration" "eks" {
+  count = var.backup_vault_lock ? 1 : 0
+
   backup_vault_name = aws_backup_vault.eks.name
 
   min_retention_days = var.backup_min_retention_days

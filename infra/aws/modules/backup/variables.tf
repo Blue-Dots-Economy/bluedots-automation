@@ -83,3 +83,15 @@ variable "backup_enable_s3" {
   type        = bool
   default     = false
 }
+
+variable "backup_vault_lock" {
+  description = "Put the retention lock on the vault. false = no lock, so the vault can be destroyed without lock-removal rights."
+  type        = bool
+  default     = true
+}
+
+variable "backup_force_destroy" {
+  description = "Destroying the vault also deletes its recovery points. A lock still stops deletion inside the retention window."
+  type        = bool
+  default     = true
+}
