@@ -65,13 +65,38 @@ aws_env() {
     source "$INSTANCE_DIR/tf.sh"
 }
 
+# Deletes the cluster's LoadBalancer Services (Kubernetes-made ELBs tofu does not track) so network destroy is not blocked.
+aws_clear_load_balancers() {
+    local cluster region kc svcs svc
+    cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
+    region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
+    if ! aws eks describe-cluster --name "$cluster" --region "$region" >/dev/null 2>&1; then
+        echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 0
+    fi
+    kc="$(mktemp)"
+    aws eks update-kubeconfig --name "$cluster" --region "$region" --kubeconfig "$kc" >/dev/null
+    if ! svcs="$(kubectl --kubeconfig "$kc" get svc -A -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}')"; then
+        rm -f "$kc"; echo "ERROR: cluster $cluster is unreachable (private endpoint? connect the VPN); its load balancers would block the network destroy" >&2; return 1
+    fi
+    if [[ -n "$svcs" ]]; then
+        echo "Cluster $cluster: destroy first deletes these LoadBalancer Services (their public endpoints go offline):"; echo "$svcs"
+        if [[ -z "${AUTO_APPROVE:-}" ]]; then
+            read -r -p "Continue? [y/N] " ans; [[ "$ans" =~ ^[Yy]$ ]] || { rm -f "$kc"; echo "Aborted"; return 1; }
+        fi
+        for svc in $svcs; do
+            kubectl --kubeconfig "$kc" delete svc -n "${svc%%/*}" "${svc#*/}" --wait --timeout=300s
+        done
+    fi
+    rm -f "$kc"
+}
+
 aws_all() {
     aws_env
     cd "$(aws_units)"
     case "$1" in
         plan)    terragrunt run --all init && terragrunt run --all plan ;;
         apply)   terragrunt run --all apply ;;
-        destroy) terragrunt run --all destroy ;;
+        destroy) aws_clear_load_balancers && terragrunt run --all destroy ;;
     esac
 }
 
@@ -86,7 +111,7 @@ aws_piece() {
     case "$action" in
         plan)    terragrunt init && terragrunt plan ;;
         apply)   terragrunt init -input=false && terragrunt apply -input=false ${AUTO_APPROVE:+-auto-approve} ;;
-        destroy) terragrunt init -input=false && terragrunt destroy -input=false ${AUTO_APPROVE:+-auto-approve} ;;
+        destroy) { [[ "$piece" != eks ]] || aws_clear_load_balancers; } && terragrunt init -input=false && terragrunt destroy -input=false ${AUTO_APPROVE:+-auto-approve} ;;
     esac
 }
 
