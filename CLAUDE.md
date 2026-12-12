@@ -6,17 +6,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **bluedots-automation** is the infrastructure-as-code and deployment system for the Blue Dots Economy platform. It does two things:
 
-1. **Provisions AWS EKS infrastructure** using OpenTofu + Terragrunt (`opentofu/aws/`).
-2. **Deploys the application stack** to Kubernetes using Helm (`helm/`).
+1. **Provisions AWS EKS infrastructure** using OpenTofu + Terragrunt (`infra/aws/`), driven by `deploy/provision_infra.sh`.
+2. **Deploys the application stack** to Kubernetes using Helm (`helm/`), driven by `deploy/deploy_services.sh`.
 
-Both are driven by a **single `install.sh`** in the per-environment directory (`opentofu/aws/<env>/install.sh`). See [docs/deployment_guide.md](docs/deployment_guide.md) for the end-to-end runbook.
+Each deployment is an **instance folder** (`deploy/<name>-cluster/`, git-ignored) copied from `deploy/template/`. The scripts need `INSTANCE_DIR` exported and are run from inside `deploy/` as `bash <script> ...`. See [DEPLOYMENT.md](DEPLOYMENT.md) for the guide; [docs/infra-reference.md](docs/infra-reference.md) and [docs/services-reference.md](docs/services-reference.md) document the instance files; each chart under `helm/` has a README for its values.
 
-> ⚠️ **There is no Makefile.** Older docs referenced `make install` / `make platform-install`; those targets are gone — `install.sh` is the only entrypoint. Treat any `make ...` in stray READMEs/comments as stale. **install.sh and docs/deployment_guide.md are the source of truth.**
+> ⚠️ **There is no Makefile and no `install.sh`.** Older docs referenced `make install` and `install.sh`; both are gone. The three scripts in `deploy/` are the entrypoints. Treat any `make ...`, `install.sh` or `opentofu/aws/<env>` in stray comments as stale.
 
-**Subsystem docs** (auto-load when you work in that tree — read before making changes there):
-- **`opentofu/CLAUDE.md`** — Terragrunt module structure, provision order, network topology, EKS placement/capacity, RDS auto-wiring, private-cluster access (Pritunl + bastion), infra state.
-- **`helm/CLAUDE.md`** — Kong ingress + CRD gotcha, cert-manager ACME workaround, actingOrgId step, consent-config ConfigMap delivery, org-hierarchy flag, chart structure, image pull secrets.
-- **`.claude/rules/pr-gate.md`** — the develop-PR docs/release-notes gate (path-scoped to `.github/**`).
+**Subsystem docs** (auto-load when you work in that tree; read before making changes there):
+- **`infra/CLAUDE.md`**: Terragrunt unit structure, provision order, network topology, EKS placement and capacity, RDS wiring, private-cluster access, infra state.
+- **`helm/CLAUDE.md`**: Kong ingress and CRD gotchas, cert-manager ACME workaround, actingOrgId step, consent and app-config delivery, chart structure, image pull secrets.
+- **`.claude/rules/pr-gate.md`**: the develop-PR docs and release-notes gate (path-scoped to `.github/**`).
 
 ---
 
@@ -87,91 +87,98 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## ⚠️ CRITICAL: Directory vs Chart vs Release vs Namespace
 
-Release name and namespace **match the directory name**. Only the Helm **chart name** (`name:` in `Chart.yaml`) differs — and it differs for every app chart. So when `helm list`, logs, or templates say **`dpg`**, that's the **Signals** chart in `helm/signals/`.
+Release name matches the directory name. Namespace usually does too; the exceptions are `keycloak`, `notification-service` and `search` (see the table). The Helm **chart name** (`name:` in `Chart.yaml`) differs for the app charts: when `helm list`, logs or templates say **`dpg`**, that is the **Signals** chart in `helm/signals/`.
 
-| Directory              | Chart `name`     | Release           | Namespace         | Purpose |
-|------------------------|------------------|-------------------|-------------------|---------|
-| `helm/monitoring/`     | `monitoring`     | `monitoring`      | `monitoring`      | Prometheus + Alertmanager + Loki + Alloy + Jaeger + Grafana |
-| `helm/common-services/`| `platform`       | `common-services` | `common-services` | Cluster-wide: **Kong** ingress, cert-manager, shared Postgres (org **portable-pgvector** image, #93), Redis, metrics-server |
-| `helm/keycloak/`       | `keycloak-platform` | `keycloak`     | **`common-services`** | **Shared Keycloak — one realm holding BOTH DPGs' clients.** The one place release name ≠ namespace: it is a common service, so it lives in the common-services namespace. |
-| `helm/signals/`        | `dpg`            | `signals`         | `signals`         | Signals stack (api, ui, notification-service, search) |
-| `helm/aggregator/`     | `aggregator-dpg` | `aggregator`      | `aggregator`      | Aggregator portal (web/BFF, api, worker) — Keycloak moved to its own release |
-| `helm/campaign-manager/` | `campaign-manager` | `campaign-manager` | `campaign-manager` | Campaign Manager (app, raya-sync, platform-sync), **off by default** (`global.enabled` in `campaign-manager-overrides.yaml`). See `helm/campaign-manager/README.md` |
+| Directory | Chart `name` | Release | Namespace | Purpose |
+|---|---|---|---|---|
+| `helm/monitoring/` | `monitoring` | `monitoring` | `monitoring` | Prometheus, Alertmanager, Loki, Alloy, Jaeger, Grafana |
+| `helm/common-services/` | `platform` | `common-services` | `common-services` | Kong ingress, cert-manager, shared Postgres (org **portable-pgvector** image), Redis, metrics-server |
+| `helm/keycloak/` | `keycloak-platform` | `keycloak` | **`common-services`** | Shared Keycloak: one realm holding both DPGs' clients. A common service, so it lives in the common-services namespace |
+| `helm/notification-service/` | `notification-service` | `notification-service` | **`bd-notifications`** | Email and SMS delivery |
+| `helm/signals/` | `dpg` | `signals` | `signals` | Signals api and ui |
+| `helm/search/` | `search` | `search` | **`bd-discover`** | Search api, worker and embeddings |
+| `helm/aggregator/` | `aggregator-dpg` | `aggregator` | `aggregator` | Aggregator portal (web/BFF, api, worker) |
+| `helm/campaign-manager/` | `campaign-manager` | `campaign-manager` | `campaign-manager` | Campaign Manager (app, raya-sync, platform-sync); **off by default** (`global.enabled` in `campaign-manager-overrides.yaml`) |
+| `helm/s3-export/` | `s3-export` | `s3-export` | `s3-export` | Scheduled export to S3; **off by default** |
 
-Namespaces / releases / values-file paths are overridable via env vars (`CS_NS`, `SIGNALS_NS`, `CS_REL`, `GLOBAL_VALUES`, …) — see [docs/deployment_guide.md → Command reference](docs/deployment_guide.md#command-reference).
+Namespaces, release names and file paths are overridable with environment variables (`CS_NS`, `NOTIF_NS`, `SEARCH_NS`, `CS_REL`, `GLOBAL_VALUES`, ...); the full list is at the top of `deploy/deploy_services.sh` and in [DEPLOYMENT.md](DEPLOYMENT.md#overridable-variables).
 
 ---
 
 ## Deploy Order (STRICT)
 
-`deploy_all_services` runs charts in this order; **common-services → keycloak → signals → aggregator** is mandatory:
+`deploy_all_services` runs `preflight`, creates the namespaces and the image pull secret, then deploys in this order; **common-services → keycloak → notification-service → signals → search → aggregator** is mandatory:
 
-1. **`monitoring`** — first so metrics/alerts are live from the start (its `kube-prometheus-stack` also ships the ServiceMonitor/PodMonitor/PrometheusRule CRDs others rely on). Functionally optional but deployed first by default.
-2. **`common-services`** — owns the Kong ingress controller, cert-manager + `letsencrypt-prod` ClusterIssuer, and shared Postgres/Redis. Without it, other Ingresses sit Pending and ACME challenges fail.
-3. **`keycloak`** — the shared realm for both DPGs. **Must be its own release, not a subchart of `common-services`.** The `keycloak` database is created by common-services' `postgres-bootstrap-job`, a **post-install hook**; Helm with `--wait` waits for main resources to be Ready *before* running post-install hooks, so a Keycloak Deployment inside that release would crash-loop on the missing database while the hook that creates it never runs — the release deadlocks and times out. Keeping it a later release means the database already exists. Do not "simplify" this back in.
-4. **`signals`** — connects to the shared DBs in `common-services`. Its api asserts Keycloak config at boot (`AUTH_PROVIDER=keycloak` is the only supported value since signals-dpg#757 retired better-auth), hence keycloak first.
-5. **`aggregator`** — same shared DBs; needs the `actingOrgId` manual step after signals — see `helm/CLAUDE.md`.
+1. **`monitoring`**: first so metrics and alerts are live from the start (its `kube-prometheus-stack` ships the ServiceMonitor/PodMonitor/PrometheusRule CRDs). Optional: `deploy_common_services` and `deploy_notification_service` apply those CRDs themselves, so skipping monitoring still works.
+2. **`common-services`**: owns the Kong ingress controller, cert-manager and the `letsencrypt-prod` ClusterIssuer, and shared Postgres/Redis. Without it, other Ingresses sit Pending and ACME challenges fail.
+3. **`keycloak`**: the shared realm for both DPGs. **Must be its own release, not a subchart of `common-services`.** The `keycloak` database is created by common-services' `postgres-bootstrap-job`, a **post-install hook**; Helm with `--wait` waits for main resources to be Ready *before* running post-install hooks, so a Keycloak Deployment inside that release would crash-loop on the missing database while the hook that creates it never runs, and the release deadlocks. Do not "simplify" this back in.
+4. **`notification-service`**: needs its own `notification` database (created by the common-services bootstrap job) and Keycloak for bearer auth.
+5. **`signals`**: connects to the shared databases in `common-services`. Its api asserts Keycloak config at boot (`AUTH_PROVIDER=keycloak` is the only supported value), hence keycloak first.
+6. **`search`**: calls Signals and Keycloak.
+7. **`aggregator`**: same shared databases; needs the `actingOrgId` manual step after signals (see `helm/CLAUDE.md`).
+8. **`campaign-manager`**: renders nothing unless enabled.
 
-Each `deploy_*` runs `helm upgrade --install … --wait`, so it blocks on its own pods but does **not** verify cross-namespace deps — confirm common-services Postgres/Redis are Ready before deploying signals/aggregator.
+`s3-export` is not in `deploy_all_services`; deploy it with `deploy_s3_exporter`. Each `deploy_*` runs `helm upgrade --install ... --wait`, so it blocks on its own pods but does **not** verify cross-namespace dependencies: confirm common-services Postgres/Redis are Ready before deploying the app releases.
 
 ---
 
 ## Common Commands
 
-All commands run from the **environment directory** (`opentofu/aws/<env>/`). On trunk branches only `template/` exists — copy it: `cp -R opentofu/aws/template opentofu/aws/dev && cd opentofu/aws/dev`.
+Run from inside `deploy/` with `INSTANCE_DIR` exported (`export INSTANCE_DIR=<instance folder>`). The instance folder is copied from `deploy/template/`: `cp -r template my-dev-cluster`.
 
 ### Infrastructure (OpenTofu/Terragrunt)
 
 ```bash
-bash install.sh                          # full bootstrap: create_tf_backend → create_tf_resources → apply_default_sc
-bash install.sh create_tf_backend        # create S3 tfstate bucket, write tf.sh
-bash install.sh create_tf_resources      # source tf.sh + terragrunt run --all apply + write kubeconfig
-bash install.sh apply_default_sc         # make STORAGE_CLASS_TYPE the default StorageClass (demote the rest)
-bash install.sh destroy_tf_resources     # terragrunt run --all destroy
-bash install.sh plan_tf_eks              # plan/apply one module (network|eks|iam|storage|random_passwords|rds|output-file|backup|bastion|pritunl)
-bash install.sh apply_tf_output_file     # regenerate just the generated values files
-bash install.sh apply_tf_pritunl         # bring up just the VPN host (ignores pritunl_enabled)
-bash install.sh apply_tf_bastion         # bring up just the bastion (ignores bastion_enabled)
+bash generate_secrets.sh                      # fill secrets.yaml (never replaces a set value)
+bash provision_infra.sh aws plan              # plan every part that is switched on
+bash provision_infra.sh aws apply             # create all parts; writes cloud-values.yaml
+bash provision_infra.sh aws destroy           # deletes LoadBalancer Services first, then destroys the parts
+bash provision_infra.sh aws <part> plan|apply|destroy   # one part (network|iam|eks|storage|rds|output-file|backup|bastion|pritunl)
+bash provision_infra.sh aws backend           # only the S3 state bucket (writes tf.sh)
+bash provision_infra.sh aws default_sc        # make cluster.storage_class the default StorageClass
+bash provision_infra.sh aws grant_admin       # cluster-admin access entry for the caller (or <principal-arn>, --list, --dry-run)
+bash provision_infra.sh aws output-file apply # regenerate only cloud-values.yaml
 ```
 
-### Application Deployment (Helm)
+A part you name explicitly runs even when its `enabled` switch in `infra.yaml` is `false`; whole-instance runs skip it.
+
+### Application deployment (Helm)
 
 ```bash
 # private images: set <image>.imagePullSecret.private: true in global-images.yaml and ghcr_username/ghcr_pat in secrets.yaml
-bash install.sh deploy_all_services       # preflight → ns+secrets → monitoring → common-services → keycloak → signals → aggregator → fix_acme_issuer_uri
-bash install.sh create_namespaces_and_secrets   # namespaces + ghcr-pull secret in each
-bash install.sh create_image_pull_secret [<user> <pat> <namespace> <secret-name>]   # one namespace / custom login
-bash install.sh deploy_monitoring
-bash install.sh deploy_common_services    # applies Kong CRDs first, then helm --wait
-bash install.sh deploy_keycloak           # shared realm, into the common-services ns
-bash install.sh deploy_signals
-bash install.sh deploy_aggregator
-bash install.sh cleanup_all_services      # DESTRUCTIVE: deletes namespaces incl. Postgres/Redis PVCs
+bash deploy_services.sh deploy_all_services      # preflight, namespaces and pull secret, all releases, fix_acme_issuer_uri
+bash deploy_services.sh deploy_<release>         # monitoring | common_services | keycloak | notification_service | signals | search | aggregator | campaign_manager | s3_exporter
+bash deploy_services.sh create_namespaces_and_secrets
+bash deploy_services.sh create_image_pull_secret [<user> <pat> <namespace> <secret-name>]
+bash deploy_services.sh fetch_app_configs        # fetch schemas, consent and copy into app-configs/ without deploying
+bash deploy_services.sh cleanup_all_services     # DESTRUCTIVE: deletes namespaces incl. Postgres/Redis PVCs
 
-# Static checks (no cluster needed for lint)
-bash install.sh lint                      # realm assertions + helm lint all 6 charts
-bash install.sh dry_run                   # helm --dry-run all 6 against current cluster (runs preflight first)
-bash install.sh preflight                 # verify helm + kubectl + cluster + generated values files exist
+# Static checks
+bash deploy_services.sh lint                     # realm and shell assertions + helm lint of every chart (no cluster)
+bash deploy_services.sh dry_run                  # helm --dry-run of every release against the current cluster (runs preflight)
+bash deploy_services.sh preflight                # tools, cluster, secrets.yaml and cloud-values.yaml are in place
 ```
 
-Chain functions in one call: `bash install.sh lint dry_run`.
+Chain functions in one call: `bash deploy_services.sh lint dry_run`.
 
 ---
 
 ## Values-File Architecture (the seam between infra and deploy)
 
-Config is **never injected into chart `values.yaml`**. Each `helm upgrade` layers files via repeated `-f` (later wins). Keys sit at **root level keyed by chart** (`api:`, `ui:`, `aggregator-api:`, `alerting:`), so a single `-f` feeds Helm directly — no `yq` slicing (which is why `preflight` no longer needs `yq`).
+Config is **never injected into chart `values.yaml`**. Each `helm upgrade` layers files via repeated `-f` (later wins). Keys sit at the root level keyed by chart (`api:`, `ui:`, `aggregator-api:`, `alerting:`), so a single `-f` feeds Helm directly. The exact order for each release is in its `deploy_*` function; in general: chart defaults, `global-resources.yaml`, `global-images.yaml`, `global-values.yaml`, `<release>-overrides.yaml`, `cloud-values.yaml`, `secrets.yaml`.
 
-| File | Source | Committed? | Holds |
-|------|--------|-----------|-------|
-| chart `values.yaml` | in repo | yes | chart defaults / structure |
-| `helm/global-resources.yaml` | in repo, **shared across all envs** | yes | replica counts, HPA, PDB, container resources |
-| `<env>/global-images.yaml` | in repo, **per-env** | yes | image `repository` / `tag` / `pullPolicy` |
-| `<env>/global-values.yaml` | in repo, **per-env, user-edited** | yes | non-secret config: hosts, network/brand, SMTP, MSG91, DB sizing, app config (edit **anchors at the top only**) |
-| `<env>/global-secrets.yaml` | **generated** by `output-file` module | **no** (gitignored) | all secrets (PG/Redis/auth passwords) |
-| `<env>/global-cloud-values.yaml` | **generated** by `output-file` module | **no** (gitignored) | cloud outputs + computed hosts/origins + **RDS Postgres host** (when provisioned) |
+| File (in `$INSTANCE_DIR`) | Committed? | Holds |
+|---|---|---|
+| `infra.yaml` | no (instance folder is git-ignored) | Cloud infra, read only by `provision_infra.sh` |
+| `global-values.yaml` | no | Non-secret config: hosts, network/brand, SMTP, limits, `app_configs` source (edit the **anchors at the top**) |
+| `global-images.yaml` | no | Image repository, tag, pull policy |
+| `global-resources.yaml` | no | Replicas, HPA, PDB, container resources (per instance) |
+| `<release>-overrides.yaml` | no | Per-release settings (ingress, providers, switches) |
+| `secrets.yaml` | no | Every secret; empty values filled by `generate_secrets.sh`, `UPDATE_THIS_VALUE` ones typed by hand |
+| `cloud-values.yaml` | no | Written by the `output-file` part: signals hosts and origins, Postgres host (when RDS), S3 bucket, IAM role |
+| `app-configs/` | no | Saved copy of the fetched schemas, consent, copy and aggregator config |
 
-`preflight` fails if the two generated files are missing → run `bash install.sh create_tf_resources` (or `terragrunt run --all apply`) first. After editing config that feeds them, regenerate only them with `bash install.sh apply_tf_output_file`. How the RDS host lands in `global-cloud-values.yaml` is in `opentofu/CLAUDE.md`.
+`deploy/template/` is the committed starting copy of all of these. `preflight` fails if `secrets.yaml` is not generated or `cloud-values.yaml` is missing or has no S3 bucket. After changing something `cloud-values.yaml` is built from (the signals hosts, `database.enabled`), re-run `bash provision_infra.sh aws output-file apply`. How the RDS host lands in `cloud-values.yaml` is in `infra/CLAUDE.md`.
 
 ---
 
@@ -181,7 +188,7 @@ Two kinds: **trunk** branches that integrate work, and **per-deployment** branch
 
 **Trunk (promotion chain):** `<your-feature-branch>` → `feature` → `develop` → `main`. `main` is canonical (cut new deployment branches from here); `develop` is pre-release integration; `feature` collects in-progress work (usually the newest — check it for the latest unreleased changes).
 
-**Per-deployment branches:** each live deployment has its own long-lived branch (from trunk), carrying only that deployment's config — network JSON schemas, image tags, public hostnames, its own `opentofu/aws/<env>/`. **Never deploy a customer environment from `main`; use its branch.** The set drifts over time — treat `git ls-remote --heads origin` as the source of truth, not a hardcoded list here. As of 2026-07 the prod/live deployment branches are `blue-dots-prod`, `orange-dot-prod`, and `private-cluster` (`purple-dots-prod`, on the old `helmcharts/` layout, has been retired from the remote).
+**Per-deployment branches:** each live deployment has its own long-lived branch (from trunk), carrying only that deployment's config — network JSON schemas, image tags, public hostnames, its own instance folder. **Never deploy a customer environment from `main`; use its branch.** The set drifts over time — treat `git ls-remote --heads origin` as the source of truth, not a hardcoded list here. As of 2026-07 the prod/live deployment branches are `blue-dots-prod`, `orange-dot-prod`, and `private-cluster` (`purple-dots-prod`, on the old `helmcharts/` layout, has been retired from the remote).
 
 ## Commit messages
 
@@ -196,29 +203,32 @@ When you open a PR, include an **In Plain Terms** section in the description: a 
 
 ## Prerequisites
 
-| Tool | Purpose | Min Version |
-|------|---------|-------------|
-| `aws` CLI | credentials, S3 tfstate | v2 |
-| `tofu` (OpenTofu) | provisioning via terragrunt | 1.6+ |
+| Tool | Purpose | Min version |
+|---|---|---|
+| `aws` CLI | credentials, S3 state | v2 |
+| `tofu` (OpenTofu) | provisioning via terragrunt | 1.10+ (state locking uses `use_lockfile`) |
 | `terragrunt` | OpenTofu orchestration | 0.90+ |
-| `kubectl` | cluster communication | ≥ 1.24 |
-| `helm` | Kubernetes deployments | v3.12+ |
-| `bash` | runs `install.sh` | 4.x+ |
+| `kubectl` | cluster communication | 1.24+ |
+| `helm` | Kubernetes deployments | 3.12+ |
+| `yq` | `create_tf_backend.sh` reads infra.yaml with it | v4 |
+| `jq` | fetch-configs validates the notification catalogue | 1.6+ |
+| `openssl` | `generate_secrets.sh` | any |
+| `bash` | runs the scripts | 4.x+ |
 
-`yq` is **no longer required** (per-chart value slicing was removed). Also need: AWS creds with VPC/EKS/IAM/S3 rights; a GHCR `read:packages` token (`ghcr_username` / `ghcr_pat` in `<env>/secrets.yaml`) only if an image is private (`<image>.imagePullSecret.private: true` in `global-images.yaml`; default `false` = no pull secret); DNS control to point public hosts at the Kong proxy LoadBalancer (`kubectl -n common-services get svc common-services-kong-proxy`).
+Also needed: AWS credentials with VPC/EKS/IAM/S3 rights; a GHCR `read:packages` token (`ghcr_username` / `ghcr_pat` in `secrets.yaml`) only if an image is private (`<image>.imagePullSecret.private: true` in `global-images.yaml`; default `false` = no pull secret); DNS control to point public hosts at the Kong proxy LoadBalancer (`kubectl -n common-services get svc common-services-kong-proxy`).
 
 ---
 
 ## CI
 
-`.github/workflows/ci.yml` runs static checks on PRs (and develop/main pushes) that touch `helm/**` or `opentofu/**` — no cluster or cloud creds:
+`.github/workflows/ci.yml` runs static checks on PRs (and develop/main pushes) that touch `helm/**`, `infra/**` or `deploy/**`, with no cluster or cloud credentials:
 
-- **helm job** — `scripts/assert-realm.sh` (shared-realm invariants), `helm lint` on all six charts, plus `helm template` render smoke-test on monitoring/common-services/keycloak/aggregator/campaign-manager. `signals` is lint-only in CI because its `helm template` needs the network schema files `install.sh` fetches at deploy time (`fetch_signals_configs`), which aren't committed.
-- **tofu job** — a blocking `tofu fmt -check -recursive` plus `tofu validate` (with `-backend=false`, provider plugins cached) on every module in `opentofu/aws/modules/*`. Keep the tree `tofu fmt`-clean or the job fails.
+- **helm job**: the shell and rendering assertions (`scripts/assert-realm.sh`, `assert-pull-secret.sh`, `test-image-pull-secret.sh`, `assert-generated-values.sh`, `assert-overrides.sh`, `assert-shell.sh`, the `generate_secrets.sh` check), `helm lint` on every chart, `helm template` render smoke tests with the `deploy/template/` files, promtool alert-rule tests, render assertions for notification-service and keycloak, and the DHI image checks below. `signals` renders in CI only with the network schema files that `fetch_app_configs` fetches at deploy time, which are not committed.
+- **tofu job**: `tofu fmt -check -recursive`, `terragrunt hcl fmt` and `tofu validate` on every module under `infra/aws/modules/*`. Keep the tree `tofu fmt`-clean or the job fails.
 
 The helm job also runs a **DHI mirror drift check**: it renders monitoring + common-services and fails if any `ghcr.io/blue-dots-economy/dhi/*` ref is missing from `.github/dhi-mirror-images.txt`. That combination is an ImagePullBackOff at deploy time whose error text (`denied`) reads like a credentials problem, so it's worth catching in the PR.
 
-This mirrors `bash install.sh lint` but gates it per-PR. Separately, `.github/workflows/develop-pr-gate.yml` enforces the Release-Notes + doc-update PR gate (see `.claude/rules/pr-gate.md`).
+This mirrors `bash deploy_services.sh lint` and adds more, gated per PR. Separately, `.github/workflows/develop-pr-gate.yml` enforces the Release-Notes + doc-update PR gate (see `.claude/rules/pr-gate.md`).
 
 **Shared release workflows (#297).** `.github/workflows/create-release.yml` and `.github/workflows/sync-release-branch.yml` are **reusable** (`workflow_call` only); each service repo calls them through a thin caller pinned to a SHA of this repo, passing the same SHA as `automation-ref` so the scripts under `.github/scripts/{release-notes,sync-release-branch}/` match. This repo has no caller of its own. `create-release` cuts the tag only after the caller's CI passed on that commit: candidates (`YYYYMM-sN-rcN`) from `develop`, releases (`YYYYMM-sN`) from `main` (also creating `release/<sprint>`), hotfixes (`YYYYMM-sN.N`) from `release/<sprint>`; `base` applies only to `v*.*.*` / extra tags. Sprint tags publish the release-notes fragment to bluedots-docs when the caller passes `docs-token` (`DOCS_SYNC_TOKEN`). `sync-release-branch` opens `release/<sprint> → develop|feature` PRs on each push to `release/**`; it needs the repo setting that lets GitHub Actions create PRs, its PRs need a close/reopen to start CI, and they merge with a merge commit. The script tests run in `release-notes-tests.yml`. Header comments in both workflow files are the reference.
 
@@ -234,45 +244,47 @@ gitleaks inputs (#253/#254): `run-gitleaks` now **defaults to `true`** (callers 
 kubectl get sc                                  # gp3 (default); gp2 not default
 kubectl -n common-services get pods,svc,pvc
 kubectl -n signals get pods,svc,ingress
+kubectl -n bd-notifications get pods
+kubectl -n bd-discover get pods
 kubectl -n aggregator get pods,svc,ingress
-helm list -A                                    # monitoring, common-services, signals, aggregator
+helm list -A
 kubectl get clusterissuer letsencrypt-prod
 kubectl get certificate -A                      # READY=True once ACME completes
-kubectl get challenge -A                        # if stuck, see cert-manager ACME workaround in helm/CLAUDE.md
+kubectl get challenge -A                        # if stuck, see the cert-manager ACME workaround in helm/CLAUDE.md
 kubectl -n common-services get secret data-postgres -o yaml
 ```
 
-See [docs/deployment_guide.md → Troubleshooting](docs/deployment_guide.md#troubleshooting) for the symptom→fix table.
+See [DEPLOYMENT.md → Troubleshooting](DEPLOYMENT.md#troubleshooting) for the symptom-to-fix table.
 
 ---
 
 ## New Environment
 
-1. Copy `opentofu/aws/template/` to `opentofu/aws/<env>/` (env name = directory basename, read by `install.sh`).
-2. Edit `opentofu/aws/<env>/global-values.yaml` (anchors at the top).
-3. `cd opentofu/aws/<env> && bash install.sh` (infra), then `bash install.sh deploy_all_services` (apps).
+1. `cd deploy && cp -r template my-dev-cluster && export INSTANCE_DIR=my-dev-cluster`
+2. Edit `infra.yaml`, and the anchors at the top of `global-values.yaml` (hosts first).
+3. `bash generate_secrets.sh`, then `bash provision_infra.sh aws apply` (infra), then `bash deploy_services.sh deploy_all_services` (apps).
 
-For a full new-instance / new-network launch (network.json, brand assets, terms & policies, domains, auth channels), follow [docs/deployment_guide_reference.md](docs/deployment_guide_reference.md).
+The full steps are in [DEPLOYMENT.md](DEPLOYMENT.md). To serve a new network or brand, see [docs/services-reference.md](docs/services-reference.md#new-network-or-brand).
 
 ---
 
 ## Files to Know
 
-- `docs/deployment_guide.md` — authoritative end-to-end runbook: first-time deploy, day-2 config/secret/infra changes, `install.sh` command reference, troubleshooting.
-- `docs/deployment_guide_reference.md` — reference companion to `docs/deployment_guide.md`: which extra values to set (and where) for a new environment / network / brand — network.json, consent, brand skin, domains, auth-channel secrets, image tags.
+- `DEPLOYMENT.md` — the single guide: Part 1 creates the infra, Part 2 deploys the services; also day-2 changes, rollback, troubleshooting.
+- `docs/infra-reference.md` — every `infra.yaml` key. `docs/services-reference.md` — `global-values.yaml`, `global-images.yaml`, `secrets.yaml` and the `<release>-overrides.yaml` files, with a pointer to each `helm/<chart>/README.md` for deep config.
 - `docs/dhi/monitoring-dhi-verification.md` — the manifest-diff analysis behind the monitoring chart's DHI-driven version bump (kube-prometheus-stack, loki, alloy, metrics-server): what changed, what it fixed, what it broke, what it deliberately does not disturb, and why rollback is a chart downgrade, not a tag revert.
-- `opentofu/aws/<env>/install.sh` — single entrypoint for infra **and** Helm deploy (function dispatcher).
-- `opentofu/aws/<env>/global-values.yaml` — single source of truth for cluster + app config (edit anchors only).
-- `infra/aws/scripts/grant-cluster-admin.sh` (run as `deploy/provision_infra.sh aws grant_admin`) — gives an IAM principal (default: whoever runs it) `AmazonEKSClusterAdminPolicy` via an EKS **access entry**, replacing the manual console step. Resolves the STS-session ARN to the role's real IAM ARN via `iam:GetRole` — **path included**, since `CreateAccessEntry` validates against IAM and a pathless SSO role ARN fails with `InvalidParameterException` (stripping the path is the aws-auth ConfigMap rule, not this one). Idempotent; `--dry-run` works before the cluster exists. See `opentofu/CLAUDE.md`.
-- `helm/global-resources.yaml` — shared replica/HPA/PDB/resource overrides across all envs.
-- `scripts/create-permissions-boundary.sh` + `scripts/permissions-boundary.json` — **admin-only, once per AWS account**: creates the IAM permissions-boundary policy every role in this repo attaches to. `--name` is required and has no default so each org owns its own policy; the name then goes in `<env>/global-values.yaml` as `permissions_boundary_policy_name`. Create-only (`--verify` to diff, `--update` to republish deliberately) because a new default version silently re-caps every attached role. Never run by `install.sh`.
+- `deploy/provision_infra.sh`, `deploy/deploy_services.sh`, `deploy/generate_secrets.sh` — the three entrypoints (infra, Helm deploy, secrets). `deploy/template/` is the committed starting copy of an instance folder.
+- `$INSTANCE_DIR/global-values.yaml` — single source of truth for app config (edit the anchors only); infra config is in `infra.yaml`.
+- `infra/aws/scripts/grant-cluster-admin.sh` (run as `deploy/provision_infra.sh aws grant_admin`) — gives an IAM principal (default: whoever runs it) `AmazonEKSClusterAdminPolicy` via an EKS **access entry**, replacing the manual console step. Resolves the STS-session ARN to the role's real IAM ARN via `iam:GetRole` — **path included**, since `CreateAccessEntry` validates against IAM and a pathless SSO role ARN fails with `InvalidParameterException` (stripping the path is the aws-auth ConfigMap rule, not this one). Idempotent; `--dry-run` works before the cluster exists. See `infra/CLAUDE.md`.
+- `deploy/template/global-resources.yaml` — replica/HPA/PDB/resource defaults; each instance keeps its own copy.
+- `scripts/create-permissions-boundary.sh` + `scripts/permissions-boundary.json` — **admin-only, once per AWS account**: creates the IAM permissions-boundary policy every role in this repo attaches to. `--name` is required and has no default so each org owns its own policy; the name then goes in `infra.yaml` as `aws.permissions_boundary_policy_name`. Create-only (`--verify` to diff, `--update` to republish deliberately) because a new default version silently re-caps every attached role. Never run by `provision_infra.sh`.
 - `scripts/build-realm.sh` — builds the shared deployment realm from an app repo's local-dev realm (applies the production-hardening transform). `scripts/assert-realm.sh` — the invariants CI enforces on it.
-- `dockerfiles/` — the **shared base images** this repo builds, one directory each, built by **manual `workflow_dispatch` or a release tag** (`v*.*.*` / `20*-s*-rc*`; postgres and keycloak never on branch push/PR: rarely-rebuilt base images, deliberately outside app CI/CD). `opa-envoy` also builds on a merged change to its own files. Rationale lives in each `Dockerfile` header; pin the resulting tag in `<env>/global-images.yaml`.
+- `dockerfiles/` — the **shared base images** this repo builds, one directory each, built by **manual `workflow_dispatch` or a release tag** (`v*.*.*` / `20*-s*-rc*`; postgres and keycloak never on branch push/PR: rarely-rebuilt base images, deliberately outside app CI/CD). `opa-envoy` also builds on a merged change to its own files. Rationale lives in each `Dockerfile` header; pin the resulting tag in `global-images.yaml`.
   - **Build-only scan (#276):** dispatching either workflow from `main` with `push: false` builds the image locally (linux/amd64), Trivy-scans it and uploads the SARIF without publishing anything — the way to refresh `main`'s image findings in the Security tab, since release-tag runs upload against the tag ref and never move `main`'s results.
   - `dockerfiles/opa-envoy/` → `ghcr.io/<owner>/opa-envoy` — the DHI OPA base plus the upstream Envoy-plugin `opa` binary, for the aggregator api's RBAC edge sidecar. Workflow: `build-opa-envoy-image.yml`. Details: `helm/CLAUDE.md` → *Aggregator RBAC*.
   - `dockerfiles/postgres/` → `ghcr.io/<owner>/postgres-pgvector` — Bitnami PG 17 + portable pgvector (the AVX-512 `SIGILL` fix) + `pg_partman` (notification-service partitioning). Workflow: *Build Postgres pgvector image*.
   - `dockerfiles/keycloak/` → `ghcr.io/<owner>/keycloak-server` — upstream Keycloak + the **OTP authenticator SPI**, `kc.sh build`-indexed at image build time so pods boot `start --optimized`. Workflow: *Build Keycloak image*. **Do not drop the jar:** the shared realm's browser flows bind to provider ids that exist only when it loads (`otp-identifier-form`, `otp-channel-choice-form`), so realm import *and* the entitlement-gate Job fail on unknown provider ids rather than quietly degrading to password login. Jar provenance + bump steps: `dockerfiles/keycloak/providers/README.md`.
-- `.github/dhi-mirror-images.txt` + `.github/workflows/mirror-dhi-images.yml` — the **third-party** Docker Hardened Images (cert-manager, metrics-server, the whole monitoring stack) copied byte-for-byte from `dhi.io` into `ghcr.io/<owner>/dhi/*`, because dhi.io refuses anonymous pulls and those charts have the *kubelet* do the pull. Distinct from `dockerfiles/` above, which **builds** images: this only **copies** them, digests unchanged, via `regctl image copy --referrers --digest-tags` so the SBOM/provenance/signature travel too. Our own service images need none of this — they are built *from* a DHI base in each app repo's CI. Pinned in `helm/common-services/values.yaml` and `helm/monitoring/values.yaml` as chart defaults; cert-manager and metrics-server specifically are **not** overridden in `<env>/global-images.yaml` (a per-env override there would silently escape the CI mirror check). Redis is the one exception — its `dhi/*` tag IS also set in `<env>/global-images.yaml`, with a comment there that it must stay in step with the chart default, since that overlay is layered after the chart and wins. DHI publishes **only current versions**, so the charts were bumped to match the images rather than the reverse (kube-prometheus-stack 65.1.1→88.5.2, loki 6.7.1→7.3.0, alloy 1.8.2→1.11.1, metrics-server 3.12.1→3.14.0) — pinning a DHI image into a chart built for an older app version is what produced the kube-state-metrics readiness failure. CI guards this from both directions: a rendered `dhi/*` ref missing from the mirror list fails, **and** any rendered image that is neither mirrored nor listed in `.github/dhi-exempt-images.txt` (with a reason) fails — the second check exists because the first one is blind to a chart bump *adding* an unhardened container, which is how loki 7.x quietly introduced `kiwigrid/k8s-sidecar`.
+- `.github/dhi-mirror-images.txt` + `.github/workflows/mirror-dhi-images.yml` — the **third-party** Docker Hardened Images (cert-manager, metrics-server, the whole monitoring stack) copied byte-for-byte from `dhi.io` into `ghcr.io/<owner>/dhi/*`, because dhi.io refuses anonymous pulls and those charts have the *kubelet* do the pull. Distinct from `dockerfiles/` above, which **builds** images: this only **copies** them, digests unchanged, via `regctl image copy --referrers --digest-tags` so the SBOM/provenance/signature travel too. Our own service images need none of this — they are built *from* a DHI base in each app repo's CI. Pinned in `helm/common-services/values.yaml` and `helm/monitoring/values.yaml` as chart defaults; cert-manager and metrics-server specifically are **not** overridden in `global-images.yaml` (a per-env override there would silently escape the CI mirror check). Redis is the one exception — its `dhi/*` tag IS also set in `global-images.yaml`, with a comment there that it must stay in step with the chart default, since that overlay is layered after the chart and wins. DHI publishes **only current versions**, so the charts were bumped to match the images rather than the reverse (kube-prometheus-stack 65.1.1→88.5.2, loki 6.7.1→7.3.0, alloy 1.8.2→1.11.1, metrics-server 3.12.1→3.14.0) — pinning a DHI image into a chart built for an older app version is what produced the kube-state-metrics readiness failure. CI guards this from both directions: a rendered `dhi/*` ref missing from the mirror list fails, **and** any rendered image that is neither mirrored nor listed in `.github/dhi-exempt-images.txt` (with a reason) fails — the second check exists because the first one is blind to a chart bump *adding* an unhardened container, which is how loki 7.x quietly introduced `kiwigrid/k8s-sidecar`.
 - **`campaign-manager` client (shared realm).** A coordinator uses the browser flow on this
   client to get a token for the org-scoped campaign routes. It also has a service account:
   `/v1/campaign/dump` (the S3 export reader) takes only that client-credentials token, and
@@ -285,6 +297,6 @@ For a full new-instance / new-network launch (network.json, brand assets, terms 
   Callback URLs come from `keycloak.campaignManagerRedirectUris` (comma-separated, per
   environment); unset fails the realm render deliberately rather than deploying a broken login.
   Existing realms are not covered by import — see `adhoc-scripts/campaign-manager-keycloak-setup`.
-- **Keycloak image ownership:** the *server* image is built here (it is network-agnostic and serves both DPGs). The *theme* init image stays in `aggregator-dpg` (`infra/keycloak/build-theme-image.sh`, `keycloak-theme-build.yaml`) because its brand strings come from that repo's `config/<network>[/<brand>]/keycloak.env`. Both are wired in `<env>/global-images.yaml` under `keycloak:`. The app repos still keep their own `infra/keycloak/providers/` jar copy for **local dev only** (stock image + bind-mount + `start-dev`) — those trees are developer-local and not upstream of `dockerfiles/keycloak/`, the same relationship `scripts/build-realm.sh` documents for the realm JSON.
-- `opentofu/CLAUDE.md`, `helm/CLAUDE.md` — subsystem detail for the two halves.
-- `README.md` / `helm/README.md` / per-chart `helm/*/README.md` — overview + per-chart standalone deploy instructions.
+- **Keycloak image ownership:** the *server* image is built here (it is network-agnostic and serves both DPGs). The *theme* init image stays in `aggregator-dpg` (`infra/keycloak/build-theme-image.sh`, `keycloak-theme-build.yaml`) because its brand strings come from that repo's `config/<network>[/<brand>]/keycloak.env`. Both are wired in `global-images.yaml` under `keycloak:`. The app repos still keep their own `infra/keycloak/providers/` jar copy for **local dev only** (stock image + bind-mount + `start-dev`) — those trees are developer-local and not upstream of `dockerfiles/keycloak/`, the same relationship `scripts/build-realm.sh` documents for the realm JSON.
+- `infra/CLAUDE.md`, `helm/CLAUDE.md` — subsystem detail for the two halves.
+- `README.md` / `helm/README.md` — overview; each parent chart `helm/<chart>/README.md` documents that chart's values.

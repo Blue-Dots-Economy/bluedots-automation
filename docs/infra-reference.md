@@ -1,0 +1,136 @@
+# infra.yaml reference
+
+`infra.yaml` in the instance folder describes the cloud infrastructure. `deploy/provision_infra.sh` reads it; nothing else does. Start from `deploy/template/infra.yaml` and change only what the instance needs.
+
+Each table shows the **default used when the key is missing**. The template sets some keys to a different value; where it does, the template value is listed too.
+
+Sections: [identity](#identity) · [network](#network) · [cluster](#cluster) · [database](#database) · [backup](#backup) · [vpn](#vpn) · [bastion](#bastion) · [storage](#storage) · [aws](#aws)
+
+## Identity
+
+Every resource is named `<name>-<environment>-...`. The cluster is `<name>-<environment>-cluster`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `name` | required | Prefix of every resource. |
+| `environment` | required | 1-9 lowercase letters or digits. |
+| `region` | required | AWS region. |
+
+## network
+
+| Key | Default | Meaning |
+|---|---|---|
+| `network.create` | `true` | `false` uses an existing network: set `vpc_id`, `private_subnet_ids` and `public_subnet_ids`. |
+| `network.vpc_id` | `""` | Existing VPC (only with `create: false`). |
+| `network.private_subnet_ids` / `public_subnet_ids` | `[]` | Existing subnets (only with `create: false`). |
+| `network.cidr` | `10.0.0.0/16` | VPC range, between /16 and /22. |
+| `network.nat_gateway` | `false` (template `true`) | NAT gateways, one per public subnet. Needed when private subnets must reach the internet. |
+| `network.ingress_cidrs` | `["0.0.0.0/0"]` | Sources allowed to reach HTTP and HTTPS. |
+| `network.subnet_config` | two public subnets | Map of subnets, see below. |
+
+Each entry of `subnet_config` has `type` (`public` or `private`), `availability_zone` (`a`, `b`, ...), `cidr_netnum` and optional `prefix_length`. A subnet is /24 unless `prefix_length` is set; `cidr_netnum` is its block index inside the VPC range. The template defines `public-a`, `public-b`, `private-a`, `private-b` (the two database subnets, /28) and `private-eks-a`, `private-eks-b` (node subnets, /24).
+
+## cluster
+
+| Key | Default | Meaning |
+|---|---|---|
+| `cluster.version` | required | Kubernetes version (template `1.35`). |
+| `cluster.node_disk_gb` | required | Node disk size (template `40`). |
+| `cluster.nodes_min` / `nodes_max` | required | Node count bounds (template `2` / `6`). |
+| `cluster.nodes_desired` | unset | Starting node count. |
+| `cluster.node_subnets` | `[]` | Subnet keys to pin nodes to. Disks are zone-locked, so a single-node cluster stays in one zone. |
+| `cluster.public_endpoint` | `true` (template `false`) | Cluster API reachable from the internet. |
+| `cluster.private_endpoint` | `false` (template `true`) | Cluster API reachable from inside the VPC. |
+| `cluster.storage_class` | `gp3` | StorageClass made the cluster default by `provision_infra.sh <cloud> default_sc`. `gp3` is created if missing; any other must already exist. |
+
+With a private endpoint only, run `kubectl` and `helm` from the VPN or the bastion.
+
+## database
+
+| Key | Default | Meaning |
+|---|---|---|
+| `database.enabled` | `true` | `false` skips RDS. Then set `postgresql.enabled: true` in `common-services-overrides.yaml` for in-cluster Postgres. |
+| `database.version` | `17` | PostgreSQL major version. |
+| `database.storage_gb` | `20` | Initial storage. |
+| `database.max_storage_gb` | `0` (template `50`) | Storage autoscaling cap; `0` disables it. |
+| `database.multi_az` | `false` | `true` for high availability. |
+| `database.backup_days` | `7` | Automated backup and point-in-time-restore window. |
+| `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. |
+| `database.skip_final_snapshot` | `false` | `true` skips the snapshot kept on destroy. |
+| `database.force_ssl` | `false` | Require TLS for connections. |
+| `database.admin_username` | `postgres` | Admin user. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |
+
+## backup
+
+Cluster backups (state and volumes). The database has its own backups.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `backup.enabled` | `false` (template `true`) | Whole-instance runs skip the backup unit unless `true`. |
+| `backup.schedule` | required when enabled | Cron, UTC. Prod daily `cron(30 18 ? * * *)`; dev weekly `cron(30 18 ? * SUN *)`. |
+| `backup.retention_days` | required when enabled | Days each recovery point is kept (template `30`). |
+| `backup.min_retention_days` / `max_retention_days` | `7` / `35` | Vault lock floor and ceiling. `retention_days` must sit between them. |
+| `backup.vault_lock` | `true` | `false` creates the vault without the retention lock, so destroy needs no lock-removal permission. Use `false` on throwaway instances. |
+| `backup.force_destroy` | `true` | Destroying the unit also deletes its recovery points. A lock still blocks deleting points inside the retention window. |
+| `backup.start_window` / `completion_window` | `60` / `300` | Minutes. |
+| `backup.include_s3` | `false` | Also back up S3. |
+
+A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultLockConfiguration`.
+
+## vpn
+
+| Key | Default | Meaning |
+|---|---|---|
+| `vpn.enabled` | `true` | `false` skips the VPN host in whole-instance runs. |
+| `vpn.ingress_cidrs` | `["0.0.0.0/0"]` | Sources allowed to reach the VPN port. Each user's certificate is the access control. |
+| `vpn.admin_ingress_cidrs` | `[]` | SSH and admin UI. The VPC is always allowed; add a public CIDR only to bootstrap. |
+
+## bastion
+
+| Key | Default | Meaning |
+|---|---|---|
+| `bastion.enabled` | `true` | `false` skips the bastion in whole-instance runs. |
+| `bastion.authorized_keys` | `[]` | SSH public keys for the bastion and VPN hosts. Add or remove a line and re-apply to grant or revoke. |
+
+## storage
+
+| Key | Default | Meaning |
+|---|---|---|
+| `storage.buckets` | required | Map of buckets. Bucket name is `<name>-<environment>-<account_id>-<key>`. Each has `type` (`private`) and `cors_enabled`. |
+| `storage.app_bucket_key` | `public` | Which bucket key is the app bucket (bulk uploads, campaign exports). |
+| `storage.cors_max_age_seconds` | `3000` | CORS cache time. |
+| `storage.bulk_upload_retention_days` | `30` | Days bulk-upload files are kept. |
+| `storage.abort_incomplete_multipart_days` | `7` | Days before incomplete multipart uploads are aborted. |
+
+## aws
+
+| Key | Default | Meaning |
+|---|---|---|
+| `aws.permissions_boundary_policy_name` | none | IAM policy attached as the permissions boundary to every role the code creates. Create it once per account with `scripts/create-permissions-boundary.sh --name <PolicyName>`. |
+| `aws.node_instance_type` | required | Node type (template `m6a.xlarge`). Changing it replaces the node group. |
+| `aws.node_capacity_type` | `ON_DEMAND` | Or `SPOT`. |
+| `aws.ebs_csi_addon_version` | latest | Pin the EBS CSI add-on version. |
+| `aws.database_instance_class` | `db.t4g.micro` | RDS size. |
+| `aws.vpn_instance_type` | `t3.small` | VPN host size. |
+| `aws.bastion_instance_type` | `t3.medium` | Bastion size. Smaller sizes run out of memory on `helm template`. |
+| `aws.key_pair_name` | none | Optional EC2 key pair; not needed with `bastion.authorized_keys`. |
+| `aws.service_account_subjects` | required | Kubernetes service accounts allowed to use the app IAM role (S3 and SES). |
+| `aws.cloudwatch.enabled` | `false` | Ship cluster control-plane logs to CloudWatch. |
+| `aws.cloudwatch.log_types` | `[api, controllerManager, scheduler]` | Also available: `audit`, `authenticator`. |
+| `aws.cloudwatch.log_retention_days` | `30` | Log retention. |
+
+## Which part reads what
+
+| Part | Reads |
+|---|---|
+| `network` | `network.*` |
+| `eks` | `cluster.*`, `aws.node_*`, `aws.ebs_csi_addon_version`, `aws.cloudwatch.*` |
+| `iam` | `aws.permissions_boundary_policy_name`, `aws.service_account_subjects` |
+| `storage` | `storage.*` |
+| `rds` | `database.*`, `aws.database_instance_class` |
+| `backup` | `backup.*` |
+| `bastion` | `bastion.*`, `aws.bastion_instance_type`, `aws.key_pair_name` |
+| `pritunl` | `vpn.*`, `aws.vpn_instance_type` |
+| `output-file` | `database.enabled`, the signals hosts in `global-values.yaml`; writes `cloud-values.yaml` |
+
+After changing a key, plan and apply only that part: `bash provision_infra.sh aws <part> plan`, then `apply`. If the change affects what the services read (hosts, bucket, database host), run `bash provision_infra.sh aws output-file apply` and redeploy the affected releases.
