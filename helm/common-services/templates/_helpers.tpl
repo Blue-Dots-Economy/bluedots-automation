@@ -10,3 +10,35 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
+
+{{/* globalSecrets (list out src global map): out = src, then each "key: group.name" in map taken from global.secrets.group.name when set. */}}
+{{- define "platform.globalSecrets" -}}
+{{- $out := index . 0 -}}
+{{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
+{{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $g) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
+{{- range $k, $p := index . 3 }}
+{{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
+{{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
+{{- end -}}
+{{- end -}}
+
+{{/* credentials (list ctx out): .Values.credentials with global.secrets taking precedence. */}}
+{{- define "platform.credentials" -}}
+{{- $ctx := index . 0 -}}
+{{- $_ := include "platform.globalSecrets" (list (index . 1) $ctx.Values.credentials $ctx.Values.global (dict "postgresAdminPassword" "postgres.adminPassword" "aggregatorPassword" "postgres.aggregatorPassword" "dpgPassword" "postgres.signalsPassword" "aggregatorExportRoPassword" "postgres.aggregatorExportRoPassword" "campaignManagerSignalsRoPassword" "postgres.campaignManagerSignalsRoPassword" "keycloakPassword" "postgres.keycloakPassword" "notificationPassword" "postgres.notificationPassword" "redisPassword" "redis.password")) -}}
+{{- end -}}
+
+{{/* postgresHost: global.cloud.postgres.host when set, else postgres.host. */}}
+{{- define "platform.postgresHost" -}}
+{{- include "platform.cloudCheck" . -}}
+{{- (((.Values.global | default dict).cloud | default dict).postgres | default dict).host | default .Values.postgres.host -}}
+{{- end -}}
+
+{{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}
+{{- define "platform.cloudCheck" -}}
+{{- $c := (.Values.global | default dict).cloud | default dict -}}
+{{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
+{{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
+{{- end -}}

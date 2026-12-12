@@ -11,7 +11,9 @@ extensions use CREATE EXTENSION IF NOT EXISTS.
 Renders only when bootstrap is enabled AND the RDS host + admin password are known,
 so `helm template`/`lint` stay clean before the opentofu overlay populates them.
 */}}
-{{- if and .Values.postgresBootstrap.enabled .Values.postgres.host .Values.credentials.postgresAdminPassword }}
+{{- $c := dict }}{{- $_ := include "platform.credentials" (list . $c) }}
+{{- $pgHost := include "platform.postgresHost" . }}
+{{- if and (or .Values.postgresBootstrap.enabled (((.Values.global | default dict).cloud | default dict).postgres | default dict).host) $pgHost $c.postgresAdminPassword }}
 {{- /* notification-service's role password is mandatory whenever the role is
        managed here. An empty value would otherwise reach
        `ALTER ROLE notification WITH PASSWORD ''`, which Postgres treats as
@@ -21,7 +23,7 @@ so `helm template`/`lint` stay clean before the opentofu overlay populates them.
        `notification` entry from postgresBootstrap.databases (its owner role
        would not exist). */}}
 {{- if .Values.postgresBootstrap.notificationRole.enabled }}
-{{- $_ := required "credentials.notificationPassword is required while postgresBootstrap.notificationRole.enabled=true (regenerate global-secrets.yaml with `install.sh apply_tf_output_file`, or disable postgresBootstrap.notificationRole and drop the notification database entry)" .Values.credentials.notificationPassword }}
+{{- $_ := required "credentials.notificationPassword is required while postgresBootstrap.notificationRole.enabled=true (regenerate global-secrets.yaml with `install.sh apply_tf_output_file`, or disable postgresBootstrap.notificationRole and drop the notification database entry)" $c.notificationPassword }}
 {{- end }}
 apiVersion: batch/v1
 kind: Job
@@ -54,7 +56,7 @@ spec:
           imagePullPolicy: {{ .Values.postgresBootstrap.image.pullPolicy }}
           env:
             - name: PGHOST
-              value: {{ .Values.postgres.host | quote }}
+              value: {{ $pgHost | quote }}
             - name: PGPORT
               value: {{ .Values.postgres.port | quote }}
             - name: PGUSER
