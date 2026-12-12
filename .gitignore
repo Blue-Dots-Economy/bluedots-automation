@@ -72,3 +72,6 @@ opentofu/aws/*-cluster
 
 # helm dependency update scratch dir — appears only if the command is interrupted
 helm/**/tmpcharts-*/
+
+# Temporary folder while install.sh fetch_app_configs downloads (the saved app-configs/ itself is committed per instance).
+opentofu/aws/**/.app-configs.*/
