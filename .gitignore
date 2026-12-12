@@ -36,6 +36,13 @@ deploy/**/global-secrets.yaml
 # Instance secrets; only the empty template is committed. Path-scoped: helm/**/templates/secrets.yaml stays tracked.
 deploy/**/secrets.yaml
 !deploy/template/secrets.yaml
+deploy/**/secrets.yaml.*
+deploy/**/secrets.yml
+deploy/**/secrets-*.yaml
+deploy/**/kubeconfig*
+deploy/**/*.pem
+deploy/**/*.tfstate*
+deploy/**/.env
 # Pinnacle event-template rows (real DLT ids + approved SMS wording) stay per instance.
 deploy/**/pinnacle-templates.yaml
 !deploy/**/pinnacle-templates.example.yaml
