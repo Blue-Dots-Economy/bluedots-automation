@@ -8,7 +8,7 @@ and #1188, issue #852). All five ship in **one release**, deployed in a
 
 **Not needed for:** a brand-new environment. Its realm is imported from
 `realm.json`, which already uses `user_id` only, and it has no coordinators to
-backfill. Deploy it the usual way (`docs/deployment_guide.md` in
+backfill. Deploy it the usual way (`DEPLOYMENT.md` in
 bluedots-automation).
 
 **Paths** are relative to a checkout of the **bluedots-automation** repository,

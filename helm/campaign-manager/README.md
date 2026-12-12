@@ -1,6 +1,6 @@
 # campaign-manager
 
-Umbrella Helm chart for **Campaign Manager**, the web app that lets Blue Dots operators manage voice-AI outreach campaigns. It is a standalone chart: it does not depend on the other charts and is not part of the `install.sh` flow.
+Umbrella Helm chart for **Campaign Manager**, the web app that lets Blue Dots operators manage voice-AI outreach campaigns. It is a standalone chart: it does not depend on the other charts.
 
 Three independently deployable pieces, each its own subchart under `charts/`:
 
@@ -54,7 +54,7 @@ Use `--set key=value` instead for a one-off override. Subchart keys are set the 
 | Key | What it is | Example |
 |---|---|---|
 | `app.image.repository`, `app.image.tag` | Container image of the app. The tag is required. | `ghcr.io/your-org/campaign-manager`, `sha-1a2b3c4` |
-| `app.imagePullSecret.private` | `true` if `app.image` is private. Pods then use the `ghcr-pull` Secret, which `install.sh create_image_pull_secret` creates. Same key on raya-sync/platform-sync. | `false` |
+| `app.imagePullSecret.private` | `true` if `app.image` is private. Pods then use the `ghcr-pull` Secret, which `bash deploy_services.sh create_image_pull_secret` creates. Same key on raya-sync/platform-sync. | `false` |
 | `app.ingress.enabled`, `.host` | Expose the app on your domain. HTTPS via the `letsencrypt-prod` ClusterIssuer is on by default. | `false`, `""` |
 | `app.database.admin.user`, `.password` | Admin account, used only by the database Job to create the login and the database. | `postgres`, `postgres-admin-password` |
 | `app.secrets.SESSION_SECRET` | Key that signs login sessions. Must be at least 32 characters. | generate with `openssl rand -hex 32` |

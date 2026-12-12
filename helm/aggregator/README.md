@@ -1,158 +1,131 @@
-# aggregator (chart `aggregator-dpg`)
+# aggregator
 
-Umbrella chart for the Blue Dots Aggregator portal: web BFF + Fastify API +
-BullMQ worker + Keycloak. It connects to the **shared Postgres + Redis owned by
-common-services** and routes through the **Kong** ingress; it does not bundle its
-own databases or ingress controller. SMTP is wired to an external relay.
+Umbrella Helm chart (`aggregator-dpg`) for the Blue Dots Aggregator portal. It deploys release `aggregator` into namespace `aggregator`. It uses the shared Postgres, Redis, Kong ingress and Keycloak from `common-services`. It does not bundle any of them.
 
-> Directory `aggregator` · chart `name: aggregator-dpg` · release `aggregator` ·
-> namespace `aggregator`.
+Three subcharts live under `charts/`:
 
-```
-                       ┌─── ingress (host: global.publicHost, class kong) ───┐
-                       │  /backend/  → api  (prefix stripped)
-                       │  /auth/     → keycloak
-                       │  /          → web
-                       └──────────────────────────────────────────────────────┘
-                                │
-            ┌──────────┬────────┼─────────┬──────────┐
-          web         api    worker    keycloak
-            └──────────┴───────┴──────────┘
-                                │
-              shared common-services Postgres + Redis
-                    (keycloak DB lives here)
-```
+| Subchart | Purpose |
+|---|---|
+| `web` | Next.js web app (server-side OIDC login). Served at `/`. |
+| `api` (alias `aggregator-api`) | Fastify API. Served at `/backend/` (prefix stripped). |
+| `worker` | Background job worker. |
 
-## What it deploys
+Keycloak is not part of this chart. It is the separate `keycloak` release in the `common-services` namespace (`helm/keycloak`). This chart only needs the realm name and the public host to reach it.
 
-| Subchart (alias) | What it is |
-|------------------|------------|
-| `web` | Next.js BFF (server-side OIDC) |
-| `api` (alias `aggregator-api`) | Fastify API |
-| `worker` | BullMQ background worker |
-| `keycloak` | Keycloak with the OTP SPI baked in + realm renderer initContainer |
+## Before you configure
 
-## Prerequisites
+- `common-services` and `keycloak` are deployed (Kong, `letsencrypt-prod` issuer, shared Postgres and Redis).
+- `signals` is deployed, so its migrate Job has created the `network_service` organisation. Get its id, then set `global.signalstack.actingOrgId` (see below). Without it, login fails with `SIGNALSTACK_ORG_NOT_REGISTERED`.
+- A DNS record for the aggregator host pointing at the Kong load balancer.
+- The instance folder exists (`deploy/<name>-cluster/`, copied from `deploy/template/`) with `cloud-values.yaml` filled in and `secrets.yaml` generated (`bash generate_secrets.sh`).
+- `<instance>/aggregator-overrides.yaml` exists (copy it from `deploy/template/`; the deploy stops without it).
+- If an image is private (`imagePullSecret.private: true` in `global-images.yaml`), `ghcr_username` / `ghcr_pat` are set in `secrets.yaml`. The deploy script creates the pull secret.
 
-- **`common-services` deployed** (Kong ingress, `letsencrypt-prod` issuer,
-  shared Postgres + Redis — the `keycloak` database lives in that Postgres).
-- **`signals` deployed and migrated** — the aggregator's
-  `global.signalstack.actingOrgId` is the `network_service` org id seeded by the
-  signals migrate Job. **Required before login** or aggregator returns
-  `SIGNALSTACK_ORG_NOT_REGISTERED`.
-- The generated values files exist (`global-secrets.yaml`,
-  `global-cloud-values.yaml`) — `bash install.sh create_tf_resources` first.
-- Only if an image is private (`imagePullSecret.private: true`): the pull secret, from
-  `bash install.sh create_image_pull_secret`.
+## How to configure
 
-## Set `actingOrgId` first
+Do not edit the chart's `values.yaml` or the subchart `values.yaml` files. Set values in the instance folder, then run from inside `deploy/`:
 
 ```bash
-cd opentofu/aws/<env>
-ORG_ID=$(./get-signalstack-org-id.sh)     # reads the shared Postgres (in-cluster or RDS)
-# set it in your env config (global.signalstack.actingOrgId):
-#   global:
-#     signalstack:
-#       actingOrgId: "<ORG_ID>"
+export INSTANCE_DIR=<name>-cluster
+bash deploy_services.sh deploy_aggregator
 ```
 
-## Deploy this chart only
+The release is installed with these files, in this order (later wins):
 
-**Recommended — via `install.sh`:**
+1. `global-resources.yaml`
+2. `global-images.yaml`
+3. `global-values.yaml`
+4. `aggregator-overrides.yaml`
+5. `cloud-values.yaml`
+6. `secrets.yaml`
+7. `--set global.networkSource.repo` / `.ref`, taken from `app_configs.schemas_repo` / `schemas_ref` in `global-values.yaml`, then `EXTRA_HELM_ARGS`.
 
-```bash
-cd opentofu/aws/<env>          # e.g. opentofu/aws/dev
-bash install.sh deploy_aggregator
-```
+Before installing, the script fetches the app configs (network schema, consent text, `aggregator.config.yaml`) as set in the `app_configs` block of `global-values.yaml`. After installing, it restarts `aggregator-api`, `aggregator-worker` and `aggregator-web`, because config files are mounted with `subPath` and do not hot-update.
 
-That runs, from the repo root, exactly:
+For a one-off image tag: `EXTRA_HELM_ARGS="--set aggregator-api.image.tag=<tag>" bash deploy_services.sh deploy_aggregator`.
 
-```bash
-ENV=opentofu/aws/<env>
-helm upgrade --install aggregator helm/aggregator \
-  -n aggregator --create-namespace \
-  -f helm/global-resources.yaml \
-  -f "$ENV/global-images.yaml" \
-  -f "$ENV/global-values.yaml" \
-  -f "$ENV/global-cloud-values.yaml" \
-  -f "$ENV/global-secrets.yaml" \
-  --wait --timeout 10m
-```
-
-This is the **slowest** chart — pods come up in order:
-
-```
-keycloak-* (initContainer renders realm) → aggregator-keycloak-init Job Completed
-  → api → web + worker → Ingress gets a TLS cert from cert-manager
-```
-
-Verify:
+Check the result:
 
 ```bash
 kubectl -n aggregator get pods,svc,ingress
-kubectl get certificate -n aggregator      # READY=True once ACME completes
+kubectl -n aggregator get certificate    # READY=True once the certificate is issued
 ```
 
-> **Brand / network.** The active network and brand skin are driven by the
-> `_network` / `_brand` anchors in `opentofu/aws/<env>/global-values.yaml` (which
-> also select the matching Keycloak theme image), not by per-brand overlay files.
+## Values to fill in
 
-## Quirks
+### Shared (`global`)
 
-- **Ingress class is `kong`** (cert-manager `letsencrypt-prod` for TLS). The
-  vendored `ingress-nginx` / `cert-manager` subchart config blocks are disabled
-  (`enabled: false`) — common-services owns them cluster-wide; the chart's
-  `clusterissuer.yaml` is gated on `cert-manager.enabled` and renders nothing here.
-- **Keycloak SPI**. The OTP SPI jar is baked into the custom Keycloak image
-  (`kc.sh build`). Rebuild the image and bump `keycloak.image.tag` after editing
-  the SPI.
-- **Realm rendering**. MOVED: the realm now lives in the shared keycloak release at `helm/keycloak/charts/keycloak/files/realm.json` and carries
-  `__PUBLIC_BASE_URL__` / `__SMTP_*__` placeholders; a `realm-renderer`
-  initContainer substitutes them at pod startup into a shared `emptyDir`.
-- **OIDC back-channel**. Browsers and the BFF must see the **same** issuer URL.
-  If server-side OIDC discovery can't reach Keycloak via the public host, set
-  `global.hostAliases` to map `publicHost` → the ingress controller's cluster IP.
-- **External SMTP only**. No in-cluster mail. Wire `mail.provider=smtp` with a
-  real relay, or `mail.provider=ses` with IRSA-granted SES on the api/worker
-  ServiceAccount.
-- **Bitnami `postgres-password` key**. When wiring an existing Secret for
-  Postgres, it MUST contain a key named exactly `postgres-password`.
-- **Keycloak admin-console block (#1.7)**. `keycloak.adminConsoleBlock.enabled`
-  (**default off**; global override `global.adminConsoleBlock.enabled`) publishes
-  a more-specific Kong Ingress at `/auth/admin/master/console` returning 403,
-  while the admin REST API (`/auth/admin/realms/`) stays reachable for approval-time
-  user provisioning. Reach the console via `kubectl port-forward` / VPN. See
-  `helm/CLAUDE.md → Keycloak admin-console block`.
-- **NetworkPolicies (#1.12)**. `networkPolicy.enabled` (**default off**) renders an
-  Ingress-only policy. Keep `common-services` (Kong) in
-  `networkPolicy.allowedFromNamespaces` or you cut the ingress path into the portal.
+| Key | Where to set it | What it is | Default |
+|---|---|---|---|
+| `global.publicHost` | `global-values.yaml` (`_aggregator_host`) | Public host for the ingress, the Keycloak issuer and email links. | `purpledots.servehalflife.com` |
+| `global.keycloakRealm` | `global-values.yaml` (`_keycloak_realm`) | Realm name. Must match the `keycloak` release and Signals. | `aggregator` |
+| `global.aggregatorNetwork` | `global-values.yaml` (`_network`) | Active network. Selects the config and theme. | `purple_dot` |
+| `global.aggregatorBrand` | `global-values.yaml` (`_brand`) | Brand skin over the network. Empty means the standard dots. | `''` |
+| `global.signalstack.actingOrgId` | `global-values.yaml`, after Signals is deployed | Id of the `network_service` organisation seeded by Signals. Required before login. | `''` |
+| `global.s3.bucket`, `.region` | `cloud-values.yaml` | App bucket for bulk uploads and exports. Written by the infra step. | `aggregator-bulk-uploads`, `ap-south-1` |
+| `global.phoneCountries` | `global-values.yaml` (`_phone_countries`) | Phone countries the api and worker accept, such as `IN:+91,GB:+44`. | `''` (India only) |
+| `global.campaignExportExpiryDays` | `global-values.yaml` | Days campaign exports are kept. | `1` |
+| `global.campaignDumpInstanceId`, `.campaignDumpPrefix` | `global-values.yaml` | Must match the s3-export instance id and `s3.prefix`. | `''` |
+| `global.hostAliases` | `aggregator-overrides.yaml` | Maps the public host to the ingress IP if the pods cannot reach Keycloak through the public host. | `[]` |
+| `global.existingSecret` | `aggregator-overrides.yaml` | Use a Secret you created instead of the chart's `<release>-secrets`. It must carry every key in the chart Secret. | `''` |
 
-## Key config
-
-Per-env config layers from `opentofu/aws/<env>/global-values.yaml` (anchors at
-the top); chart defaults in `values.yaml`. Notable: `global.publicHost`
-(aggregator FQDN, from `_aggregator_host`), `global.signalstack.actingOrgId`,
-`secrets.*` (from `global-secrets.yaml`), `mail.smtp.*` / `secrets.smtp*`,
-`aggregator-api.rbac.mode` (RBAC: `off`, default, with no edge; `log` or `enforce` with
-the Envoy + OPA edge sidecars, which need an api image with aggregator-dpg #910 and
-Kubernetes 1.32 or later; see `docs/aggregator-rbac-opa-plan.md`).
-
-## Uninstall
+Get the acting org id from the repo root:
 
 ```bash
-cd opentofu/aws/<env>
-bash install.sh destroy_aggregator      # helm uninstall + delete the aggregator namespace
+ORG_ID=$(scripts/get-signalstack-org-id.sh)
 ```
 
-## Files
+Browsers and the web app must see the same issuer URL. Set `global.hostAliases` only if server-side discovery cannot reach Keycloak through the public host.
 
-| Path | Role |
-|------|------|
-| `Chart.yaml` | Umbrella metadata + dependencies (`web`, `api`/`aggregator-api`, `worker`, `keycloak`) |
-| `values.yaml` | Chart defaults |
-| `templates/secrets.yaml` | Aggregator Secret (skipped when an existing Secret is wired) |
-| `templates/configmap-global.yaml` | Shared env (PUBLIC_HOST, S3_*, MAIL_*, OIDC URLs) |
-| `templates/job-keycloak-init.yaml` | post-install/upgrade hook Job (idempotent admin REST) |
-| `templates/ingress.yaml` | Ingress objects (api strip-prefix + main catch-all), `ingressClassName: kong` |
-| `charts/{web,api,worker,keycloak}/` | First-party subcharts |
-| _(moved)_ `helm/keycloak/charts/keycloak/files/realm.json` | Shared realm JSON with `__PLACEHOLDER__` markers — now owned by the keycloak release |
+### `aggregator-api`
+
+| Key | Where to set it | What it is | Default |
+|---|---|---|---|
+| `aggregator-api.ingress.enabled`, `.className` | `aggregator-overrides.yaml` | Expose `/backend/` through Kong. | `true`, `kong` (template) |
+| `aggregator-api.ownerSelfAddMode` | `aggregator-overrides.yaml` | How organisation owners add their own team: `owner`, `auto` or `off`. | `auto` |
+| `aggregator-api.adminEmails` | `global-values.yaml` | Admin email list. | `admin@bluedots.local` |
+| `aggregator-api.supportEmail` | `global-values.yaml` | Support address shown to users. | `''` |
+| `aggregator-api.rbac.mode` | `aggregator-overrides.yaml` | `off`, `log` or `enforce`. `log` and `enforce` add the Envoy and OPA sidecars. They need an api image with aggregator-dpg #910 and Kubernetes 1.32 or later. | `off` |
+| `aggregator-api.campaignDumpFiles` | `aggregator-overrides.yaml` | Tables `/v1/campaign/dump` serves. Each must exist in the s3-export manifest. | `user,items,item_actions,aggregators,registration_links` |
+
+### `web`
+
+| Key | Where to set it | What it is | Default |
+|---|---|---|---|
+| `web.ingress.enabled`, `.className`, `.clusterIssuer` | `aggregator-overrides.yaml` | Serve `/` through Kong with a `letsencrypt-prod` certificate. | `true`, `kong`, `letsencrypt-prod` (template) |
+| `web.collegeDataset` | `global-values.yaml` (`_college_dataset`) | College list for the reference picker: `ka` or `up`. | `ka` |
+| `web.geoCountry` | `global-values.yaml` (`_geo_country`) | Country for address search. Empty means no restriction. | `""` |
+| `web.mapProvider` | `global-values.yaml` (`_map_provider`) | `leaflet`, `google-maps` or `mappls`. | `""` |
+
+### Mail (`mail`)
+
+The aggregator only sends through an external relay. There is no in-cluster mail.
+
+| Key | Where to set it | What it is | Default |
+|---|---|---|---|
+| `mail.provider` | `aggregator-overrides.yaml` | `smtp`, or `ses` (needs the app IAM role in `cloud-values.yaml`). | `smtp` |
+| `mail.smtp.host`, `.port`, `.from`, `.fromDisplay` | `global-values.yaml` (`_smtp_*` anchors) | The relay and the sender. | `smtp.gmail.com`, `587` |
+| `mail.smtp.secure`, `.starttls`, `.auth` | `aggregator-overrides.yaml` | Transport mode. | `false`, `true`, `true` |
+
+### Secrets (`secrets.yaml`)
+
+These are read from `global.secrets.*`. An empty value or a `change-me` value fails the render.
+
+| Key | What it is |
+|---|---|
+| `global.secrets.postgres.aggregatorPassword` | Password of the `aggregator` database login. |
+| `global.secrets.redis.password` | Shared Redis password. |
+| `global.secrets.keycloak.adminClientSecret`, `.oidcClientSecret` | The aggregator's Keycloak client secrets. They must be the same values the `keycloak` release uses. |
+| `global.secrets.aggregator.approvalTokenSecret`, `.sessionKey` | Signing keys for approval links and web sessions. |
+| `global.secrets.smtp.user`, `.password` | Relay login. |
+| `global.secrets.apiKeys.signalstackAdmin` | Admin key for Signals. Empty turns Signals push off. |
+| `global.secrets.raya.apiKey` | Raya voice key. Empty or `UPDATE_THIS_VALUE` leaves the key out, so voice jobs fail at dispatch while the worker still starts. |
+
+### Network policy (`networkPolicy`)
+
+| Key | What it is | Default |
+|---|---|---|
+| `networkPolicy.enabled` | Ingress-only policy for the aggregator pods. | `false` |
+| `networkPolicy.allowedFromNamespaces` | Keep `common-services` listed, or Kong can no longer reach the portal. | `common-services`, `monitoring` |
+
+The chart's own `cert-manager.enabled` stays `false`: `common-services` owns the issuer.

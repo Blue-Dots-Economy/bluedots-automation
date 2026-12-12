@@ -1,71 +1,50 @@
 # s3-export
 
-A CronJob that dumps the Signals data (users, items, item actions) and the
-aggregator organisation list to S3 as
-gzipped NDJSON, using the existing `adhoc-scripts/signals-s3-export` image. The
-aggregator's `GET /v1/campaign/dump` hands out signed links to these files.
+Umbrella Helm chart for a CronJob that dumps Signals data (users, items, item actions), the aggregator organisation list and the registration links to S3. It uses the `adhoc-scripts/signals-s3-export` image and writes gzipped NDJSON. The aggregator's `GET /v1/campaign/dump` hands out signed links to these files.
+
+It deploys release `s3-export` into namespace `s3-export`. It is not part of `deploy_all_services`; run it on its own. The one subchart, `s3-export` under `charts/`, is off until `s3-export.enabled: true`.
 
 Each run overwrites one object per table:
 
 ```
-s3://<global.s3.bucket>/[<prefix>/]<network>/<instance id>/user.ndjson.gz
-                                                            items.ndjson.gz
-                                                            item_actions.ndjson.gz
-                                                            aggregators.ndjson.gz
+s3://<global.s3.bucket>/[<s3.prefix>/]<network>/<instance id>/user.ndjson.gz
+                                                              items.ndjson.gz
+                                                              item_actions.ndjson.gz
+                                                              aggregators.ndjson.gz
+                                                              registration_links.ndjson.gz
 ```
 
-It is a separate release (`s3-export`, in its own `s3-export` namespace), deployed only by
-`bash install.sh deploy_s3_exporter`. `deploy_all_services` does not run it.
+## Before you configure
 
-## Where the settings come from
+- `common-services` is deployed, and `deploy_common_services` was re-run after the Signals and aggregator databases existed. That run gives the read-only roles `campaign_manager_signals_ro` (Signals) and `aggregator_export_ro` (aggregator) their grants.
+- The aggregator database has migration 0032 or later. The export reads `organisations` with its `parent_id`, `depth` and `known_as` columns. On an older aggregator the grant is skipped and every run fails validation and writes nothing.
+- The aggregator release serves `GET /v1/campaign/dump`. Without it the files are written but nothing hands them out.
+- `keycloak` is deployed. The dump route accepts only a token from the `campaign-manager` client's service account.
+- The export image is built from adhoc-scripts#31 or later (it reads the `organisations`, `users`, `contact` and `registration_links` tables). An older image fails validation and writes nothing, Signals included.
+- The infra step has run, so the app bucket and IAM role exist, and `system:serviceaccount:s3-export:signals-s3-export` is listed in `service_account_subjects` in `infra.yaml`. Re-run `bash provision_infra.sh aws` after adding it.
+- `<instance>/s3-export-overrides.yaml` exists (copy it from `deploy/template/`; the deploy stops without it).
+- The image is private by default. Set `ghcr_username` / `ghcr_pat` in `secrets.yaml`. The deploy script creates the `ghcr-pull` secret in the `s3-export` namespace.
+- Never run an older exporter inside the Signals chart against the same bucket keys at the same time.
 
-Like every other chart, from the env's global files, under `s3-export:`:
+## How to configure
 
-| File | Key | What |
-|---|---|---|
-| `s3-export-overrides.yaml` | `s3-export.enabled` | On/off. Off renders nothing. |
-| `global-values.yaml` | `s3-export.instances` | Instance id (`_campaign_manager_instance_id`), network, schedule |
-| `global-images.yaml` | `s3-export.image.tag` | Exporter image tag |
-| `global-cloud-values.yaml` (generated) | `s3-export.serviceAccount` | `app_sa` role ARN (IRSA) |
-| `global-cloud-values.yaml` (generated) | `global.s3.bucket` / `.region` | The app bucket |
-| `global-secrets.yaml` (generated) | `s3-export.databaseUrl` | Signals read-only URL (`campaign_manager_signals_ro`) |
-| `global-secrets.yaml` (generated) | `s3-export.aggDatabaseUrl` | Aggregator read-only URL (`aggregator_export_ro`) |
+Do not edit the chart's `values.yaml` or the subchart `values.yaml`. Set values in the instance folder, then run from inside `deploy/`:
 
-## Before you turn it on
+```bash
+export INSTANCE_DIR=<name>-cluster
+bash deploy_services.sh deploy_s3_exporter
+```
 
-- **The aggregator must have migration 0032 (release `202610-s1-rc2` or later).**
-  The export reads `organisations` (renamed from `aggregator_orgs` in 0028) and its
-  `parent_id`, `depth` and `known_as` columns (0028 and 0032). On an older aggregator
-  the bootstrap grant is skipped and every run fails validation and writes nothing.
-  Keep `s3-export.enabled: false` until that release is deployed, then re-run
-  `deploy_common_services` so the grant picks up the new columns.
-- **Serving the files needs `GET /v1/campaign/dump` in the same aggregator release.**
-  Releases up to `202609-*` have the route but not migration 0032; `202610-s1-rc2`
-  to `rc5` have 0032 but the route was removed (aggregator-dpg#900). aggregator-dpg#1102
-  restores it on `develop`, so the first aggregator release cut after it is the first
-  that works end to end. Until then the export writes files that nothing hands out.
-- **Switching over from the old exporter.** Older releases ran the exporter inside the
-  signals chart (`helm/signals/charts/s3-export`). The next `deploy_signals` from this
-  version removes it, and nothing replaces it until you run `deploy_s3_exporter`. Run
-  both in the same window. Never run the old and new exporter against the same
-  bucket keys at the same time.
-- **Keycloak.** `/v1/campaign/dump` needs the `campaign-manager` client's service
-  account. Run `deploy_keycloak` first; its init Job turns the service account on in an
-  existing realm.
+The release is installed with these files, in this order (later wins):
 
-## Deploy
+1. `global-images.yaml`
+2. `global-values.yaml`
+3. `s3-export-overrides.yaml`
+4. `cloud-values.yaml`
+5. `secrets.yaml`
+6. `EXTRA_HELM_ARGS`
 
-1. In `<env>/s3-export-overrides.yaml`, set `s3-export.enabled: true`; in
-   `<env>/global-values.yaml` make sure `_campaign_manager_instance_id` is set. Also confirm that
-   `system:serviceaccount:s3-export:signals-s3-export` is listed in
-   `global.service_account_subjects`.
-2. Apply the role change, then regenerate the generated files, from the env dir:
-   `bash install.sh apply_tf_iam`, `bash install.sh apply_tf_random_passwords`,
-   `bash install.sh apply_tf_output_file`.
-3. Run `bash install.sh deploy_s3_exporter`. The image is private
-   (`s3-export.imagePullSecret.private: true` in `global-images.yaml`), so the function
-   first creates `ghcr-pull` in the `s3-export` namespace from `ghcr_username` /
-   `ghcr_pat` in `secrets.yaml`.
+`global-resources.yaml` is not layered for this release. Set `s3-export.resources` in `s3-export-overrides.yaml` if the defaults do not fit.
 
 To run it once without waiting for the schedule:
 
@@ -76,39 +55,41 @@ kubectl -n s3-export logs -f job/s3-export-manual
 
 The CronJob name uses the instance id with `_` turned into `-`.
 
-## Aggregator `/v1/campaign/dump`
+## Values to fill in
 
-The aggregator api reads the dump with its own `app_sa` access, so it needs no new
-permission. `global.campaignDumpInstanceId` and `global.campaignDumpPrefix` must
-match this release's instance id and `s3.prefix` (both empty by default). The route
-accepts only a token from the `campaign-manager` client's service account. The realm
-ships it enabled, `apply-realm-config.py` enables it on an existing realm, and
-`scripts/assert-realm.sh` fails CI if it is turned off.
+### Shared (`global`)
 
-The exporter writes with the aggregator's `app_sa` role, which has full read, write
-and delete access to the app bucket. That is broader than it needs and is meant to be
-temporary.
+| Key | Where to set it | What it is |
+|---|---|---|
+| `global.s3.bucket`, `.region` | `cloud-values.yaml` | The app bucket. Written by the infra step. The render fails if the bucket is empty. |
+| `global.cloud.iam.appRoleArn` | `cloud-values.yaml` | IAM role the service account assumes. The render fails if the key is present and empty. |
+| `global.database.host`, `.port` | `cloud-values.yaml` | Postgres host. Used to build the two database URLs. |
+| `global.publicHost` | `global-values.yaml` | Base of the registration link URLs when `s3-export.export.publicLinkBaseUrl` is empty. |
+| `global.secrets.postgres.campaignManagerSignalsRoPassword` | `secrets.yaml` | Password of the Signals read-only login. |
+| `global.secrets.postgres.aggregatorExportRoPassword` | `secrets.yaml` | Password of the aggregator read-only login. |
 
-## Aggregator data
+### `s3-export`
 
-`aggregators.ndjson.gz` has one row per coordinator of each approved aggregator
-organisation, with the organisation's parent, depth and known-as name. It needs an
-image built from Blue-Dots-Economy/adhoc-scripts#27 or later (`sha-92956aa`), which
-reads the `organisations` and `users` tables. The read-only role
-`aggregator_export_ro` gets the columns it needs from the common-services bootstrap.
-Re-run `deploy_common_services` once after the aggregator migrations. A missing grant
-or an older image stops the whole run at validation, Signals included.
+| Key | Where to set it | What it is | Default |
+|---|---|---|---|
+| `s3-export.enabled` | `s3-export-overrides.yaml` | Off renders nothing. | `false` |
+| `s3-export.instances[].id` | `global-values.yaml` (`_campaign_manager_instance_id`) | Instance id. One CronJob per entry. Never change it once set. | none |
+| `s3-export.instances[].network` | `global-values.yaml` (`_network`) | Network to export. Needs `charts/s3-export/files/manifests/<network>.json` (`blue_dot` and `purple_dot` ship). | none |
+| `s3-export.instances[].schedule` | `global-values.yaml` | Cron expression, in `cronJob.timeZone`. Set `suspend: true` on an instance to pause it. | `0 0,12 * * *` (template) |
+| `s3-export.image.tag` | `global-images.yaml` | Exporter image tag. Required. | `""` (template: `sha-5888d4c`) |
+| `s3-export.imagePullSecret.private` | `global-images.yaml` | `true` if the image is private. | `false` (template: `true`) |
+| `s3-export.s3.prefix` | `s3-export-overrides.yaml` | Folder under the bucket. Must match `global.campaignDumpPrefix`. | `""` |
+| `s3-export.export.publicLinkBaseUrl` | `s3-export-overrides.yaml` | Base of `registration_url`. Empty uses `https://<global.publicHost>`. The run stops if neither is set. | `""` |
+| `s3-export.cronJob.timeZone` | `s3-export-overrides.yaml` | Time zone of the schedule. | `Asia/Kolkata` |
+| `s3-export.serviceAccount.name` | `s3-export-overrides.yaml` | Service account name. Must match the subject in `infra.yaml`. | `signals-s3-export` |
 
-`registration_links.ndjson.gz` has one row per registration link (QR code), with its
-full `registration_url`, and `aggregators` has the coordinator's masked name. Both
-need an image built from Blue-Dots-Economy/adhoc-scripts#29 or later (`sha-5888d4c`),
-plus the `users`, `contact (id, name)` and `registration_links` grants from the same
-bootstrap. `aggregators.coordinator_org_name` (the coordinator's Signals org name)
-needs an image built from Blue-Dots-Economy/adhoc-scripts#31 or later.
-The URL base is `s3-export.export.publicLinkBaseUrl`, or `https://<global.publicHost>`
-when that is empty; the run stops if neither is set. The aggregator serves the file
-through `/v1/campaign/dump` once it is in the api chart's `campaignDumpFiles`
-(or `global.campaignDumpFiles`, which takes precedence).
+The two database URLs are built from the passwords and `global.database.host`: `postgresql://campaign_manager_signals_ro@.../dpg` and `postgresql://aggregator_export_ro@.../aggregator`. To supply them yourself, set `s3-export.databaseUrl` and `s3-export.aggDatabaseUrl`, or point `s3-export.existingSecret` at a Secret carrying `DATABASE_URL` and `AGG_DATABASE_URL`.
+
+### Aggregator side
+
+The aggregator reads the files with its own `app_sa` role, so it needs no new permission. In `global-values.yaml`, `global.campaignDumpInstanceId` follows the same instance id automatically. Set `global.campaignDumpPrefix` to the same value as `s3-export.s3.prefix`. The tables it serves are `aggregator-api.campaignDumpFiles` (or `global.campaignDumpFiles`, which wins); each must be in the export manifest.
+
+The exporter writes with the same `app_sa` role, which has full read, write and delete access to the app bucket. That is wider than it needs to be.
 
 ## Remove
 
