@@ -45,6 +45,7 @@ Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh <cloud> [action]
   <cloud> plan|destroy            plan or destroy all pieces
   <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
   <cloud> backend|default_sc      only the state backend, or only the default StorageClass
+  aws grant_admin [<principal-arn>|--list|--dry-run]   give an IAM principal (default: you) cluster-admin on the EKS cluster
 Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')(also cluster=eks, database=rds, vpn=pritunl)
 Set AUTO_APPROVE=1 to skip apply/destroy prompts on a single piece.
 EOF
@@ -144,7 +145,7 @@ case "$cloud" in
 esac
 
 case "${1:-}" in
-    backend|default_sc|-h|--help) ;;
+    backend|default_sc|grant_admin|-h|--help) ;;
     *) need_secrets ;;
 esac
 case "${1:-}" in
@@ -153,6 +154,7 @@ case "${1:-}" in
     apply)       aws_all apply ;;
     backend)     aws_backend ;;
     default_sc)  aws_default_sc ;;
+    grant_admin) shift; bash "$REPO_ROOT/infra/aws/scripts/grant-cluster-admin.sh" "$@" ;;
     -h|--help)   usage ;;
     *)           aws_piece "$1" "${2:-apply}" ;;
 esac

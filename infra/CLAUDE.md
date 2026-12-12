@@ -143,18 +143,18 @@ Two optional modules that make the cluster reachable without a public EKS endpoi
 
 Access is **SSH public key only** (`bastion_authorized_keys`, shared by both hosts; private keys stay with devs, so nothing secret lands in tfstate). Add/remove a key or CIDR in `global-values.yaml` and re-apply `bastion`/`pritunl`. Note the VPN itself is **not** IP-gated — see the `pritunl` bullet above. To go fully private-endpoint: set both `eks_endpoint_public_access` and `eks_endpoint_private_access` `true`, verify from the bastion, then flip public access `false`.
 
-### Granting a human cluster-admin — `<env>/grant-cluster-admin.sh`
+### Granting a human cluster-admin — `provision_infra.sh aws grant_admin`
 
 The bastion's access entry is Terraform (`modules/bastion/main.tf`) because its principal is a role
 Terraform itself creates. A **human's** principal is not: it changes with whoever runs the apply, and
 encoding "the caller" in state means the next engineer's apply revokes the previous one's access. So
-that half is a standalone script, run directly like `get-signalstack-org-id.sh`:
+that half is a standalone script (`infra/aws/scripts/grant-cluster-admin.sh`), run through `provision_infra.sh` with `INSTANCE_DIR` exported:
 
 ```bash
-./grant-cluster-admin.sh                     # grant whoever is running it
-./grant-cluster-admin.sh <principal-arn>     # grant someone else
-./grant-cluster-admin.sh --list              # existing entries
-./grant-cluster-admin.sh --dry-run           # preview (works before the cluster exists)
+deploy/provision_infra.sh aws grant_admin                     # grant whoever is running it
+deploy/provision_infra.sh aws grant_admin <principal-arn>     # grant someone else
+deploy/provision_infra.sh aws grant_admin --list              # existing entries
+deploy/provision_infra.sh aws grant_admin --dry-run           # preview (works before the cluster exists)
 ```
 
 **The ARN conversion is the point.** `aws sts get-caller-identity` returns an STS *session* ARN

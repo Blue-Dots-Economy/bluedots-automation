@@ -238,7 +238,7 @@ command will fail with *cluster unreachable*.
 aws eks update-kubeconfig --name acme-prod-cluster --region ap-south-1
 
 # give your own AWS identity admin rights on the cluster
-./grant-cluster-admin.sh
+deploy/provision_infra.sh aws grant_admin
 
 # confirm
 kubectl config current-context
