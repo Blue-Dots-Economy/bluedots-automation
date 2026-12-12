@@ -79,6 +79,8 @@ backup:
   retention_days: 30
   min_retention_days: 7     # vault lock floor, <= retention_days
   max_retention_days: 35    # vault lock ceiling, >= retention_days
+  vault_lock: true          # false (throwaway instances) = no retention lock, so destroy needs no lock-removal rights
+  force_destroy: true       # destroying the backup unit also deletes its recovery points
   start_window: 60          # minutes
   completion_window: 300    # minutes
   include_s3: false
