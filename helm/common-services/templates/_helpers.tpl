@@ -20,7 +20,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- range $k, $p := index . 3 }}
 {{- $grp := get $g (first (splitList "." $p)) | default dict }}
 {{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
-{{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
+{{- if hasKey $grp (last (splitList "." $p)) }}
+{{- $val := get $grp (last (splitList "." $p)) -}}
+{{- if eq (toString ($val | default "")) "" }}{{ fail (printf "global.secrets.%s is empty; run generate_secrets.sh or remove the key" $p) }}{{ end }}
+{{- $_ := set $out $k $val }}{{ end }}
 {{- end -}}
 {{- end -}}
 
