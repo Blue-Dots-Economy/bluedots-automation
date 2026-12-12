@@ -764,6 +764,32 @@ function dry_run_signals() {
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run
 }
 
+# True when $1 is set to something other than 0/false/no.
+function _truthy() { [[ -n "${1:-}" && ! "${1,,}" =~ ^(0|false|no|n)$ ]]; }
+
+# Stops when the kube context is not this instance's cluster (<name>-<environment>-cluster in infra.yaml); ALLOW_CONTEXT_MISMATCH=1 skips it.
+function _check_context() {
+    local infra="$INSTANCE_DIR/infra.yaml" want cur clu
+    [[ -f "$infra" ]] || return 0
+    want="$(_yaml_get "$infra" name)-$(_yaml_get "$infra" environment)-cluster"
+    [[ "$want" != "--cluster" ]] || return 0
+    cur="$(kubectl config current-context 2>/dev/null || true)"
+    clu="$(kubectl config view --minify -o jsonpath='{.contexts[0].context.cluster}' 2>/dev/null || true)"
+    [[ "$cur $clu" == *"$want"* ]] && return 0
+    if _truthy "${ALLOW_CONTEXT_MISMATCH:-}"; then echo "WARNING: kube context '$cur' is not $want; continuing (ALLOW_CONTEXT_MISMATCH)" >&2; return 0; fi
+    echo "ERROR: kube context '$cur' is not this instance's cluster ($want from $infra). Switch context, or set ALLOW_CONTEXT_MISMATCH=1 if the cluster is named differently." >&2
+    exit 1
+}
+
+# Asks before an uninstall/delete function runs; AUTO_APPROVE=1 skips the question.
+function _confirm_destructive() {
+    echo "About to run '$1' on kube context: $(kubectl config current-context 2>/dev/null || echo unknown)"
+    echo "This uninstalls releases and deletes namespaces, including their volumes."
+    _truthy "${AUTO_APPROVE:-}" && return 0
+    local ans; read -r -p "Type yes to continue: " ans
+    [[ "$ans" == "yes" ]] || { echo "Aborted" >&2; exit 1; }
+}
+
 # ─── dispatcher ──────────────────────────────────────────────────────────────
 function invoke_functions() {
     local func args
@@ -773,6 +799,10 @@ function invoke_functions() {
         if [[ "$func" == "create_image_pull_secret" ]]; then
             while [[ $# -gt 0 ]] && ! declare -F "$1" >/dev/null; do args+=("$1"); shift; done
         fi
+        case "$func" in
+            deploy_*|destroy_*|cleanup_*|dry_run*|preflight|fix_acme_issuer_uri|create_namespaces*|create_image_pull_secret) _check_context ;;
+        esac
+        case "$func" in destroy_*|cleanup_*) _confirm_destructive "$func" ;; esac
         "$func" ${args[@]+"${args[@]}"}
     done
 }

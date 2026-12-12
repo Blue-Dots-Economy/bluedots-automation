@@ -29,6 +29,21 @@ EOF
 aws_units() { echo "$REPO_ROOT/infra/aws/units"; }
 aws_pieces() { find "$(aws_units)" -mindepth 2 -maxdepth 2 -name terragrunt.hcl -printf '%h\n' | xargs -n1 basename | sort; }
 
+# True when $1 is set to something other than 0/false/no.
+_truthy() { [[ -n "${1:-}" && ! "${1,,}" =~ ^(0|false|no|n)$ ]]; }
+
+# Stops when the kube context is not this instance's cluster; ALLOW_CONTEXT_MISMATCH=1 skips it.
+_check_context() {
+    local want cur clu
+    want="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
+    cur="$(kubectl config current-context 2>/dev/null || true)"
+    clu="$(kubectl config view --minify -o jsonpath='{.contexts[0].context.cluster}' 2>/dev/null || true)"
+    [[ "$cur $clu" == *"$want"* ]] && return 0
+    _truthy "${ALLOW_CONTEXT_MISMATCH:-}" && return 0
+    echo "ERROR: kube context '$cur' is not this instance's cluster ($want). Run: aws eks update-kubeconfig --name $want --region <region>, or set ALLOW_CONTEXT_MISMATCH=1." >&2
+    return 1
+}
+
 aws_backend() {
     echo "Creating the state backend"
     ( cd "$INSTANCE_DIR" && bash "$REPO_ROOT/infra/aws/scripts/create_tf_backend.sh" )
@@ -60,14 +75,15 @@ aws_piece() {
     echo "Running $action on $piece"
     case "$action" in
         plan)    terragrunt init && terragrunt plan ;;
-        apply)   terragrunt init -input=false && terragrunt apply -input=false ${AUTO_APPROVE:+-auto-approve} ;;
-        destroy) terragrunt init -input=false && terragrunt destroy -input=false ${AUTO_APPROVE:+-auto-approve} ;;
+        apply)   terragrunt init -input=false && terragrunt apply -input=false $(_truthy "${AUTO_APPROVE:-}" && echo -auto-approve) ;;
+        destroy) terragrunt init -input=false && terragrunt destroy -input=false $(_truthy "${AUTO_APPROVE:-}" && echo -auto-approve) ;;
     esac
 }
 
 # Makes $STORAGE_CLASS_TYPE the cluster default; creates it only when it is gp3, the one class defined here.
 aws_default_sc() {
     local sc="$STORAGE_CLASS_TYPE" other
+    _check_context || return 1
     if kubectl get sc "$sc" >/dev/null 2>&1; then
         echo "StorageClass \"$sc\" already exists -- marking it default"
     elif [[ "$sc" == "gp3" ]]; then

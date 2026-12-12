@@ -88,25 +88,25 @@ for arg in "$@"; do
 done
 
 # ── Which cluster ────────────────────────────────────────────────────────────
-# Order: explicit override -> current kubeconfig context (which `aws eks
-# update-kubeconfig` sets to the cluster ARN, so it carries the name, region AND
-# account in one string) -> the <building_block>-<environment> the eks module
-# builds its cluster_name from.
+# Order: CLUSTER_NAME override -> the instance's infra.yaml -> the current kubeconfig context.
 if [[ -n "${CLUSTER_NAME:-}" ]]; then
   log "cluster: $CLUSTER_NAME (from CLUSTER_NAME)"
 else
-  _ctx="$(kubectl config current-context 2>/dev/null || true)"
-  if [[ "$_ctx" =~ ^arn:aws[a-z-]*:eks:([a-z0-9-]+):([0-9]+):cluster/(.+)$ ]]; then
-    CLUSTER_NAME="${BASH_REMATCH[3]}"
-    : "${AWS_REGION:=${BASH_REMATCH[1]}}"
-    log "cluster: $CLUSTER_NAME (from the current kubeconfig context)"
-  elif [[ -f "$INFRA_VALUES" ]]; then
-    # The eks module names the cluster "<name>-<environment>".
+  if [[ -f "$INFRA_VALUES" ]]; then
+    # The eks module names the cluster "<name>-<environment>-cluster".
     _bb="$(_infra_value name)"
     _env="$(_infra_value environment)"
     if [[ -n "$_bb" && -n "$_env" ]]; then
-      CLUSTER_NAME="${_bb}-${_env}"
+      CLUSTER_NAME="${_bb}-${_env}-cluster"
       log "cluster: $CLUSTER_NAME (derived from $(basename "$INFRA_VALUES"))"
+    fi
+  fi
+  if [[ -z "${CLUSTER_NAME:-}" ]]; then
+    _ctx="$(kubectl config current-context 2>/dev/null || true)"
+    if [[ "$_ctx" =~ ^arn:aws[a-z-]*:eks:([a-z0-9-]+):([0-9]+):cluster/(.+)$ ]]; then
+      CLUSTER_NAME="${BASH_REMATCH[3]}"
+      : "${AWS_REGION:=${BASH_REMATCH[1]}}"
+      log "cluster: $CLUSTER_NAME (from the current kubeconfig context)"
     fi
   fi
 fi
@@ -119,7 +119,7 @@ if [[ -z "${CLUSTER_NAME:-}" ]]; then
   exit 1
 fi
 
-# Region: explicit env -> the context ARN parsed above -> infra.yaml -> the CLI's own resolution.
+# Region: explicit env -> infra.yaml -> the context ARN parsed above -> the CLI's own resolution.
 if [[ -z "${AWS_REGION:-}" && -f "$INFRA_VALUES" ]]; then
   _r="$(_infra_value region)"
   if [[ "$_r" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]$ ]]; then
