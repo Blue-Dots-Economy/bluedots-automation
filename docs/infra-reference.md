@@ -71,7 +71,7 @@ Cluster backups (state and volumes). The database has its own backups.
 | `backup.retention_days` | required when enabled | Days each recovery point is kept (template `30`). |
 | `backup.min_retention_days` / `max_retention_days` | `7` / `35` | Vault lock floor and ceiling. `retention_days` must sit between them. |
 | `backup.vault_lock` | `true` | `false` creates the vault without the retention lock, so destroy needs no lock-removal permission. Use `false` on throwaway instances. |
-| `backup.force_destroy` | `true` | Destroying the unit also deletes its recovery points. A lock still blocks deleting points inside the retention window. |
+| `backup.force_destroy` | `false` | `true` (throwaway instances): destroying the unit also deletes its recovery points. A lock still blocks deleting points inside the retention window. |
 | `backup.start_window` / `completion_window` | `60` / `300` | Minutes. |
 | `backup.include_s3` | `false` | Also back up S3. |
 

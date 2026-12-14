@@ -97,7 +97,7 @@ Parts: `network`, `iam`, `eks` (or `cluster`), `storage`, `rds` (or `database`),
 bash provision_infra.sh aws destroy
 ```
 
-It first deletes the cluster's LoadBalancer Services (it asks to confirm; `AUTO_APPROVE=1` skips the question), then destroys the parts that are switched on. The state bucket and the final database snapshot are not removed; delete them by hand. With `backup.force_destroy: true` (the template default) destroying the backup part also deletes its recovery points. With `backup.vault_lock: true` (also the default) AWS refuses that until the points pass their retention, so the backup part fails and the destroy stops; set `vault_lock: false` on throwaway instances. Remove the services first with `cleanup_all_services` if you want a clean teardown.
+It first deletes the cluster's LoadBalancer Services (it asks to confirm; `AUTO_APPROVE=1` skips the question), then destroys the parts that are switched on. The state bucket and the final database snapshot are not removed; delete them by hand. With `backup.force_destroy: false` (the template default) the backup part keeps its recovery points and the destroy stops at it while points remain. On throwaway instances set `force_destroy: true` and `vault_lock: false`: then destroying the backup part also deletes its recovery points, which a lock would refuse until they pass their retention. Remove the services first with `cleanup_all_services` if you want a clean teardown.
 
 ---
 
