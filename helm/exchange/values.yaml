@@ -109,6 +109,10 @@ exchange-frontdoor:
   ingress:
     enabled: true
     className: kong
+    # Off when the exchange id is a host another Ingress already holds a
+    # certificate for (e.g. a Signals host): Kong serves that certificate by
+    # hostname, and a second one for the same name can conflict.
+    tls: true
     clusterIssuer: letsencrypt-prod
     tlsSecret: exchange-frontdoor-tls
     plugin: rl-exchange          # KongClusterPlugin tier (common-services)

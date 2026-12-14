@@ -39,8 +39,10 @@ metadata:
   labels:
     {{- include "frontdoor.labels" . | nindent 4 }}
   annotations:
+    {{- if $ing.tls }}
     {{- with $ing.clusterIssuer }}
     cert-manager.io/cluster-issuer: {{ . | quote }}
+    {{- end }}
     {{- end }}
     {{- if $plugins }}
     konghq.com/plugins: {{ join "," $plugins | quote }}
@@ -51,10 +53,12 @@ metadata:
     {{- end }}
 spec:
   ingressClassName: {{ $ing.className }}
+  {{- if $ing.tls }}
   tls:
     - hosts:
         - {{ $id | quote }}
       secretName: {{ $ing.tlsSecret }}
+  {{- end }}
   rules:
     - host: {{ $id | quote }}
       http:

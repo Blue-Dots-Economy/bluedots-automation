@@ -62,6 +62,8 @@ curl -sS -X POST localhost:8081/crawl/sync -d '{"exchangeId":"<peer>"}'
 
 Only `https://<exchange id>/.well-known/*`, `/schemas/*`, `/mappings/*` and `/discover` (Kong, force-SSL with 308, HSTS, `rl-exchange` at 600/min). The adapter's `/exchange/v1/caller/` and `/crawl/`, the registry and OpenBao are cluster-only. Mapping files are values: `exchange-frontdoor.mappings.<peerId>.<file>`.
 
+The exchange id may be a host another release already serves, such as a Signals host: only those four paths move to the front door. Then set `exchange-frontdoor.ingress.tls: false`, so Kong serves the certificate that host already has instead of a second one for the same name.
+
 ## Removing it
 
 `helm uninstall exchange` keeps the front door's volume (`helm.sh/resource-policy: keep`). `install.sh destroy_exchange` deletes the namespace, which removes that volume and the AppRole Secrets. Re-creating them needs the root token. Keysets stay in OpenBao.
