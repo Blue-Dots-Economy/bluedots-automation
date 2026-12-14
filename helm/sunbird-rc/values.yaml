@@ -10,12 +10,24 @@ global:
     root_path: "http://vault:8200/v1/kv"
     vault_timeout: 5000
     vault_proxy: false
+  database:
+    host: ""
   db:
     host: ""
     port: 5432
     username: identity
     database: identity
     password: ""
+
+identityDbInit:
+  adminUser: postgres
+  image:
+    repository: postgres
+    tag: "17-alpine"
+    pullPolicy: IfNotPresent
+
+credentials:
+  postgresAdminPassword: ""
 
 networkPolicy:
   enabled: true

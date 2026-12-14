@@ -3,7 +3,7 @@
 {{- if not (regexMatch "^https://[A-Za-z0-9.-]+(:[0-9]+)?$" $didBase) }}
 {{- fail (printf "global.sunbird.web_did_base_url must be https://<host>[:port] with no path, got %q" $didBase) }}
 {{- end }}
-{{- $_ := required "global.db.host is required" .Values.global.db.host }}
+{{- $_ := include "sunbird-rc.dbHost" . }}
 {{- if .Values.networkPolicy.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

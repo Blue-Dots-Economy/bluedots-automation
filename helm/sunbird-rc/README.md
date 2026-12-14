@@ -7,16 +7,25 @@ Umbrella chart for the parts of Sunbird RC that profile verification uses:
 | `identity-service` | Creates each organisation's DID, signs verification records and serves each DID's `did.json`. |
 | `vault` | Holds the private signing keys. A setup Job initialises and unseals it, and a sidecar unseals it again after every restart. |
 
-Both subcharts are copied unchanged from the Sunbird RC team's charts (`Sunbird-RC/devops`, PR #11, commit `30caf01`, `deploy-as-code/helm/v2/credentialling/charts/`), under their MIT licence (`LICENSE`). Their database, nginx and other services are not used. Keep the copies unchanged so a later update is a plain diff; put our own additions in `templates/`.
+Both subcharts are copied from the Sunbird RC team's charts (`Sunbird-RC/devops`, PR #11, commit `30caf01`, `deploy-as-code/helm/v2/credentialling/charts/`), under their MIT licence (`LICENSE`). Two changes only: their comment lines are removed, and the identity chart renders its own database Secret only when `global.db.password` is set. Their database, nginx and other services are not used. Change nothing else in the copies, so a later update stays a small diff; put our own additions in `templates/`.
 
 Release and namespace are both `sunbird-rc`. Nothing is exposed outside the cluster.
+
+## The identity database
+
+The release creates its own database, the way `helm/campaign-manager` does, so no new generated secret is needed:
+
+- Before every install and upgrade, a Secret `<release>-identity-service` holds the identity password and `DATABASE_URL`. The password is generated on first install and read back from that Secret on later runs.
+- A Job (`<release>-identity-service-dbinit`) then logs in as the Postgres admin (`credentials.postgresAdminPassword`, already in `global-secrets.yaml`), creates the `identity` role and database if missing, and sets the role's password to the one in the Secret. It is safe to re-run.
+- The host is `global.db.host`, or else `global.database.host`, which opentofu already writes for every environment.
+- Both are Helm hooks, so `helm uninstall` leaves the Secret behind and a re-install reuses the same password.
+
+Setting `global.db.password` turns this off: the identity chart then builds `DATABASE_URL` itself, and the role and database must already exist.
 
 ## Turning it on
 
 1. In `<env>/global-values.yaml`, set `_sunbird_rc_enabled: true` and `_sunbird_did_base_url: "https://<DID host>"`.
-2. `bash install.sh apply_tf_random_passwords apply_tf_output_file`. This generates the identity database password into `global-secrets.yaml` and the database host into `global-cloud-values.yaml`.
-3. `bash install.sh deploy_common_services`. Its bootstrap Job creates the `identity` role and database on the shared Postgres.
-4. `bash install.sh deploy_sunbird_rc`.
+2. `bash install.sh deploy_sunbird_rc`. One run creates the database, starts Vault, initialises and unseals it, and starts the identity service.
 
 `deploy_all_services` runs `deploy_sunbird_rc` after Keycloak. While `_sunbird_rc_enabled` is false, the release renders nothing.
 

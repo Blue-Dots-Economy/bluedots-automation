@@ -873,10 +873,6 @@ s3-export:
       network: *network
       schedule: "0 0,12 * * *"
 
-postgresBootstrap:
-  identityRole:
-    enabled: *sunbird_rc_enabled
-
 vault:
   enabled: *sunbird_rc_enabled
 

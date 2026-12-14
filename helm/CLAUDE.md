@@ -277,13 +277,13 @@ same Alertmanager. They match log text: the voice bot alert keys on the aggregat
 
 ## Sunbird RC (identity service + Vault)
 
-`helm/sunbird-rc/` vendors two subcharts **unchanged** from the Sunbird RC team (`charts/vault`, `charts/identity-service`); our additions live in the umbrella `templates/`. Three things that are easy to get wrong:
+`helm/sunbird-rc/` vendors two subcharts from the Sunbird RC team (`charts/vault`, `charts/identity-service`), changed only by removing comment lines and by rendering the identity chart's database Secret only when `global.db.password` is set; our additions live in the umbrella `templates/`. Three things that are easy to get wrong:
 
 - **`deploy_sunbird_rc` must not use `--wait`.** Vault's setup Job is a post-install hook that writes the `vault-token` Secret; the identity service is not Ready until then. With `--wait` Helm waits for Ready before running hooks, so the release deadlocks (the same shape as the Keycloak note above). The function installs, then runs `rollout status`.
 - **Never delete the `sunbird-rc` namespace.** The setup Job creates `vault-keys` (unseal keys + root token) with kubectl, not Helm, so it survives `helm uninstall` but not a namespace delete, and without it Vault's data can never be unsealed. `destroy_sunbird_rc` is uninstall-only, like `destroy_keycloak`.
 - **`global.sunbird.web_did_base_url` is `https://<host>[:port]`, no path.** The Sunbird example adds `/identity-service`; that would make every DID `did:web:<host>:identity-service:<org>`, which the aggregator and Signals reject. The umbrella template fails the render on any other form.
 
-The `identity` role and database come from the common-services `postgresBootstrap` Job (`postgresBootstrap.identityRole`, switched by the same `_sunbird_rc_enabled` anchor), with the password from `random_passwords` (`credentials.identityPassword` == `global.db.password`).
+The release creates its own `identity` role and database, the campaign-manager way: a pre-install/pre-upgrade hook Secret holds a password generated on first install (read back with `lookup` on later runs), and a hook Job logs in with `credentials.postgresAdminPassword` and creates the role and database, or re-syncs the role's password. No opentofu output is involved; the host is `global.db.host`, falling back to `global.database.host`.
 
 ## Cluster Autoscaler (#1.6)
 
