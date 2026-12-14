@@ -141,8 +141,8 @@ A dhi.io pull Secret per namespace was the alternative and is worse: alloy,
 metrics-server and kong ignore `global.imagePullSecrets`, every DHI pod runs
 under its own ServiceAccount rather than `default`, the `monitoring` namespace is
 not covered by the ghcr-pull rotation at all (`install.sh` passes only
-common-services/signals/aggregator), and `IMAGES_PUBLIC=true` — the default —
-actively clears pull secrets via `--set-json global.imagePullSecrets=[]`.
+common-services/signals/aggregator), and with every image public by default
+the charts reference no pull secret at all.
 
 **One-time setup, and the thing most likely to bite:** a GHCR package is created
 **private** on first push, and there is no REST API to change container
