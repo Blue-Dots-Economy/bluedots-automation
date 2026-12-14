@@ -125,7 +125,7 @@ jobs:
                 helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
                   -f opentofu/aws/template/global-images.yaml \
                   --set vault.enabled=true --set identity-service.enabled=true \
-                  --set global.sunbird.web_did_base_url=https://did.ci-smoke.invalid \
+                  --set global.sunbird.did_host=did.ci-smoke.invalid \
                   --set global.database.host=ci-smoke.invalid \
                   --set credentials.postgresAdminPassword=ci-smoke >/dev/null
                 ;;

@@ -12,7 +12,7 @@ data:
   VAULT_TIMEOUT: {{ $g.vault.vault_timeout | quote }}
   VAULT_PROXY: {{ $g.vault.vault_proxy | quote }}
   SIGNING_ALGORITHM: {{ $g.sunbird.signing_algo | quote }}
-  WEB_DID_BASE_URL: {{ $g.sunbird.web_did_base_url | quote }}
+  WEB_DID_BASE_URL: {{ printf "https://%s" $g.sunbird.did_host | quote }}
   ENABLE_AUTH: {{ $g.sunbird.enable_auth | quote }}
   JWKS_URI: {{ $g.sunbird.jwks_uri | quote }}
   {{- range $k, $v := .Values.extraEnv }}

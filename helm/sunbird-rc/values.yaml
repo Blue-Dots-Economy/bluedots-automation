@@ -3,7 +3,7 @@ global:
     enable_auth: false
     jwks_uri: ""
     signing_algo: Ed25519Signature2020
-    web_did_base_url: ""
+    did_host: ""
   vault:
     address: "http://vault:8200"
     base_url: "http://vault:8200/v1"

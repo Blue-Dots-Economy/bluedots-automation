@@ -1,7 +1,7 @@
 {{- if index .Values "identity-service" "enabled" }}
-{{- $didBase := required "global.sunbird.web_did_base_url is required: https://<DID host>" .Values.global.sunbird.web_did_base_url }}
-{{- if not (regexMatch "^https://[A-Za-z0-9.-]+(:[0-9]+)?$" $didBase) }}
-{{- fail (printf "global.sunbird.web_did_base_url must be https://<host>[:port] with no path, got %q" $didBase) }}
+{{- $didHost := required "global.sunbird.did_host is required: the DID host, e.g. did.example.org" .Values.global.sunbird.did_host }}
+{{- if not (regexMatch "^[A-Za-z0-9.-]+(:[0-9]+)?$" $didHost) }}
+{{- fail (printf "global.sunbird.did_host must be <host>[:port] with no scheme or path, got %q" $didHost) }}
 {{- end }}
 {{- $_ := include "sunbird-rc.dbHost" . }}
 {{- if .Values.networkPolicy.enabled }}

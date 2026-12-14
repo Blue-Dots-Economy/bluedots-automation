@@ -17,15 +17,6 @@ vaultToken:
   secretName: vault-token
   key: VAULT_TOKEN
 
-ingress:
-  enabled: false
-  className: nginx
-  annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
-  path: /identity-service(/|$)(.*)
-  pathType: ImplementationSpecific
-  tls: []
-
 extraEnv: {}
 
 resources: {}

@@ -7,7 +7,7 @@ Umbrella chart for the parts of Sunbird RC that profile verification uses:
 | `identity-service` | Creates each organisation's DID, signs verification records and serves each DID's `did.json`. |
 | `vault` | Holds the private signing keys. A setup Job initialises and unseals it, and a sidecar unseals it again after every restart. |
 
-Both subcharts are copied from the Sunbird RC team's charts (`Sunbird-RC/devops`, PR #11, commit `30caf01`, `deploy-as-code/helm/v2/credentialling/charts/`), under their MIT licence (`LICENSE`). Two changes only: their comment lines are removed, and the identity chart renders its own database Secret only when `global.db.password` is set. Their database, nginx and other services are not used. Change nothing else in the copies, so a later update stays a small diff; put our own additions in `templates/`.
+Both subcharts are copied from the Sunbird RC team's charts (`Sunbird-RC/devops`, PR #11, commit `30caf01`, `deploy-as-code/helm/v2/credentialling/charts/`), under their MIT licence (`LICENSE`). Four changes only: their comment lines are removed, the identity chart renders its own database Secret only when `global.db.password` is set, it builds `WEB_DID_BASE_URL` as `https://<global.sunbird.did_host>`, and its Ingress is removed because the service runs with auth off. Their database, nginx and other services are not used. Change nothing else in the copies, so a later update stays a small diff; put our own additions in `templates/`.
 
 Release and namespace are both `sunbird-rc`. Nothing is exposed outside the cluster.
 
@@ -24,14 +24,14 @@ Setting `global.db.password` turns this off: the identity chart then builds `DAT
 
 ## Turning it on
 
-1. In `<env>/global-values.yaml`, set `_sunbird_rc_enabled: true` and `_sunbird_did_base_url: "https://<DID host>"`.
+1. In `<env>/global-values.yaml`, set `_sunbird_rc_enabled: true` and `_verification_did_host: "<DID host>"`. The aggregator and Signals read the same setting, so the host cannot differ between them.
 2. `bash install.sh deploy_sunbird_rc`. One run creates the database, starts Vault, initialises and unseals it, and starts the identity service.
 
 `deploy_all_services` runs `deploy_sunbird_rc` after Keycloak. While `_sunbird_rc_enabled` is false, the release renders nothing.
 
 ## Things to know
 
-- **The DID base URL is permanent.** It is part of every organisation's DID, so changing it once DIDs exist breaks every earlier verification. It must be `https://<host>[:port]` with no path, because the aggregator and Signals build and check DIDs as `did:web:<host>:<org id>`. The chart refuses any other form.
+- **The DID host is permanent.** It is part of every organisation's DID, so changing it once DIDs exist breaks every earlier verification. It must be `<host>[:port]` with no scheme or path, because the aggregator and Signals build and check DIDs as `did:web:<host>:<org id>`. The chart refuses any other form.
 - **No `--wait`.** `deploy_sunbird_rc` installs without `--wait` and then waits for the rollouts. The identity service becomes Ready only after Vault's post-install setup Job has run, and with `--wait` Helm would wait for Ready before running that Job.
 - **Who can reach it.** A NetworkPolicy lets only the `aggregator` and `signals` namespaces reach the identity service (`networkPolicy.allowedFromNamespaces`). The Vault chart's own policy lets only the identity service and the setup Job reach Vault. Both apply only on a cluster whose network plugin enforces NetworkPolicies.
 - **The `vault-keys` Secret is the only copy of Vault's unseal keys and root token.** The identity service uses the root token, stored in the `vault-token` Secret. Back up `vault-keys` outside the cluster, together with the `data-vault-0` volume and the `identity` database. `destroy_sunbird_rc` uninstalls the release only. Never delete the namespace: that deletes `vault-keys`, and the Vault data can then never be unsealed.

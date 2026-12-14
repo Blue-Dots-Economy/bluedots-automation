@@ -102,7 +102,7 @@ _campaign_manager_instance_id:      &campaign_manager_instance_id      ""   # ne
 _s3_export_enabled: &s3_export_enabled false
 
 _sunbird_rc_enabled:   &sunbird_rc_enabled   false
-_sunbird_did_base_url: &sunbird_did_base_url ""   # https://<DID host>, no path; never change once DIDs exist
+_verification_did_host: &verification_did_host ""   # DID host, no scheme or path; never change once DIDs exist
 
 # ── Keycloak's own hostname ────────────────────────────────────────────────────
 # Keycloak's own neutral domain, so users from EITHER DPG log in here instead of
@@ -519,7 +519,7 @@ global:
   rayaApiKey: ""                 # set by global-secrets.yaml
 
   sunbird:
-    web_did_base_url: *sunbird_did_base_url
+    did_host: *verification_did_host
 
 # Umbrella-level. Safe as a root key: `.Values.smtp` is read only by
 # helm/keycloak (configmap-global.yaml + job-keycloak-init.yaml), by no other
