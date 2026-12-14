@@ -83,10 +83,11 @@ aws_env() {
 
 # Deletes the cluster's LoadBalancer Services (Kubernetes-made ELBs tofu does not track) so network destroy is not blocked.
 aws_clear_load_balancers() {
-    local cluster region kc svcs svc
+    local cluster region kc svcs svc err
     cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
     region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
-    if ! aws eks describe-cluster --name "$cluster" --region "$region" >/dev/null 2>&1; then
+    if ! err=$(aws eks describe-cluster --name "$cluster" --region "$region" 2>&1 >/dev/null); then
+        [[ "$err" == *ResourceNotFoundException* ]] || { echo "ERROR: cannot check cluster $cluster in $region: $err" >&2; return 1; }
         echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 0
     fi
     kc="$(mktemp)"

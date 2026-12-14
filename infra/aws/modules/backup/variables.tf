@@ -93,5 +93,5 @@ variable "backup_vault_lock" {
 variable "backup_force_destroy" {
   description = "Destroying the vault also deletes its recovery points. A lock still stops deletion inside the retention window."
   type        = bool
-  default     = true
+  default     = false
 }
