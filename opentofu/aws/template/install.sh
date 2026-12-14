@@ -413,36 +413,41 @@ function _app_config_inputs() {
     done
 }
 
-# Commit a ref points at (branch or tag), or the ref itself when it is already a commit.
+# Full commit SHA of repo $1 at ref $2 (branch, tag or SHA); uses SCHEMAS_PAT when set, so private repos resolve too.
 function _resolve_ref() {
-    local sha
-    sha=$(git ls-remote "https://github.com/$1" "$2" "$2^{}" 2>/dev/null | tail -n1 | cut -f1)
-    if [[ -n "$sha" ]]; then echo "$sha"; elif [[ "$2" =~ ^[0-9a-f]{7,40}$ ]]; then echo "$2"; else echo unresolved; fi
+    local sha auth=()
+    [[ -n "${SCHEMAS_PAT:-}" ]] && auth=(-H "Authorization: Bearer $SCHEMAS_PAT")
+    sha=$(curl -fsSL --max-time 30 --retry 2 ${auth[@]+"${auth[@]}"} -H "Accept: application/vnd.github.sha" \
+        "https://api.github.com/repos/$1/commits/$2" 2>/dev/null) || sha=""
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR: cannot resolve $1@$2 to a commit (a private repo needs SCHEMAS_PAT with Contents: read)" >&2; return 1; }
+    echo "$sha"
 }
 
 # Download the refs in app_configs (global-values.yaml) into app-configs/ (replaced only when every file arrived) and write app-configs/SOURCE.
 function fetch_app_configs() {
-    local k tmp; local -A c
-    for k in schemas_repo schemas_ref aggregator_config_repo aggregator_config_ref aggregator_config_dir aggregator_config_file \
-             aggregator_consent_repo aggregator_consent_ref aggregator_consent_dir; do
-        c[$k]=$(app_config "$k") || return 1
-    done
+    local tmp s_repo s_ref s_sha cfg_repo cfg_ref cfg_sha cfg_dir cfg_file con_repo con_ref con_sha con_dir
+    s_repo=$(app_config schemas_repo) && s_ref=$(app_config schemas_ref) \
+        && cfg_repo=$(app_config aggregator_config_repo) && cfg_ref=$(app_config aggregator_config_ref) \
+        && cfg_dir=$(app_config aggregator_config_dir) && cfg_file=$(app_config aggregator_config_file) \
+        && con_repo=$(app_config aggregator_consent_repo) && con_ref=$(app_config aggregator_consent_ref) \
+        && con_dir=$(app_config aggregator_consent_dir) || return 1
+    # Resolve first and fetch at the commit, so SOURCE records exactly what was saved.
+    s_sha=$(_resolve_ref "$s_repo" "$s_ref") && cfg_sha=$(_resolve_ref "$cfg_repo" "$cfg_ref") \
+        && con_sha=$(_resolve_ref "$con_repo" "$con_ref") || return 1
     tmp=$(mktemp -d "$SCRIPT_DIR/.app-configs.XXXXXX")
     if bash "$REPO_ROOT/scripts/fetch-configs.sh" signals --global-values "$GLOBAL_VALUES" --out "$tmp" \
-            --repo "${c[schemas_repo]}" --ref "${c[schemas_ref]}" \
+            --repo "$s_repo" --ref "$s_sha" \
         && bash "$REPO_ROOT/scripts/fetch-configs.sh" aggregator --global-values "$GLOBAL_VALUES" --out "$tmp" \
-            --repo "${c[schemas_repo]}" --ref "${c[schemas_ref]}" \
-            --config-repo "${c[aggregator_config_repo]}" --config-ref "${c[aggregator_config_ref]}" \
-            --config-dir "${c[aggregator_config_dir]}" --config-file "${c[aggregator_config_file]}" \
-            --consent-repo "${c[aggregator_consent_repo]}" --consent-ref "${c[aggregator_consent_ref]}" \
-            --consent-dir "${c[aggregator_consent_dir]}"; then
+            --repo "$s_repo" --ref "$s_sha" \
+            --config-repo "$cfg_repo" --config-ref "$cfg_sha" --config-dir "$cfg_dir" --config-file "$cfg_file" \
+            --consent-repo "$con_repo" --consent-ref "$con_sha" --consent-dir "$con_dir"; then
         {
             echo "# Written by install.sh fetch_app_configs; deploys use the files next to it as they are."
             echo "fetched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             _app_config_inputs
-            echo "schemas=${c[schemas_repo]}@${c[schemas_ref]} $(_resolve_ref "${c[schemas_repo]}" "${c[schemas_ref]}")"
-            echo "aggregator_config=${c[aggregator_config_repo]}@${c[aggregator_config_ref]} $(_resolve_ref "${c[aggregator_config_repo]}" "${c[aggregator_config_ref]}")"
-            echo "aggregator_consent=${c[aggregator_consent_repo]}@${c[aggregator_consent_ref]} $(_resolve_ref "${c[aggregator_consent_repo]}" "${c[aggregator_consent_ref]}")"
+            echo "schemas=$s_repo@$s_ref $s_sha"
+            echo "aggregator_config=$cfg_repo@$cfg_ref $cfg_sha"
+            echo "aggregator_consent=$con_repo@$con_ref $con_sha"
         } > "$tmp/SOURCE"
         rm -rf "$APP_CONFIGS_DIR" && mv "$tmp" "$APP_CONFIGS_DIR"
         echo "App configs saved in $APP_CONFIGS_DIR"
@@ -530,8 +535,10 @@ function deploy_signals() {
 function deploy_aggregator() {
     echo -e "\nDeploying aggregator"
     use_app_configs
-    local schemas_repo schemas_ref  # the aggregator pods fetch network.json from the same repo+ref as signals
-    schemas_repo=$(app_config schemas_repo) && schemas_ref=$(app_config schemas_ref) || return 1
+    local src schemas_repo schemas_ref  # the aggregator pods fetch network.json from the commit saved in app-configs/SOURCE
+    src=$(grep -E '^schemas=' "$APP_CONFIGS_DIR/SOURCE" | head -n1); src=${src#schemas=}
+    schemas_repo=${src%%@*}; schemas_ref=${src##* }
+    [[ "$schemas_ref" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR: no schemas commit in $APP_CONFIGS_DIR/SOURCE; run: install.sh fetch_app_configs" >&2; return 1; }
     helm upgrade --install "$AGG_REL" "$AGG_DIR" \
         -n "$AGG_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \

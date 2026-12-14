@@ -26,7 +26,7 @@ try_fetch() {
     if [ -n "$GH_TOKEN" ] && [[ "$url" =~ ^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.+)$ ]]; then
       fetch_url="https://api.github.com/repos/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}/contents/${BASH_REMATCH[4]}?ref=${BASH_REMATCH[3]}"
     fi
-    if curl -fsSL "${CURL_OPTS[@]}" "${auth[@]}" "$fetch_url" -o "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+    if curl -fsSL "${CURL_OPTS[@]}" ${auth[@]+"${auth[@]}"} "$fetch_url" -o "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
       mv -f "$tmp" "$dest"
       echo "  <- ${url}"
       return 0
