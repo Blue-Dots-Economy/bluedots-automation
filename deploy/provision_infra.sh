@@ -27,10 +27,10 @@ EOF
 }
 
 aws_units() { echo "$REPO_ROOT/infra/aws/units"; }
-aws_pieces() { find "$(aws_units)" -mindepth 2 -maxdepth 2 -name terragrunt.hcl -printf '%h\n' | xargs -n1 basename | sort; }
+aws_pieces() { find "$(aws_units)" -mindepth 2 -maxdepth 2 -name terragrunt.hcl | xargs -n1 dirname | xargs -n1 basename | sort; }
 
 # True when $1 is set to something other than 0/false/no.
-_truthy() { [[ -n "${1:-}" && ! "${1,,}" =~ ^(0|false|no|n)$ ]]; }
+_truthy() { local v; v=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]'); [[ -n "$v" && ! "$v" =~ ^(0|false|no|n)$ ]]; }
 
 # Stops when the kube context is not this instance's cluster; ALLOW_CONTEXT_MISMATCH=1 skips it.
 _check_context() {

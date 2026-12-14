@@ -765,7 +765,7 @@ function dry_run_signals() {
 }
 
 # True when $1 is set to something other than 0/false/no.
-function _truthy() { [[ -n "${1:-}" && ! "${1,,}" =~ ^(0|false|no|n)$ ]]; }
+function _truthy() { local v; v=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]'); [[ -n "$v" && ! "$v" =~ ^(0|false|no|n)$ ]]; }
 
 # Stops when the kube context is not this instance's cluster (<name>-<environment>-cluster in infra.yaml); ALLOW_CONTEXT_MISMATCH=1 skips it.
 function _check_context() {
