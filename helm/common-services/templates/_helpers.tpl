@@ -22,7 +22,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
 {{- if hasKey $grp (last (splitList "." $p)) }}
 {{- $val := get $grp (last (splitList "." $p)) -}}
-{{- if eq (toString ($val | default "")) "" }}{{ fail (printf "global.secrets.%s is empty; run generate_secrets.sh or remove the key" $p) }}{{ end }}
+{{- if has (toString ($val | default "")) (list "" "UPDATE_THIS_VALUE") }}{{ fail (printf "global.secrets.%s is empty; run generate_secrets.sh or remove the key" $p) }}{{ end }}
 {{- $_ := set $out $k $val }}{{ end }}
 {{- end -}}
 {{- end -}}

@@ -208,7 +208,7 @@ hostAliases:
 {{- range $k, $p := index . 3 }}
 {{- $grp := get $g (first (splitList "." $p)) | default dict }}
 {{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
-{{- if hasKey $grp (last (splitList "." $p)) }}{{ $_ := set $out $k (get $grp (last (splitList "." $p))) }}{{ end }}
+{{- $gv := get $grp (last (splitList "." $p)) }}{{ if and $gv (ne (toString $gv) "UPDATE_THIS_VALUE") }}{{ $_ := set $out $k $gv }}{{ end }}
 {{- end -}}
 {{- end -}}
 
