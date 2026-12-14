@@ -148,7 +148,7 @@ exchange-adapter:
   image:
     registry: ghcr.io
     repository: blue-dots-economy/exchange-adapter
-    tag: "v0.0.1-exchange-test"
+    tag: "v0.0.2-exchange-test"
     pullPolicy: IfNotPresent
 
 # Front door: nginx (unprivileged image, port 8080) and the handshake toolbox
@@ -164,7 +164,7 @@ exchange-frontdoor:
     image:
       registry: ghcr.io
       repository: blue-dots-economy/exchange-toolbox
-      tag: ""                    # set once exchange-adapter CI publishes it
+      tag: "v0.0.2-exchange-test"
       pullPolicy: IfNotPresent
 
 # ── Common services (platform) ───────────────────────────────────────────────
