@@ -36,7 +36,7 @@ Three ways to use `network`:
 | Mode | `infra.yaml` | Use for |
 |---|---|---|
 | Own VPC | `create: true` with the full `subnet_config` (the template) | A cluster that needs its own network, such as prod |
-| Shared VPC stack | `create: true`, `subnet_config` with only the two public subnets, `nat_gateway: true`; apply only `network` and `vpn` (`bash provision_infra.sh aws network apply`, then `aws pritunl apply`) | The one network several clusters share |
+| Shared VPC stack | `create: true`, `subnet_config` with only the two public subnets, `nat_gateway: true`; run `bash provision_infra.sh aws shared_vpc [plan\|apply\|destroy]`, which applies `network` then the VPN host | The one network several clusters share |
 | Join a shared VPC | `create: false`, `vpc_id: <shared vpc>`, `nat_gateway: true`, `subnet_config` with only this cluster's private subnets, `vpn.enabled: false` | Each cluster in the shared VPC |
 
 A joining cluster creates its own `private-eks-*` (and optional RDS) subnets inside the shared VPC, with their route tables pointing at the shared NAT gateway in the same zone (the first one if its zone has none), and its own security group. It adds `kubernetes.io/cluster/<name>-cluster` to the shared public subnets so load balancers find them, and removes it on destroy. `cidr_netnum` indexes blocks of the VPC's range, and AWS rejects a block that overlaps another subnet in the VPC, so give each cluster its own blocks. `cidr` is ignored; the VPC's own range is used.
