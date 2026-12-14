@@ -43,6 +43,7 @@ resource "local_sensitive_file" "global_secrets" {
     signals_redis_password                       = var.signals_redis_password
     monitoring_grafana_password                  = var.monitoring_grafana_password
     keycloak_postgres_password                   = var.keycloak_postgres_password
+    registry_postgres_password                   = var.registry_postgres_password
     signals_api_client_secret                    = var.signals_api_client_secret
     signalstack_client_secret                    = var.signalstack_client_secret
     voice_dpg_signals_secret                     = var.voice_dpg_signals_secret
@@ -59,6 +60,7 @@ resource "local_sensitive_file" "global_secrets" {
     signals_notification_secret                  = var.signals_notification_secret
     signals_search_api_key                       = var.signals_search_api_key
     raya_voice_bot_api_key                       = var.raya_voice_bot_api_key
+    exchange_adapter_api_key                     = var.exchange_adapter_api_key
     signals_instance_shared_secret               = var.signals_instance_shared_secret
     smtp_user                                    = var.smtp_user
 

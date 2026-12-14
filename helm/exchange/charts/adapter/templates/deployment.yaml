@@ -1,0 +1,110 @@
+apiVersion: {{ include "common.deployment.apiVersion" . }}
+kind: Deployment
+metadata:
+  name: {{ include "adapter.fullname" . }}
+  labels:
+    {{- include "adapter.labels" . | nindent 4 }}
+spec:
+  {{- if ne (int .Values.replicaCount) 1 }}
+  {{- fail "adapter: replicaCount must be 1 -- the sync job schedules in-process, so a second replica syncs every exchange twice" }}
+  {{- end }}
+  replicas: 1
+  # Never two at once, for the same reason.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "adapter.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "adapter.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ printf "%s%s" (include "adapter.config" .) (include "adapter.routing" .) | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with (include "common.imagePullSecrets" . | trim) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with (include "common.podSecurityContext" .) }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: adapter
+          image: {{ include "common.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with (include "common.securityContext" .) }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.port }}
+              protocol: TCP
+          env:
+            - name: CONFIG_FILE
+              value: /app/config/exchange.yaml
+            # Read by the Vault client the key manager builds (DefaultConfig).
+            - name: VAULT_CACERT
+              value: /etc/openbao-ca/ca.crt
+            - name: VAULT_ROLE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.vault.credentialsSecret }}
+                  key: VAULT_ROLE_ID
+            - name: VAULT_SECRET_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.vault.credentialsSecret }}
+                  key: VAULT_SECRET_ID
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name }}
+                  key: {{ .Values.secrets.redisPasswordKey }}
+            - name: SIGNALS_SEARCH_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name }}
+                  key: {{ .Values.secrets.signalsSearchApiKeyKey }}
+          {{- include "common.probes" . | nindent 10 }}
+          resources:
+            {{- include "common.resources" . | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+            - name: openbao-ca
+              mountPath: /etc/openbao-ca
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "adapter.fullname" . }}-config
+            items:
+              - key: exchange.yaml
+                path: exchange.yaml
+              - key: caller.yaml
+                path: routing/caller.yaml
+        - name: openbao-ca
+          configMap:
+            name: {{ .Values.vault.caConfigMap }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

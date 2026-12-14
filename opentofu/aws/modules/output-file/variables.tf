@@ -85,6 +85,12 @@ variable "raya_voice_bot_api_key" {
   description = "API key the raya voice bot sends to the signals api as x-api-key (signals RAYA_VOICE_BOT_API_KEY)"
 }
 
+variable "exchange_adapter_api_key" {
+  type        = string
+  sensitive   = true
+  description = "API key the exchange adapter sends to signals-search as x-api-key (signals EXCHANGE_ADAPTER_API_KEY)"
+}
+
 # ─── Mail ──────────────────────────────────────────────────────────────────
 # One sending mailbox for notification-service, aggregator and keycloak; pairs with smtp_password.
 variable "smtp_user" {
@@ -312,6 +318,11 @@ variable "aggregator_postgres_password" {
 }
 
 variable "keycloak_postgres_password" {
+  type      = string
+  sensitive = true
+}
+
+variable "registry_postgres_password" {
   type      = string
   sensitive = true
 }

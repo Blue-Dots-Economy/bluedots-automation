@@ -91,6 +91,11 @@ variable "keycloak_postgres_password_bytes" {
   default = 24
 }
 
+variable "registry_postgres_password_bytes" {
+  type    = number
+  default = 24
+}
+
 variable "signals_api_client_secret_bytes" {
   type    = number
   default = 32
@@ -195,5 +200,15 @@ variable "raya_voice_bot_api_key_length" {
   validation {
     condition     = var.raya_voice_bot_api_key_length >= 32
     error_message = "raya_voice_bot_api_key_length must be at least 32."
+  }
+}
+
+variable "exchange_adapter_api_key_length" {
+  type        = number
+  description = "Length of the exchange adapter → signals-search api key (signals EXCHANGE_ADAPTER_API_KEY). Must be >= 32; provision_service_users.sql rejects anything shorter."
+  default     = 48
+  validation {
+    condition     = var.exchange_adapter_api_key_length >= 32
+    error_message = "exchange_adapter_api_key_length must be at least 32."
   }
 }

@@ -1,0 +1,233 @@
+{{- /*
+The front door (R1.7 W8, Q47): one pod, two containers sharing a volume.
+nginx serves what `handshake.py publish` writes and forwards /discover to the
+adapter; the toolbox runs handshake.py for operators:
+
+  kubectl -n exchange exec deploy/exchange-frontdoor -c toolbox -- \
+    python3 handshake.py <register|publish|verify|admit|list|suspend|remove|refresh> ...
+
+The volume is ReadWriteOnce, so the pod is replaced (Recreate), never doubled.
+*/ -}}
+{{- $fd := index .Values "exchange-frontdoor" -}}
+{{- $adapter := index .Values "exchange-adapter" -}}
+{{- $kg := index .Values "exchange-keygen" -}}
+{{- $ex := .Values.global.exchange | default dict -}}
+{{- if $fd.enabled }}
+{{- $id := include "frontdoor.exchangeId" . -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "frontdoor.fullname" . }}-data
+  labels:
+    {{- include "frontdoor.labels" . | nindent 4 }}
+  annotations:
+    # The published documents and the handshake log outlive an uninstall.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with $fd.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $fd.persistence.size }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "frontdoor.fullname" . }}
+  labels:
+    {{- include "frontdoor.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "frontdoor.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "frontdoor.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s%s" (include "frontdoor.nginxConf" .) (toJson ($fd.mappings | default dict)) | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      {{- if $fd.toolbox.enabled }}
+      initContainers:
+        # Python trusts only SSL_CERT_FILE when it is set, so the toolbox gets
+        # the system roots (other exchanges' public certificates) plus
+        # OpenBao's CA in one bundle.
+        - name: ca-bundle
+          image: {{ printf "%s/%s:%s" $fd.toolbox.image.registry $fd.toolbox.image.repository (required "exchange-frontdoor.toolbox.image.tag is required (global-images.yaml), or set exchange-frontdoor.toolbox.enabled=false" $fd.toolbox.image.tag) }}
+          imagePullPolicy: {{ $fd.toolbox.image.pullPolicy | default "IfNotPresent" }}
+          command: ["sh", "-c", "cat /etc/ssl/certs/ca-certificates.crt /etc/openbao-ca/ca.crt > /bundle/ca.crt"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml $fd.toolbox.resources | nindent 12 }}
+          volumeMounts:
+            - name: openbao-ca
+              mountPath: /etc/openbao-ca
+              readOnly: true
+            - name: ca-bundle
+              mountPath: /bundle
+      {{- end }}
+      containers:
+        - name: nginx
+          image: {{ printf "%s/%s:%s" $fd.nginx.image.registry $fd.nginx.image.repository $fd.nginx.image.tag }}
+          imagePullPolicy: {{ $fd.nginx.image.pullPolicy | default "IfNotPresent" }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+          resources:
+            {{- required "exchange-frontdoor.nginx.resources is required (helm/global-resources.yaml)" $fd.nginx.resources | toYaml | nindent 12 }}
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+            - name: nginx-conf
+              mountPath: /etc/nginx/federation/headers.inc
+              subPath: headers.inc
+              readOnly: true
+            - name: data
+              mountPath: /srv/data
+              readOnly: true
+            - name: mappings
+              mountPath: /srv/mappings
+              readOnly: true
+        {{- if $fd.toolbox.enabled }}
+        - name: toolbox
+          image: {{ printf "%s/%s:%s" $fd.toolbox.image.registry $fd.toolbox.image.repository $fd.toolbox.image.tag }}
+          imagePullPolicy: {{ $fd.toolbox.image.pullPolicy | default "IfNotPresent" }}
+          # The image's entrypoint is handshake.py; operators run it with exec.
+          command: ["sleep", "infinity"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: EXCHANGE_ID
+              value: {{ $id | quote }}
+            # The id whose keyset and registry handshake.py uses: the exchange
+            # id, as in deploy/exchange/docker-compose.yml.
+            - name: HANDSHAKE_NETWORK_ID
+              value: {{ $id | quote }}
+            - name: EXCHANGE_NAME
+              value: {{ $ex.exchangeName | default $id | quote }}
+            - name: EXCHANGE_BASE_URL
+              value: {{ printf "https://%s" $id | quote }}
+            - name: HANDSHAKE_DESCRIPTOR_PATH
+              value: /.well-known/exchange
+            - name: HANDSHAKE_OPERATING_PROFILE
+              value: {{ $fd.toolbox.operatingProfile | quote }}
+            - name: REGISTRY_URL
+              value: {{ printf "http://%s-registry:8081" .Release.Name | quote }}
+            - name: VAULT_ADDR
+              value: {{ $adapter.vault.addr | quote }}
+            - name: VAULT_PATH
+              value: {{ $adapter.vault.path | quote }}
+            # The keygen AppRole, as locally: publish reads the keyset.
+            - name: VAULT_ROLE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $kg.credentialsSecret }}
+                  key: VAULT_ROLE_ID
+            - name: VAULT_SECRET_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $kg.credentialsSecret }}
+                  key: VAULT_SECRET_ID
+            - name: SSL_CERT_FILE
+              value: /bundle/ca.crt
+            - name: WELL_KNOWN_OUT
+              value: /srv/data/pub
+            - name: HANDSHAKE_LOG
+              value: /srv/data/log/handshake.log
+            - name: SIGNALS_API_URL
+              value: {{ $ex.signalsApiUrl | quote }}
+            # Purge target on suspend and remove, with the adapter's key.
+            - name: SIGNALS_SEARCH_URL
+              value: {{ $ex.signalsSearchUrl | quote }}
+            - name: SIGNALS_SEARCH_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $adapter.secrets.name }}
+                  key: {{ $adapter.secrets.signalsSearchApiKeyKey }}
+          resources:
+            {{- required "exchange-frontdoor.toolbox.resources is required (helm/global-resources.yaml)" $fd.toolbox.resources | toYaml | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /srv/data
+            - name: ca-bundle
+              mountPath: /bundle
+              readOnly: true
+        {{- end }}
+      volumes:
+        - name: nginx-conf
+          configMap:
+            name: {{ include "frontdoor.fullname" . }}-nginx
+        - name: mappings
+          configMap:
+            name: {{ include "frontdoor.fullname" . }}-mappings
+            {{- with $fd.mappings }}
+            items:
+              {{- range $peer, $files := . }}
+              {{- range $file, $_ := $files }}
+              - key: {{ printf "%s__%s" $peer $file }}
+                path: {{ printf "%s/%s" $peer $file }}
+              {{- end }}
+              {{- end }}
+            {{- end }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "frontdoor.fullname" . }}-data
+        {{- if $fd.toolbox.enabled }}
+        - name: openbao-ca
+          configMap:
+            name: {{ $adapter.vault.caConfigMap }}
+        - name: ca-bundle
+          emptyDir: {}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "frontdoor.fullname" . }}
+  labels:
+    {{- include "frontdoor.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "frontdoor.selectorLabels" . | nindent 4 }}
+{{- end }}

@@ -1,0 +1,96 @@
+# Exchange adapter. The config file is rendered from these values in the shape
+# of exchange-adapter deploy/exchange/config/exchange-a.yaml; the exchange id,
+# network and signals URLs come from global.exchange (global-values.yaml).
+
+image:
+  registry: ghcr.io
+  repository: blue-dots-economy/exchange-adapter
+  tag: ""                  # set in global-images.yaml
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+# One replica, always: the sync job's schedule runs in-process, so a second
+# replica would sync every exchange twice (R1.7 F7).
+replicaCount: 1
+
+port: 8081
+logLevel: info
+
+# This release's registry. cacheTTL caches participant lookups in Redis.
+registry:
+  url: http://exchange-registry:8081/api/v1
+  cacheTTL: 60s
+
+# Signing keys: read from OpenBao with the adapter's AppRole. The CA and the
+# credentials are created by install.sh configure_exchange_vault.
+vault:
+  addr: https://openbao.openbao.svc.cluster.local:8200
+  kvVersion: v2
+  path: secret/data/keys
+  caConfigMap: openbao-ca
+  credentialsSecret: exchange-adapter-vault
+
+# Registry lookup cache: the shared common-services Redis.
+cache:
+  addr: common-services-redis-master.common-services.svc.cluster.local:6379
+
+signValidator:
+  clockSkewToleranceSeconds: "5"
+
+# Targets of manual signed calls through /exchange/v1/caller/ (checks only; the
+# sync job finds peers through the registry). Each: {url, endpoints: [discover]}.
+caller:
+  targets: []
+
+# Keys in the umbrella's <release>-secrets Secret.
+secrets:
+  name: exchange-secrets
+  redisPasswordKey: redisPassword
+  signalsSearchApiKeyKey: exchangeAdapterApiKey
+
+podSecurityContext:
+  enabled: true
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  enabled: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+startupProbe:
+  enabled: true
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 5
+  failureThreshold: 24
+livenessProbe:
+  enabled: true
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+readinessProbe:
+  enabled: true
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+resources: {}             # set in helm/global-resources.yaml
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+podLabels: {}

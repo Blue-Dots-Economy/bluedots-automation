@@ -12,6 +12,9 @@ Renders only when bootstrap is enabled AND the RDS host + admin password are kno
 so `helm template`/`lint` stay clean before the opentofu overlay populates them.
 */}}
 {{- if and .Values.postgresBootstrap.enabled .Values.postgres.host .Values.credentials.postgresAdminPassword }}
+{{- if and .Values.postgresBootstrap.registryRole.enabled (not .Values.credentials.registryPassword) }}
+{{- fail "common-services: postgresBootstrap.registryRole.enabled is true but credentials.registryPassword is empty. Apply the random_passwords module, then `bash install.sh apply_tf_output_file` to regenerate global-secrets.yaml." }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -81,6 +84,13 @@ spec:
                   name: data-postgres
                   key: aggregator-export-ro-password
                   optional: true
+            {{- if .Values.postgresBootstrap.registryRole.enabled }}
+            - name: REG_PW
+              valueFrom:
+                secretKeyRef:
+                  name: data-postgres
+                  key: registry-password
+            {{- end }}
           command:
             - sh
             - -ec
@@ -94,7 +104,7 @@ spec:
               echo "postgres ready; creating roles + databases"
               # Roles + databases on the default `postgres` db. Passwords passed as
               # psql variables (:'var') so they are safely quoted, never interpolated.
-              psql -v ON_ERROR_STOP=1 -d postgres -v agg_pw="$AGG_PW" -v dpg_pw="$DPG_PW" -v kc_pw="${KC_PW:-}" -v cm_signals_ro_pw="${CM_SIGNALS_RO_PW:-}" -v agg_export_ro_password="${AGG_EXPORT_RO_PASSWORD:-}" <<-'EOSQL'
+              psql -v ON_ERROR_STOP=1 -d postgres -v agg_pw="$AGG_PW" -v dpg_pw="$DPG_PW" -v kc_pw="${KC_PW:-}" -v cm_signals_ro_pw="${CM_SIGNALS_RO_PW:-}" -v agg_export_ro_password="${AGG_EXPORT_RO_PASSWORD:-}"{{ if .Values.postgresBootstrap.registryRole.enabled }} -v reg_pw="$REG_PW"{{ end }} <<-'EOSQL'
                 SELECT 'CREATE ROLE aggregator LOGIN'
                   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='aggregator')\gexec
                 SELECT 'CREATE ROLE dpg LOGIN'
@@ -137,6 +147,18 @@ spec:
                 {{- range .Values.postgresBootstrap.databases }}
                 SELECT 'CREATE DATABASE {{ .name }} OWNER {{ .owner }}'
                   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='{{ .name }}')\gexec
+                {{- end }}
+                {{- with .Values.postgresBootstrap.registryRole }}
+                {{- if .enabled }}
+                -- Exchange registry (Sunbird RC). It creates its own tables on first
+                -- start, so it owns its database outright; no extensions needed.
+                SELECT 'CREATE ROLE {{ .name }} LOGIN'
+                  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{{ .name }}')\gexec
+                ALTER ROLE {{ .name }} WITH PASSWORD :'reg_pw';
+                GRANT {{ .name }} TO CURRENT_USER;
+                SELECT 'CREATE DATABASE {{ .database }} OWNER {{ .name }}'
+                  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname='{{ .database }}')\gexec
+                {{- end }}
                 {{- end }}
               EOSQL
               # Extensions per database, created as the master (rds_superuser on RDS) —

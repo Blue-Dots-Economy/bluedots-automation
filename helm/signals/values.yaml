@@ -148,6 +148,9 @@ credentials:
       # SHA-256→base64url into the `apikey` table, so signals never stores the raw
       # value. Hand the raw key to raya out of band. Rotate = change value + upgrade.
       RAYA_VOICE_BOT_API_KEY: ""
+      # Exchange adapter → signals-search (R1.7). Empty = no exchange-adapter
+      # service user; the exchange release reads the same value.
+      EXCHANGE_ADAPTER_API_KEY: ""
       # ── Keycloak (AUTH_PROVIDER=keycloak) ─────────────────────────────────
       # Confidential client secret for the `signals-api` client. The SAME value
       # must reach the shared keycloak release as secrets.signalsApiSecret — that
