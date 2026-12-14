@@ -1,0 +1,5 @@
+vault:
+  enabled: false                # Sunbird RC switch: turn vault and identity-service on together
+
+identity-service:
+  enabled: false

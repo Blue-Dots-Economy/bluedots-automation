@@ -29,6 +29,7 @@ What gets deployed, in this order:
 | 6 | `search` | `bd-discover` | Search api |
 | 7 | `aggregator` | `aggregator` | Aggregator web, api, worker |
 | 8 | `campaign-manager` | `campaign-manager` | Off by default |
+| 9 | `sunbird-rc` | `sunbird-rc` | Profile verification (identity service and Vault); off by default |
 | - | `s3-export` | `s3-export` | Off by default, deployed on its own |
 
 ---
@@ -138,7 +139,7 @@ bash deploy_services.sh preflight     # tools, cluster, secrets and cloud-values
 bash deploy_services.sh deploy_all_services
 ```
 
-This runs `preflight`, creates the namespaces and the image pull secret, then deploys releases 1 to 8 above in order, and finishes with `fix_acme_issuer_uri`. `s3-export` is not part of it: `bash deploy_services.sh deploy_s3_exporter`.
+This runs `preflight`, creates the namespaces and the image pull secret, then deploys releases 1 to 9 above in order, and finishes with `fix_acme_issuer_uri`. `s3-export` is not part of it: `bash deploy_services.sh deploy_s3_exporter`.
 
 ## 3. Point DNS at the cluster
 
@@ -177,7 +178,7 @@ curl -sI https://<your-signals-host>/ | head -1
 bash deploy_services.sh deploy_signals
 ```
 
-Also: `deploy_monitoring`, `deploy_common_services`, `deploy_keycloak`, `deploy_notification_service`, `deploy_search`, `deploy_aggregator`, `deploy_campaign_manager`, `deploy_s3_exporter`. Functions can be chained in one call. To change one value for one run: `EXTRA_HELM_ARGS="--set api.image.tag=sha-abc1234" bash deploy_services.sh deploy_signals`.
+Also: `deploy_monitoring`, `deploy_common_services`, `deploy_keycloak`, `deploy_notification_service`, `deploy_search`, `deploy_aggregator`, `deploy_campaign_manager`, `deploy_sunbird_rc`, `deploy_s3_exporter`. Functions can be chained in one call. To change one value for one run: `EXTRA_HELM_ARGS="--set api.image.tag=sha-abc1234" bash deploy_services.sh deploy_signals`.
 
 ## Change a running instance
 

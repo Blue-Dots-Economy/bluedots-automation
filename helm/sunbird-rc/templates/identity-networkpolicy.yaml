@@ -1,0 +1,33 @@
+{{- if index .Values "identity-service" "enabled" }}
+{{- $didHost := required "global.sunbirdRc.didHost is required: the DID host, e.g. did.example.org" .Values.global.sunbirdRc.didHost }}
+{{- if not (regexMatch "^[A-Za-z0-9.-]+(:[0-9]+)?$" $didHost) }}
+{{- fail (printf "global.sunbirdRc.didHost must be <host>[:port] with no scheme or path, got %q" $didHost) }}
+{{- end }}
+{{- $_ := include "sunbird-rc.dbHost" . }}
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-identity-service
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: identity-service
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: {{ toJson .Values.networkPolicy.allowedFromNamespaces }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.port }}
+{{- end }}
+{{- end }}
