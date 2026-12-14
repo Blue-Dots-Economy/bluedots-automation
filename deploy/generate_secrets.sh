@@ -67,7 +67,9 @@ else
 fi
 
 while read -r path fmt; do
-    [[ -n "$path" ]] && printf '%s\t%s\n' "$path" "$(generate "$fmt")"
+    [[ -n "$path" ]] || continue
+    v=$(generate "$fmt") && [[ -n "$v" ]] || { echo "ERROR: could not generate $path ($fmt)" >&2; exit 1; }
+    printf '%s\t%s\n' "$path" "$v"
 done <<<"$GENERATED" > "$WORK/values.tsv"
 
 # Walk the YAML by indentation; replace "" on a listed path. Records the filled paths, never the values.
