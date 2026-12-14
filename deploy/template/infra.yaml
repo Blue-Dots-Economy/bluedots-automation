@@ -6,10 +6,8 @@ environment: "dev"      # 1-9 lowercase letters/digits
 region: "ap-south-1"
 
 network:
-  create: true                # false = use an existing network (set vpc_id + subnet ids)
+  create: true                # false = join an existing shared VPC: set vpc_id, and subnet_config holds only this cluster's private subnets
   # vpc_id: ""
-  # private_subnet_ids: []
-  # public_subnet_ids: []
   cidr: "10.0.0.0/16"         # /16 to /22
   nat_gateway: true
   # ingress_cidrs: ["0.0.0.0/0"]   # allowed HTTP/HTTPS sources

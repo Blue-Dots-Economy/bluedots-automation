@@ -37,7 +37,7 @@ Terragrunt orders units from their `dependency` blocks:
 
 ## Network topology (`network`)
 
-VPC with **public** and **private** subnets. Public subnets host the IGW and, when `network.nat_gateway` is true, one NAT gateway per AZ. Private subnets are `private-eks-*` (node subnets, exposed as `private_eks_subnet_ids`, auto-selected by `eks`) plus small `/28` RDS subnets. `pritunl` lands in the first public subnet, `bastion` in the first `private-eks-*` subnet. `network.create: false` brings an existing VPC.
+VPC with **public** and **private** subnets. Public subnets host the IGW and, when `network.nat_gateway` is true, one NAT gateway per AZ. Private subnets are `private-eks-*` (node subnets, exposed as `private_eks_subnet_ids`, auto-selected by `eks`) plus small `/28` RDS subnets. `pritunl` lands in the first public subnet, `bastion` in the first `private-eks-*` subnet. `network.create: false` with a `vpc_id` **joins** a shared VPC: the cluster creates only its own private subnets (`subnet_config`), route tables and security group in it, routes through the VPC's existing NAT gateways, and tags the shared public subnets with its cluster tag (`aws_ec2_tag`). In that mode `private_subnet_ids` and `private_eks_subnet_ids` are this cluster's own subnets only, never every private subnet in the VPC, so `rds` and `eks` cannot pick up another cluster's. The shared VPC itself is a `create: true` instance with only `network` (and `pritunl`) applied.
 
 ## EKS (`eks`)
 

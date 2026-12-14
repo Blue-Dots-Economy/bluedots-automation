@@ -16,19 +16,19 @@ inputs = {
   aws_region     = local.aws_region
   create_network = local.create_network
 
-  # Optional: bring-your-own VPC (used when create_network = false)
+  # Optional: join an existing VPC (create_network = false); subnet_config then holds only this cluster's own private subnets
   vpc_id             = try(local.infra.network.vpc_id, "")
   private_subnet_ids = try(local.infra.network.private_subnet_ids, [])
   public_subnet_ids  = try(local.infra.network.public_subnet_ids, [])
 
-  # VPC CIDR (optional override)
+  # VPC CIDR (optional override; ignored when joining an existing VPC)
   vpc_cidr = try(local.infra.network.cidr, "10.0.0.0/16")
 
   # Subnet definitions — set in infra.yaml under network.subnet_config
-  subnet_config = try(local.infra.network.subnet_config, {
+  subnet_config = try(local.infra.network.subnet_config, local.create_network ? {
     public-a = { type = "public", availability_zone = "a", cidr_netnum = 0 }
     public-b = { type = "public", availability_zone = "b", cidr_netnum = 1 }
-  })
+  } : {})
 
   # NAT Gateway (optional override — default false; set true only if private subnets need internet egress)
   nat_gateway_enabled = try(local.infra.network.nat_gateway, false)
