@@ -45,6 +45,7 @@ Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh <cloud> [action]
   <cloud> plan|destroy            plan or destroy all pieces
   <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
   <cloud> backend|default_sc      only the state backend, or only the default StorageClass
+  aws shared_vpc [plan|apply|destroy]   the shared VPC instance: network, then the VPN host unless vpn.enabled is false
   aws grant_admin [<principal-arn>|--list|--dry-run]   give an IAM principal (default: you) cluster-admin on the EKS cluster
 Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')(also cluster=eks, database=rds, vpn=pritunl)
 Set AUTO_APPROVE=1 to skip apply/destroy prompts on a single piece.
@@ -132,6 +133,20 @@ aws_piece() {
     esac
 }
 
+# Shared VPC instance: network, then pritunl (reverse on destroy); pritunl is skipped when vpn.enabled is false.
+aws_shared_vpc() {
+    local action="${1:-apply}" vpn=true
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" vpn.enabled)" != "false" ]] || vpn=false
+    [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
+    if [[ "$action" == destroy ]]; then
+        [[ "$vpn" == false ]] || aws_piece pritunl destroy
+        aws_piece network destroy
+    else
+        aws_piece network "$action"
+        [[ "$vpn" == false ]] || aws_piece pritunl "$action"
+    fi
+}
+
 # Makes $STORAGE_CLASS_TYPE the cluster default; creates it only when it is gp3, the one class defined here.
 aws_default_sc() {
     local sc="$STORAGE_CLASS_TYPE" other
@@ -162,7 +177,7 @@ case "$cloud" in
 esac
 
 case "${1:-}" in
-    backend|default_sc|grant_admin|-h|--help) ;;
+    backend|default_sc|grant_admin|shared_vpc|-h|--help) ;;
     *) need_secrets ;;
 esac
 case "${1:-}" in
@@ -171,6 +186,7 @@ case "${1:-}" in
     apply)       aws_all apply ;;
     backend)     aws_backend ;;
     default_sc)  aws_default_sc ;;
+    shared_vpc)  aws_shared_vpc "${2:-apply}" ;;
     grant_admin) shift; bash "$REPO_ROOT/infra/aws/scripts/grant-cluster-admin.sh" "$@" ;;
     -h|--help)   usage ;;
     *)           aws_piece "$1" "${2:-apply}" ;;

@@ -86,7 +86,7 @@ To give someone else access: `bash provision_infra.sh aws grant_admin <principal
 
 ## Share one VPC between clusters (optional)
 
-By default every instance builds its own VPC and NAT gateways. To run several dev or UAT clusters in one VPC, create the VPC once as its own instance and apply only the network and VPN parts: `bash provision_infra.sh aws network apply`, then `bash provision_infra.sh aws pritunl apply`. Each cluster then sets `network.create: false` and the shared `vpc_id`, lists only its own private subnets, and turns `vpn.enabled` off. Details and an example are in the [infra.yaml reference](docs/infra-reference.md#share-one-vpc-between-clusters). Keep prod in its own VPC.
+By default every instance builds its own VPC and NAT gateways. To run several dev or UAT clusters in one VPC, create the VPC once as its own instance and run `bash provision_infra.sh aws shared_vpc apply` (the network, then the VPN host). Each cluster then sets `network.create: false` and the shared `vpc_id`, lists only its own private subnets, and turns `vpn.enabled` off. Details and an example are in the [infra.yaml reference](docs/infra-reference.md#share-one-vpc-between-clusters). Keep prod in its own VPC.
 
 ## Change or destroy one part
 
