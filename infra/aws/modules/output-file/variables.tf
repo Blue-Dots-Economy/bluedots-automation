@@ -1,5 +1,5 @@
 variable "base_location" {
-  description = "Absolute path of the instance folder; cloud-values.yaml is written there."
+  description = "Absolute path of the instance folder; cloud-values.yaml lives there."
   type        = string
 }
 
