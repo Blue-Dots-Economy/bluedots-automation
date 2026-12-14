@@ -1,6 +1,6 @@
 # infra.yaml reference
 
-`infra.yaml` in the instance folder describes the cloud infrastructure. `deploy/provision_infra.sh` reads it; nothing else does. Start from `deploy/template/infra.yaml` and change only what the instance needs.
+`infra.yaml` in the instance folder describes the cloud infrastructure. `deploy/provision_infra.sh` reads it; `deploy/deploy_services.sh` reads only `name` and `environment`, to check that the kube context is this instance's cluster; with a cluster of your own, set them to match, use `ALLOW_CONTEXT_MISMATCH=1`, or leave `infra.yaml` out (the check is then skipped). Start from `deploy/template/infra.yaml` and change only what the instance needs.
 
 Each table shows the **default used when the key is missing**. The template sets some keys to a different value; where it does, the template value is listed too.
 

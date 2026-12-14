@@ -169,7 +169,7 @@ Config is **never injected into chart `values.yaml`**. Each `helm upgrade` layer
 
 | File (in `$INSTANCE_DIR`) | Committed? | Holds |
 |---|---|---|
-| `infra.yaml` | no (instance folder is git-ignored) | Cloud infra, read only by `provision_infra.sh` |
+| `infra.yaml` | no (instance folder is git-ignored) | Cloud infra for `provision_infra.sh`; `deploy_services.sh` reads only `name` and `environment` (kube context check; skipped when there is no `infra.yaml`) |
 | `global-values.yaml` | no | Non-secret config: hosts, network/brand, SMTP, limits, `app_configs` source (edit the **anchors at the top**) |
 | `global-images.yaml` | no | Image repository, tag, pull policy |
 | `global-resources.yaml` | no | Replicas, HPA, PDB, container resources (per instance) |
@@ -213,6 +213,8 @@ When you open a PR, include an **In Plain Terms** section in the description: a 
 | `yq` | `create_tf_backend.sh` reads infra.yaml with it | v4 |
 | `jq` | fetch-configs validates the notification catalogue | 1.6+ |
 | `openssl` | `generate_secrets.sh` | any |
+| `python3` | the `output-file` part writes `cloud-values.yaml` with it | 3.x |
+| `curl` | `fetch_app_configs` | any |
 | `bash` | runs the scripts | 4.x+ |
 
 Also needed: AWS credentials with VPC/EKS/IAM/S3 rights; a GHCR `read:packages` token (`ghcr_username` / `ghcr_pat` in `secrets.yaml`) only if an image is private (`<image>.imagePullSecret.private: true` in `global-images.yaml`; default `false` = no pull secret); DNS control to point public hosts at the Kong proxy LoadBalancer (`kubectl -n common-services get svc common-services-kong-proxy`).

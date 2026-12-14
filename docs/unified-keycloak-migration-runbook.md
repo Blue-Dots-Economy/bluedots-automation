@@ -111,33 +111,24 @@ copy of the pre-migration state is the §6.2 dump.
 
   Current images log `themes staged at /shared: otp, signals` from the
   `themes-init` initContainer and fail loudly if either is missing.
-- Four new secrets exist in the generated `global-secrets.yaml`:
+- Four secrets are set in the instance's `secrets.yaml`:
 
   ```bash
-  cd opentofu/aws/<env>
-  # ORDER MATTERS. output-file reads random_passwords' outputs; if the four new
-  # random_ids do not exist yet, terragrunt falls back to the mock_outputs in
-  # _common/output-file.hcl and writes literal 0000... strings into
-  # global-secrets.yaml as real client secrets.
-  bash install.sh plan_tf_random_passwords     # GATE: "4 to add, 0 to change, 0 to destroy"
-  AUTO_APPROVE=1 bash install.sh apply_tf_random_passwords
-  AUTO_APPROVE=1 bash install.sh apply_tf_output_file
-  grep -E "signalsApiSecret|signalstackClientSecret|voiceDpgSignalsSecret|keycloakPostgresPassword" global-secrets.yaml
+  cd deploy && export INSTANCE_DIR=<instance folder>
+  bash generate_secrets.sh     # fills only empty values; never replaces a set one
+  grep -nE "signalsApiClientSecret|signalstackClientSecret|voiceDpgSignalsSecret|keycloakPassword" "$INSTANCE_DIR/secrets.yaml"
   ```
 
-  Treat the plan output as a stop condition. Anything other than `0 to change`
-  means the tfstate is not what you think it is, and applying would regenerate
-  **every** password in it — including the live RDS master. Investigate first.
-
   All four must be non-empty. The chart **fails the render** on any empty one
-  rather than installing an empty client secret — deliberate. Two paired values
-  must also match, or the realm and the apps disagree:
-  `credentials.keycloakPassword` == `secrets.keycloakPostgresPassword`, and
-  `secrets.signalsApiSecret` == signals' `api.secrets.data.KEYCLOAK_API_CLIENT_SECRET`.
+  rather than installing an empty client secret — deliberate. Each is one key
+  that every chart reads, so the realm and the apps cannot disagree:
+  `global.secrets.keycloak.signalsApiClientSecret` (Keycloak and signals'
+  `KEYCLOAK_API_CLIENT_SECRET`) and `global.secrets.postgres.keycloakPassword`
+  (the role common-services creates and the one Keycloak connects with).
 
 ## 4. Environment values to set
 
-Edit `opentofu/aws/<env>/global-values.yaml`.
+Edit `$INSTANCE_DIR/global-values.yaml` (`keycloak.postgres.username` is in `keycloak-overrides.yaml`).
 
 | Value | Set to | Why |
 |---|---|---|
@@ -151,24 +142,9 @@ Edit `opentofu/aws/<env>/global-values.yaml`.
 Static check before touching the cluster:
 
 ```bash
-cd opentofu/aws/<env>
-bash install.sh lint        # realm assertions + helm lint all five charts
+cd deploy && export INSTANCE_DIR=<instance folder>
+bash deploy_services.sh lint        # realm assertions + helm lint of every chart
 ```
-
-> **`install.sh lint` currently cannot pass.** `scripts/assert-realm.sh` defaults
-> to a *relative* realm path but `install.sh` invokes it from the environment
-> directory, so it always exits with `realm file not found`. Worse, the function
-> runs under `set -e`, so it aborts there and the **aggregator chart is never
-> linted**. Until the script is passed an absolute path, run the two halves by
-> hand from the repo root:
->
-> ```bash
-> cd <repo-root>
-> bash scripts/assert-realm.sh
-> for c in monitoring common-services signals keycloak aggregator; do
->   helm lint helm/$c --set global.existingSecret=lint-only --set global.keycloakRealm=lint-only
-> done
-> ```
 
 ### 4.1 Object names
 
@@ -201,20 +177,20 @@ and database), and choose `global.keycloakRealm` before the first deploy.
 ### 5.2 Deploy in order
 
 ```bash
-cd opentofu/aws/<env>
-bash install.sh lint
-bash install.sh deploy_all_services   # monitoring → common-services → keycloak → signals → aggregator
+cd deploy && export INSTANCE_DIR=<instance folder>
+bash deploy_services.sh lint
+bash deploy_services.sh deploy_all_services   # monitoring → common-services → keycloak → signals → aggregator
 ```
 
 Deploying piecemeal, the order is **mandatory**:
 
 ```bash
-bash install.sh deploy_monitoring
-bash install.sh deploy_common_services   # creates the `keycloak` role + database
-bash install.sh deploy_keycloak          # imports the shared realm
-bash install.sh deploy_signals
-bash install.sh deploy_aggregator
-bash install.sh fix_acme_issuer_uri
+bash deploy_services.sh deploy_monitoring
+bash deploy_services.sh deploy_common_services   # creates the `keycloak` role + database
+bash deploy_services.sh deploy_keycloak          # imports the shared realm
+bash deploy_services.sh deploy_signals
+bash deploy_services.sh deploy_aggregator
+bash deploy_services.sh fix_acme_issuer_uri
 ```
 
 `keycloak` **must** follow `common-services` — its database is created by a
@@ -334,9 +310,9 @@ kubectl -n common-services run pgcheck --rm -i --restart=Never \
 
 For a plain-SQL dump, confirm it is non-empty and mentions `user_entity`.
 
-**Store it outside the repo.** `.gitignore` matches `global-secrets.yaml`
-exactly, not `*.dump` or `*.bak-*`, so a dump left in `opentofu/aws/<env>/` is
-one `git add -A` away from being committed.
+**Store it outside the repo.** `.gitignore` covers instance folders named
+`deploy/*-cluster` and the instance files by name, not `*.dump` or `*.bak-*`, so a
+dump left anywhere else in the checkout is one `git add -A` away from being committed.
 
 ### 6.3 Record the baseline
 
@@ -484,10 +460,10 @@ an ACCESS EXCLUSIVE lock that a live JDBC pool would block) and before §6.6
 deploys with `postgres.username: keycloak`.
 
 **Why migrate rather than pin `postgres.username: aggregator`** — plan §11.4. The
-pin looks cheaper but also forces `secrets.keycloakPostgresPassword` to be
-repointed in `modules/output-file/global-secrets.yaml.tfpl`, a **shared module
-tracked on trunk**: an uncommittable edit every operator must re-apply forever.
-Migrating once removes that permanently. And flipping the username *alone* does
+pin looks cheaper but also forces Keycloak to connect with the `aggregator`
+role's password instead of `global.secrets.postgres.keycloakPassword`, a
+per-instance exception every operator must remember. Migrating once removes that
+permanently. And flipping the username *alone* does
 not work — the `keycloak` role can connect but has no `SELECT` on `user_entity`
 and no `CREATE`, so Keycloak starts and then fails on its first query.
 
@@ -495,9 +471,9 @@ Ownership is catalogue metadata: **no row is read, written or moved.**
 
 ```bash
 # Confirm the keycloak role's password actually works BEFORE changing anything —
-# it is created by common-services' bootstrap from credentials.keycloakPassword,
+# it is created by common-services' bootstrap from global.secrets.postgres.keycloakPassword,
 # and if that has drifted you want to know now, not after the cutover.
-PGPASSWORD=<credentials.keycloakPassword> psql -h <host> -U keycloak -d keycloak \
+PGPASSWORD=<global.secrets.postgres.keycloakPassword> psql -h <host> -U keycloak -d keycloak \
   -c 'SELECT count(*) FROM user_entity;'
 
 # Dry run first; then execute. Both are in the script.
@@ -519,13 +495,13 @@ by `aggregator`, the database owner is `keycloak`, the role has SELECT/INSERT on
 Then put the config back to stock before §6.6:
 
 ```bash
-git checkout -- opentofu/aws/modules/output-file/global-secrets.yaml.tfpl
-bash install.sh apply_tf_output_file        # keycloakPostgresPassword -> the keycloak role's own
-# <env>/global-values.yaml: postgres.username -> keycloak
+# keycloak-overrides.yaml: keycloak.postgres.username -> keycloak
+# secrets.yaml: postgres.keycloakPassword is the keycloak role's own password
+#   (undo any temporary change that pointed it at the aggregator role's)
 ```
 
-Verify the pairing inverted — `secrets.keycloakPostgresPassword` must now equal
-`credentials.keycloakPassword` and **not** `secrets.postgresPassword`.
+Verify Keycloak now connects as `keycloak` with `global.secrets.postgres.keycloakPassword`,
+**not** with the aggregator role's password.
 
 Rehearsed on test-dev-cluster 2026-08-14: 90 objects, one transaction, fingerprint
 identical, Keycloak reconnected as `keycloak` with zero auth failures.
@@ -537,8 +513,8 @@ creates it complete — all 7 clients, 3 realm roles, both service accounts and 
 entitlement-gate flow.
 
 ```bash
-cd opentofu/aws/<env>
-bash install.sh deploy_keycloak
+cd deploy && export INSTANCE_DIR=<instance folder>
+bash deploy_services.sh deploy_keycloak
 ```
 
 Confirm the import **ran** (on a brand-new realm it must):
@@ -604,10 +580,10 @@ kubectl -n aggregator exec deploy/<redis> -- \
 ### 6.9 Bring the apps back
 
 ```bash
-cd opentofu/aws/<env>
-bash install.sh deploy_signals      # AUTH_PROVIDER as set in §4 (keycloak on a #757+ image; see §10)
-bash install.sh deploy_aggregator
-bash install.sh fix_acme_issuer_uri
+cd deploy && export INSTANCE_DIR=<instance folder>
+bash deploy_services.sh deploy_signals      # AUTH_PROVIDER as set in §4 (keycloak on a #757+ image; see §10)
+bash deploy_services.sh deploy_aggregator
+bash deploy_services.sh fix_acme_issuer_uri
 ```
 
 ---
@@ -730,8 +706,8 @@ pg_restore -U postgres -d keycloak --clean --if-exists <§6.2 dump>
 kubectl -n aggregator scale deploy/aggregator-keycloak --replicas=1
 
 # 5. Flush sessions again (the issuer is reverting) and redeploy the apps.
-cd opentofu/aws/<env>
-bash install.sh deploy_aggregator
+cd deploy && export INSTANCE_DIR=<instance folder>
+bash deploy_services.sh deploy_aggregator
 ```
 
 Only the `keycloak` database needs restoring. The aggregator and signals databases
@@ -818,8 +794,8 @@ every existing signals user into the realm. There is no just-in-time backfill.
 
 ```bash
 # <env>/global-values.yaml → api.config.AUTH_PROVIDER: keycloak
-cd opentofu/aws/<env>
-bash install.sh deploy_signals
+cd deploy && export INSTANCE_DIR=<instance folder>
+bash deploy_services.sh deploy_signals
 ```
 
 Verify:
@@ -996,10 +972,10 @@ Sequence — all three releases in one window, because the issuer changes:
 #   global.keycloak.host: *auth_host
 #   keycloak.ingress: { annotations: {cert-manager.io/cluster-issuer: letsencrypt-prod},
 #                       tls: {enabled: true} }
-bash install.sh deploy_keycloak
+bash deploy_services.sh deploy_keycloak
 kubectl -n common-services get certificate      # wait for READY=True
-bash install.sh deploy_aggregator
-bash install.sh deploy_signals
+bash deploy_services.sh deploy_aggregator
+bash deploy_services.sh deploy_signals
 ```
 
 Between the first and the rest, Keycloak mints for the new issuer while the apps

@@ -45,20 +45,20 @@ point needs the Keycloak database snapshot from §10.
 
 You need:
 
-- **The release.** Image tags in `opentofu/aws/<env>/global-images.yaml` that
+- **The release.** Image tags in the instance's `global-images.yaml` that
   contain all of the aggregator-dpg and signals-dpg changes above, and a
   checkout of bluedots-automation that contains the matching Keycloak change.
 - **Access.** `kubectl` and `helm` against the cluster, with rights in the
   `common-services`, `aggregator` and `signals` namespaces.
-- **Somewhere to run from.** The environment directory: `cd opentofu/aws/<env>/`,
-  on that environment's deployment branch. `bash install.sh preflight` must pass.
+- **Somewhere to run from.** `cd deploy` with `export INSTANCE_DIR=<instance folder>`,
+  on that environment's deployment branch. `bash deploy_services.sh preflight` must pass.
 - **Keycloak admin access** for the checks in §9 and §12: the admin console, or
   shell access to the Keycloak pod.
 - **A maintenance window** of about 30 minutes plus the backfill and cleanup
   time (§8 shows how to estimate it).
 
 The commands below use the default namespaces and release names. If your
-environment overrides them (`CS_NS`, `AGG_NS`, `CS_REL`, … in `install.sh`), use
+environment overrides them (`CS_NS`, `AGG_NS`, `CS_REL`, … in `deploy_services.sh`), use
 your values. Objects are found by label, so generated names never need guessing.
 
 | Thing | Default | How to find yours |
@@ -67,10 +67,10 @@ your values. Objects are found by label, so generated names never need guessing.
 | Keycloak deployment | `keycloak-keycloak` | same command |
 | Aggregator namespace | `aggregator` | `kubectl get ns` |
 | Redis pod | `common-services-redis-master-0` | `kubectl -n common-services get pods \| grep redis` |
-| Realm name | the value of `global.keycloakRealm` | `opentofu/aws/<env>/global-values.yaml` |
+| Realm name | the value of `global.keycloakRealm` | `$INSTANCE_DIR/global-values.yaml` |
 
 > Write every `EXTRA_HELM_ARGS` below exactly as shown: **no quotes inside the
-> value**. `install.sh` splits it on spaces without removing quotes, so a quoted
+> value**. `deploy_services.sh` splits it on spaces without removing quotes, so a quoted
 > value reaches Helm with the quotes and the Job is not configured.
 
 > **Why some steps end with a re-check.** Each backfill and cleanup write
@@ -114,7 +114,7 @@ describes. Store it outside the repository. This is the rollback point for
 ## 5. Deploy Keycloak
 
 ```bash
-bash install.sh deploy_keycloak
+bash deploy_services.sh deploy_keycloak
 ```
 
 The deploy ends with the Keycloak init Job, a Helm hook. It is **deleted as
@@ -147,7 +147,7 @@ cause, and run this step again. A failed lookup, create or delete prints
 ## 6. Deploy the aggregator
 
 ```bash
-bash install.sh deploy_aggregator
+bash deploy_services.sh deploy_aggregator
 ```
 
 Existing coordinators cannot sign in yet: their tokens have no `user_id`. Keep
@@ -156,7 +156,7 @@ users out.
 ## 7. Deploy Signals
 
 ```bash
-bash install.sh deploy_signals
+bash deploy_services.sh deploy_signals
 ```
 
 ## 8. Backfill: copy `aggregator_id` into `user_id`
@@ -175,7 +175,7 @@ Reads only. It also checks that the database is fully upgraded.
 
 ```bash
 EXTRA_HELM_ARGS="--set aggregator-api.instanceUpgrade.enabled=true --set aggregator-api.instanceUpgrade.args={backfill-user-id,--dry-run}" \
-  bash install.sh deploy_aggregator
+  bash deploy_services.sh deploy_aggregator
 kubectl -n aggregator logs -f -l app.kubernetes.io/component=instance-upgrade
 ```
 
@@ -205,7 +205,7 @@ Delete the Job, then:
 
 ```bash
 EXTRA_HELM_ARGS="--set aggregator-api.instanceUpgrade.enabled=true --set aggregator-api.instanceUpgrade.args={backfill-user-id}" \
-  bash install.sh deploy_aggregator
+  bash deploy_services.sh deploy_aggregator
 kubectl -n aggregator logs -f -l app.kubernetes.io/component=instance-upgrade
 ```
 
@@ -270,7 +270,7 @@ Delete the Job before each run, as in §8.
 
 ```bash
 EXTRA_HELM_ARGS="--set aggregator-api.instanceUpgrade.enabled=true --set aggregator-api.instanceUpgrade.args={remove-aggregator-id,--dry-run}" \
-  bash install.sh deploy_aggregator
+  bash deploy_services.sh deploy_aggregator
 kubectl -n aggregator logs -f -l app.kubernetes.io/component=instance-upgrade
 ```
 
@@ -290,7 +290,7 @@ remove-aggregator-id {"candidates":N,"removed":N,"absent":0,"notBackfilled":0,"f
 
 ```bash
 EXTRA_HELM_ARGS="--set aggregator-api.instanceUpgrade.enabled=true --set aggregator-api.instanceUpgrade.args={remove-aggregator-id}" \
-  bash install.sh deploy_aggregator
+  bash deploy_services.sh deploy_aggregator
 kubectl -n aggregator logs -f -l app.kubernetes.io/component=instance-upgrade
 ```
 
@@ -303,13 +303,13 @@ run 11b again, then repeat this check.
 
 ```bash
 kubectl -n aggregator delete job -l app.kubernetes.io/component=instance-upgrade
-bash install.sh deploy_aggregator
+bash deploy_services.sh deploy_aggregator
 ```
 
 ## 12. Drop the `aggregator_id` declaration
 
 ```bash
-bash install.sh deploy_keycloak
+bash deploy_services.sh deploy_keycloak
 ```
 
 Read the init Job's log as in §5. Expect:

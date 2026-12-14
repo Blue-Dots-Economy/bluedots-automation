@@ -6,7 +6,7 @@ Configuration references: [infra.yaml](docs/infra-reference.md) · [global-value
 
 ## Before you start
 
-Tools: `bash`, `git`, `aws` (v2), `tofu` (1.10 or newer), `terragrunt` (0.90+), `kubectl`, `helm` (3.13+), `yq` (v4), `jq`, `openssl`.
+Tools: `bash` (4 or newer), `git`, `aws` (v2), `tofu` (1.10 or newer), `terragrunt` (0.90+), `kubectl`, `helm` (3.13+), `yq` (v4), `jq`, `openssl`, `python3` (the infra step writes `cloud-values.yaml` with it), `curl` (fetching the app configs).
 
 You also need AWS credentials that can create VPC, EKS, IAM, S3 and RDS resources, control of the DNS for your hostnames, SMTP credentials, and a GHCR token (`read:packages`) only if an image is private.
 
@@ -115,6 +115,16 @@ Files in `$INSTANCE_DIR` (details in the [services reference](docs/services-refe
 - `cloud-values.yaml`: written by the infra step (signals hosts, database host, bucket, IAM role); after changing the hosts in `global-values.yaml`, run `bash provision_infra.sh aws output-file apply`. If the infra already exists, fill it in by hand
 - `<release>-overrides.yaml`: per-release settings
 
+### Infra you already have
+
+Skip Part 1 and fill in what it would have written:
+
+- `cloud-values.yaml`: `s3.region` and `s3.bucket`; `database.host` (the campaign-manager database); `cloud.postgres.host` for a managed or existing database (leave it out for in-cluster Postgres); the `cloud.signals` keys as their comments say.
+- Not on AWS: remove `cloud.iam.appRoleArn` from `cloud-values.yaml`. That role is how the apps reach S3; without it the aggregator needs `secrets.awsAccessKeyId` and `secrets.awsSecretAccessKey` in `aggregator-overrides.yaml`.
+- `infra.yaml`: the deploy checks that `<name>-<environment>-cluster` is part of your kube context name. Set `name` and `environment` to match, run with `ALLOW_CONTEXT_MISMATCH=1`, or delete `infra.yaml` from the instance folder (the check is then skipped).
+- Storage: the cluster needs a default StorageClass, and `_storage_class` in `monitoring-overrides.yaml` must name one that exists (the template says `gp3`).
+- DNS (step 3): if the load balancer reports an IP instead of a hostname, create A records instead of CNAMEs.
+
 ## 1. Check
 
 ```bash
@@ -136,7 +146,7 @@ This runs `preflight`, creates the namespaces and the image pull secret, then de
 kubectl -n common-services get svc common-services-kong-proxy -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
 ```
 
-Create a CNAME for each hostname in `global-values.yaml` pointing at that address. Certificates are issued once DNS resolves.
+Create a CNAME for each hostname in `global-values.yaml` pointing at that address (an A record when the load balancer reports an `ip` instead of a `hostname`). Certificates are issued once DNS resolves.
 
 ## 4. Set the aggregator org id
 
@@ -189,22 +199,6 @@ helm -n signals rollback signals <revision>
 Then restore the edited file so the next deploy does not reapply the change. Infrastructure changes have no one-command undo, which is why you read the plan first.
 
 Some releases change data that lives outside the charts and have their own runbook; follow it instead of a plain deploy: [user-id-claim-rollout-runbook.md](docs/user-id-claim-rollout-runbook.md), [unified-keycloak-migration-runbook.md](docs/unified-keycloak-migration-runbook.md).
-
-## Move an existing instance to this layout
-
-Secrets are now one `secrets.yaml` per instance. Copy the live values in before running `generate_secrets.sh`, which only fills empty keys. A regenerated database password no longer matches the running database, and RDS keeps its old master password until its maintenance window.
-
-| Old (`global-secrets.yaml`, `credentials.*`) | New (`global.secrets.*` in `secrets.yaml`) |
-|---|---|
-| `postgresAdminPassword` | `postgres.adminPassword` |
-| `dpgPassword` | `postgres.signalsPassword` |
-| `aggregatorPassword` | `postgres.aggregatorPassword` |
-| `keycloakPassword` | `postgres.keycloakPassword` |
-| `aggregatorExportRoPassword` | `postgres.aggregatorExportRoPassword` |
-| `campaignManagerSignalsRoPassword` | `postgres.campaignManagerSignalsRoPassword` |
-| `redisPassword` | `redis.password` |
-
-Hand-entered values move the same way: `smtp_password` to `smtp.password`, `msg91_auth_key` and `msg91_template_id` to `msg91.authKey` and `msg91.templateId`, and the three Google keys to `signals.googleMapsApiKey`, `signals.googleGeocodingApiKey` and `aggregator.googleMapsApiKey`. For anything else, match the name in `deploy/template/secrets.yaml`. The old `_building_block`, `_environment` and `_cloud_storage_region` anchors become `name`, `environment` and `region` in `infra.yaml`.
 
 ## Remove the services
 
