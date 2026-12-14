@@ -20,15 +20,36 @@ Every resource is named `<name>-<environment>-...`. The cluster is `<name>-<envi
 
 | Key | Default | Meaning |
 |---|---|---|
-| `network.create` | `true` | `false` uses an existing network: set `vpc_id`, `private_subnet_ids` and `public_subnet_ids`. |
-| `network.vpc_id` | `""` | Existing VPC (only with `create: false`). |
-| `network.private_subnet_ids` / `public_subnet_ids` | `[]` | Existing subnets (only with `create: false`). |
+| `network.create` | `true` | `false` joins the existing VPC in `vpc_id` instead of creating one, see [Share one VPC between clusters](#share-one-vpc-between-clusters). |
+| `network.vpc_id` | `""` | Existing VPC. Required with `create: false`. |
 | `network.cidr` | `10.0.0.0/16` | VPC range, between /16 and /22. |
-| `network.nat_gateway` | `false` (template `true`) | NAT gateways, one per public subnet. Needed when private subnets must reach the internet. |
+| `network.nat_gateway` | `false` (template `true`) | NAT gateways, one per public subnet. Needed when private subnets must reach the internet. With `create: false` it routes this cluster's private subnets through the VPC's existing NAT gateways. |
 | `network.ingress_cidrs` | `["0.0.0.0/0"]` | Sources allowed to reach HTTP and HTTPS. |
-| `network.subnet_config` | two public subnets | Map of subnets, see below. |
+| `network.subnet_config` | two public subnets (`{}` with `create: false`) | Map of subnets, see below. |
 
 Each entry of `subnet_config` has `type` (`public` or `private`), `availability_zone` (`a`, `b`, ...), `cidr_netnum` and optional `prefix_length`. A subnet is /24 unless `prefix_length` is set; `cidr_netnum` is its block index inside the VPC range. The template defines `public-a`, `public-b`, `private-a`, `private-b` (the two database subnets, /28) and `private-eks-a`, `private-eks-b` (node subnets, /24).
+
+### Share one VPC between clusters
+
+Three ways to use `network`:
+
+| Mode | `infra.yaml` | Use for |
+|---|---|---|
+| Own VPC | `create: true` with the full `subnet_config` (the template) | A cluster that needs its own network, such as prod |
+| Shared VPC stack | `create: true`, `subnet_config` with the two public subnets and the two small private subnets, `nat_gateway: true`; apply only `network` and `vpn` (`bash provision_infra.sh aws network apply`, then `aws pritunl apply`) | The one network several clusters share |
+| Join a shared VPC | `create: false`, `vpc_id: <shared vpc>`, `nat_gateway: true`, `subnet_config` with only this cluster's private subnets, `vpn.enabled: false` | Each cluster in the shared VPC |
+
+A joining cluster creates its own `private-eks-*` (and optional RDS) subnets inside the shared VPC, with their route tables pointing at the shared NAT gateway in the same zone (the first one if its zone has none), and its own security group. It adds `kubernetes.io/cluster/<name>-cluster` to the shared public subnets so load balancers find them, and removes it on destroy. `cidr_netnum` indexes blocks of the VPC's range, and AWS rejects a block that overlaps another subnet in the VPC, so give each cluster its own blocks. `cidr` is ignored; the VPC's own range is used.
+
+```yaml
+network:
+  create: false
+  vpc_id: "vpc-0123456789abcdef0"
+  nat_gateway: true
+  subnet_config:
+    private-eks-a: {type: private, availability_zone: "a", cidr_netnum: 16, prefix_length: 22}
+    private-eks-b: {type: private, availability_zone: "b", cidr_netnum: 17, prefix_length: 22}
+```
 
 ## cluster
 

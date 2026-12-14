@@ -14,7 +14,12 @@ variable "aws_region" {
 }
 
 variable "create_network" {
-  description = "Whether to create a new VPC (true) or use existing (false)"
+  description = <<-EOT
+    true  = create a VPC with every subnet in subnet_config (the default).
+    false = use the VPC in vpc_id. subnet_config then holds only this cluster's own private subnets
+            (created inside that VPC, routed through its shared NAT gateways when nat_gateway_enabled);
+            leave it empty to use the VPC's existing subnets as they are.
+  EOT
   type        = bool
   default     = true
 }
@@ -47,6 +52,9 @@ variable "subnet_config" {
 
     Public subnets  -> Internet Gateway route, map_public_ip_on_launch = true.
     Private subnets -> NAT Gateway route (when nat_gateway_enabled = true), no public IPs.
+
+    With create_network = false only private subnets are allowed; cidr_netnum then indexes blocks
+    of the existing VPC's CIDR, and AWS rejects a block that overlaps another subnet in that VPC.
   EOT
   type = map(object({
     type              = string
@@ -66,6 +74,11 @@ variable "subnet_config" {
     error_message = "Each subnet 'type' must be either \"public\" or \"private\"."
   }
 
+  validation {
+    condition     = var.create_network || alltrue([for k, v in var.subnet_config : v.type == "private"])
+    error_message = "With create_network = false (joining an existing VPC) subnet_config may hold only private subnets; the public subnets belong to the VPC's own stack."
+  }
+
   # Overlap is validated in main.tf (needs vpc_cidr, which validation blocks can't
   # reference). Here we only bound prefix_length to AWS's allowed subnet sizes.
   validation {
@@ -80,6 +93,8 @@ variable "nat_gateway_enabled" {
   description = <<-EOT
     Create a NAT Gateway so private subnets can reach the internet.
     Requires at least one public subnet (NAT GW is placed in the first public subnet).
+    With create_network = false it instead routes this cluster's private subnets through the existing
+    VPC's NAT gateways (the one in the same AZ, else the first).
 
     Defaults to false. Set to true only when private subnets need outbound internet access
     (e.g. pulling container images, calling external APIs). Each NAT Gateway incurs ~$32/month
@@ -101,6 +116,11 @@ variable "vpc_id" {
   description = "Existing VPC ID (required if create_network is false)"
   type        = string
   default     = ""
+
+  validation {
+    condition     = var.create_network || var.vpc_id != ""
+    error_message = "vpc_id is required when create_network is false."
+  }
 }
 
 variable "private_subnet_ids" {
