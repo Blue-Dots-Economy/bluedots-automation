@@ -100,7 +100,7 @@ variable "nat_gateway_enabled" {
     (e.g. pulling container images, calling external APIs). Each NAT Gateway incurs ~$32/month
     per AZ in additional AWS charges — opt in explicitly rather than enabling it by default.
 
-    Has no effect when no private subnets are defined.
+    Creates one NAT Gateway per public subnet even when no private subnets are defined (a shared VPC needs them for the clusters that join it).
   EOT
   type        = bool
   default     = false

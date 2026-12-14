@@ -70,12 +70,10 @@ locals {
     ]
   ])
 
-  # NAT Gateway is created only when private subnets exist, nat_gateway_enabled is true,
-  # and at least one public subnet exists to host it.
+  # NAT Gateways are created when nat_gateway_enabled is true and a public subnet exists to host them.
   create_nat_gw = (
     var.create_network &&
     var.nat_gateway_enabled &&
-    length(local.private_subnets) > 0 &&
     length(local.public_subnets) > 0
   )
 
@@ -200,7 +198,7 @@ resource "aws_route_table_association" "public" {
 
 # ---------------------------------------------------------------------------------------------------------------------
 # NAT Gateway — one per public subnet (one per AZ) for HA
-# Only provisioned when: private subnets exist + nat_gateway_enabled = true + a public subnet exists
+# Only provisioned when: nat_gateway_enabled = true + a public subnet exists
 # One NAT GW per AZ means: if AZ-a fails, nodes in AZ-b still have outbound internet.
 # ---------------------------------------------------------------------------------------------------------------------
 
