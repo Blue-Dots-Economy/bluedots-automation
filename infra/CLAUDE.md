@@ -60,9 +60,9 @@ terragrunt import aws_cloudwatch_log_group.eks '/aws/eks/<name>-<environment>-cl
 
 **Pointing the charts at RDS is automated.** The `rds` `db_address` flows via `_common/output-file.hcl` → `postgres_host` into `output-file`, which — **only when non-empty** — writes `global.cloud.postgres.host` into `cloud-values.yaml`; the same file always carries `global.database.host` for campaign-manager (RDS host if set, else the in-cluster service). Charts layer `cloud-values.yaml` after `global-values.yaml`, so RDS overrides the in-cluster default; the host also switches on the common-services bootstrap Job, which creates the app roles/databases/extensions on RDS. With no RDS the key is omitted and the in-cluster default stands. In `output-file`'s mock, `db_address` is the in-cluster service name, so a plan against empty state never renders a dummy host.
 
-## `output-file` — writes `cloud-values.yaml`
+## `output-file` — fills in `cloud-values.yaml`
 
-The only file it writes is `$INSTANCE_DIR/cloud-values.yaml` (gitignored, mode 0600): S3 region/bucket, the app IRSA role ARN, the RDS host above, and the signals hosts/origins/network computed from `global-values.yaml` (`signals_public_hosts` is the sole source of served hostnames). Secrets are **not** written here any more; the module's `removed` blocks drop the old generated-secrets resources from state without deleting files. After changing anything that feeds it (hosts, bucket, database), run `bash provision_infra.sh aws output-file apply` and redeploy the affected releases. `deploy_services.sh` fails fast if `cloud-values.yaml` is missing.
+It sets only these keys in `$INSTANCE_DIR/cloud-values.yaml` (gitignored): S3 region/bucket, the app IRSA role ARN, the RDS host above, and the signals hosts/origins/network computed from `global-values.yaml` (`signals_public_hosts` is the sole source of served hostnames). The file is yours: comments and other keys (e.g. `forcePathStyle`) stay as they are, it is copied from `deploy/template/` when missing, and `destroy` never deletes it. The patching is `set-yaml-values.py` run by a `terraform_data` resource (needs `python3`); a failed run is retried on the next apply. Secrets are **not** written here any more; the module's `removed` blocks drop the old resources from state without deleting files. After changing anything that feeds it (hosts, bucket, database), run `bash provision_infra.sh aws output-file apply` and redeploy the affected releases. `deploy_services.sh` fails fast if `cloud-values.yaml` is missing.
 
 ## Secrets
 
@@ -162,6 +162,6 @@ Roles inside third-party modules take it through their own variable: both `iam-r
 
 ## Infra state
 
-tfstate lives in an S3 bucket `<name>-<environment>-<account>-tfstate` (encrypted, versioned, private) created by `provision_infra.sh aws backend` (`create_tf_backend.sh`, which also writes the instance's `tf.sh` exporting `TERRAFORM_BACKEND_BUCKET` and `AWS_REGION`; other commands source it). State is never committed; `.terragrunt-cache/`, `*.tfstate`, `tf.sh`, `cloud-values.yaml` and `secrets.yaml` are gitignored.
+tfstate lives in an S3 bucket `<name>-<environment>-<account>-tfstate` (encrypted, versioned, private) created by `provision_infra.sh aws backend` (`create_tf_backend.sh`, which also writes the instance's `tf.sh` exporting `TERRAFORM_BACKEND_BUCKET` and `AWS_REGION`; other commands source it). State is never committed; `.terragrunt-cache/`, `*.tfstate`, `tf.sh`, `cloud-values.yaml` and `secrets.yaml` are gitignored (apply fills cloud-values.yaml in place).
 
 The backend uses **`use_lockfile = true`** (`units/root.hcl`): OpenTofu's native S3 conditional-write lock, so concurrent applies can't corrupt state. No DynamoDB table is needed or created.
