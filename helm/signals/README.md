@@ -78,6 +78,7 @@ kubectl -n signals get pods,svc,ingress
 | `api.config.PII_LOCATION_JITTER_MIN_METERS`, `.MAX_METERS` | `signals-overrides.yaml` | Location blur, 50 to 1000. Min must not exceed max. | `100`, `250` |
 | `api.config.MARKERS_MAX_LIMIT` | `signals-overrides.yaml` | Most map listings per request. Keep it above `ui.runtimeConfig.VITE_MAP_MARKER_CAP`. | `25000` |
 | `api.config.GEOCODING_COUNTRY`, `.PHONE_COUNTRIES`, `.MAP_PROVIDER` | `global-values.yaml` | Country, phone codes and map provider, from the matching anchors. | `""` |
+| `api.config.VERIFICATION_DID_HOST`, `.VERIFICATION_DID_FETCH_BASE_URL` | `global-values.yaml` | DID host a verification record must carry (`_verification_did_host`), and an optional base URL for fetching `did.json` inside the cluster. | `""` |
 
 ### `ui`
 
@@ -102,6 +103,7 @@ These are read from `global.secrets.*`. If the Postgres or Redis password is emp
 | `global.secrets.postgres.signalsPassword` | Password of the `dpg` database login. |
 | `global.secrets.redis.password` | Shared Redis password. |
 | `global.secrets.signals.authSecret`, `.piiKey`, `.instanceSharedSecret` | Signing key, PII key and the secret shared with peer environments. |
+| `global.secrets.signals.verificationHashKey` | Key for the hashes that tell whether a verified profile was edited. Never change it: every Verified profile would go back to Pending. |
 | `global.secrets.apiKeys.signalstackAdmin`, `.signalsSearch`, `.rayaVoiceBot` | Service API keys. Only their hashes reach the database. |
 | `global.secrets.keycloak.signalsApiClientSecret` | The api's Keycloak client secret. It must be the same value the `keycloak` release uses. |
 | `global.secrets.signals.googleMapsApiKey`, `.googleGeocodingApiKey`; `global.secrets.mappls.*` | Map keys, only for the chosen provider. |

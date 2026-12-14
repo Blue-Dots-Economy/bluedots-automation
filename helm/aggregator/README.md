@@ -64,6 +64,7 @@ kubectl -n aggregator get certificate    # READY=True once the certificate is is
 | `global.signalstack.actingOrgId` | `global-values.yaml`, after Signals is deployed | Id of the `network_service` organisation seeded by Signals. Required before login. | `''` |
 | `global.s3.bucket`, `.region` | `cloud-values.yaml` | App bucket for bulk uploads and exports. Written by the infra step. | `aggregator-bulk-uploads`, `ap-south-1` |
 | `global.phoneCountries` | `global-values.yaml` (`_phone_countries`) | Phone countries the api and worker accept, such as `IN:+91,GB:+44`. | `''` (India only) |
+| `global.credentialService`, `global.sunbirdRc.url`, `.didHost` | `global-values.yaml` (`_sunbird_rc_url`, `_verification_did_host`) | Credential service for profile verification and its Sunbird RC address and DID host. The api and worker refuse to start when verification is on and these are missing. | `''` |
 | `global.campaignExportExpiryDays` | `global-values.yaml` | Days campaign exports are kept. | `1` |
 | `global.campaignDumpInstanceId`, `.campaignDumpPrefix` | `global-values.yaml` | Must match the s3-export instance id and `s3.prefix`. | `''` |
 | `global.hostAliases` | `aggregator-overrides.yaml` | Maps the public host to the ingress IP if the pods cannot reach Keycloak through the public host. | `[]` |

@@ -133,7 +133,7 @@ the mount and the env var cannot disagree.
 {{/* secretData (list ctx out): secrets.data with global.secrets taking precedence. */}}
 {{- define "dpg-api.secretData" -}}
 {{- $ctx := index . 0 -}}
-{{- $_ := include "dpg-api.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "AUTH_SECRET" "signals.authSecret" "SIGNALS_PII_KEY" "signals.piiKey" "POSTGRES_PASSWORD" "postgres.signalsPassword" "REDIS_PASSWORD" "redis.password" "AGGREGATOR_DPG_API_KEY" "apiKeys.signalstackAdmin" "NOTIFICATION_SERVICE_SECRET" "notification.dpgApiClientSecret" "SIGNALS_SEARCH_API_KEY" "apiKeys.signalsSearch" "RAYA_VOICE_BOT_API_KEY" "apiKeys.rayaVoiceBot" "GOOGLE_GEOCODING_API_KEY" "signals.googleGeocodingApiKey" "INSTANCE_SHARED_SECRET" "signals.instanceSharedSecret" "KEYCLOAK_API_CLIENT_SECRET" "keycloak.signalsApiClientSecret")) -}}
+{{- $_ := include "dpg-api.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "AUTH_SECRET" "signals.authSecret" "SIGNALS_PII_KEY" "signals.piiKey" "VERIFICATION_HASH_KEY" "signals.verificationHashKey" "POSTGRES_PASSWORD" "postgres.signalsPassword" "REDIS_PASSWORD" "redis.password" "AGGREGATOR_DPG_API_KEY" "apiKeys.signalstackAdmin" "NOTIFICATION_SERVICE_SECRET" "notification.dpgApiClientSecret" "SIGNALS_SEARCH_API_KEY" "apiKeys.signalsSearch" "RAYA_VOICE_BOT_API_KEY" "apiKeys.rayaVoiceBot" "GOOGLE_GEOCODING_API_KEY" "signals.googleGeocodingApiKey" "INSTANCE_SHARED_SECRET" "signals.instanceSharedSecret" "KEYCLOAK_API_CLIENT_SECRET" "keycloak.signalsApiClientSecret")) -}}
 {{- end -}}
 
 {{/* postgresHost: global.cloud.postgres.host when set, else postgres.host. */}}
