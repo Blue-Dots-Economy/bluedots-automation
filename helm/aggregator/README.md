@@ -38,7 +38,7 @@ The release is installed with these files, in this order (later wins):
 4. `aggregator-overrides.yaml`
 5. `cloud-values.yaml`
 6. `secrets.yaml`
-7. `--set global.networkSource.repo` / `.ref`, taken from `app_configs.schemas_repo` / `schemas_ref` in `global-values.yaml`, then `EXTRA_HELM_ARGS`.
+7. `--set global.networkSource.repo` / `.ref`: the schemas repo and the commit recorded in `app-configs/SOURCE` (`app_configs.schemas_ref` resolved at fetch time), then `EXTRA_HELM_ARGS`.
 
 Before installing, the script fetches the app configs (network schema, consent text, `aggregator.config.yaml`) as set in the `app_configs` block of `global-values.yaml`. After installing, it restarts `aggregator-api`, `aggregator-worker` and `aggregator-web`, because config files are mounted with `subPath` and do not hot-update.
 
