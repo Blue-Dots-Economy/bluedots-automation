@@ -51,17 +51,18 @@ function generate() {
     case "$kind" in
         hex) openssl rand -hex "$n" ;;
         base64) openssl rand -base64 "$n" ;;
-        alnum) while (( ${#s} < n )); do s+=$(openssl rand -base64 96 | tr -dc 'A-Za-z0-9'); done; echo "${s:0:n}" ;;
+        alnum) local i; for i in 1 2 3 4 5 6 7 8; do (( ${#s} < n )) || break; s+=$(openssl rand -base64 96 | tr -dc 'A-Za-z0-9') || return 1; done
+               (( ${#s} >= n )) && echo "${s:0:n}" ;;
     esac
 }
 
 umask 077
+created=""
 WORK=$(mktemp -d)
 trap 'rm -rf -- "$WORK"' EXIT
 
 if [[ ! -f "$SECRETS" ]]; then
-    cp "$REPO_ROOT/deploy/template/secrets.yaml" "$WORK/plain.yaml"
-    echo "Created secrets.yaml from the template."
+    cp "$REPO_ROOT/deploy/template/secrets.yaml" "$WORK/plain.yaml"; created=1
 else
     cp "$SECRETS" "$WORK/plain.yaml"
 fi
@@ -84,7 +85,7 @@ awk -v filled="$WORK/filled" -v present="$WORK/present" '
             path = name[1]; for (i = 2; i <= depth; i++) path = path "." name[i]
             if (path in val) {
                 print path > present
-                if ($0 ~ /^ *[A-Za-z0-9_]+:[ \t]*""[ \t]*(#.*)?$/) { sub(/""/, "\"" val[path] "\""); print path > filled }
+                if ($0 ~ /^ *[A-Za-z0-9_]+:[ \t]*""[ \t]*(#.*)?\r?$/) { sub(/""/, "\"" val[path] "\""); print path > filled }
             }
         }
         print
@@ -101,4 +102,4 @@ fi
 sed 's/^/Generated: /' "$WORK/filled"
 
 mv "$WORK/new.yaml" "$SECRETS"
-echo "secrets.yaml written."
+echo "secrets.yaml written${created:+ (created from the template)}."
