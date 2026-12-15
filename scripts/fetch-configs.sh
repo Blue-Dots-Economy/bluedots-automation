@@ -85,7 +85,7 @@
 # anchors read from global-values.yaml.
 # Defaults: both targets ref=main, repo=bluedots-schemas.
 # Auth: anonymous if the repo is public; if it is private, export SCHEMAS_PAT
-# (fine-grained token with Contents:read; GHCR_PAT accepted as a fallback) and the
+# (fine-grained token with Contents:read) and the
 # fetch switches to the authenticated GitHub Contents API automatically.
 set -euo pipefail
 
@@ -134,10 +134,8 @@ AGGREGATOR_CONSENT_FALLBACK_DIR_DEFAULT="config"
 # GitHub Contents API (the reliable way to pull raw file content from a private
 # repo); if empty we fetch anonymously from raw.githubusercontent.com (public repo).
 # SCHEMAS_PAT is the dedicated token (fine-grained, Contents:read on the schemas
-# repo); GHCR_PAT is accepted as a fallback but must carry repo/contents scope
-# (its default read:packages scope is NOT enough — that path 403s and try_fetch
-# then reports no content).
-GH_TOKEN="${SCHEMAS_PAT:-${GHCR_PAT:-}}"
+# repo).
+GH_TOKEN="${SCHEMAS_PAT:-}"
 
 # TRANSITION SHIM (remove once the placeholder ships on the fetched ref).
 # The charts expect a `__SUPPORT_EMAIL__` placeholder in consent that they

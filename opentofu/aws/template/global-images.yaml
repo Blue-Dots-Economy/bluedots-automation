@@ -14,6 +14,9 @@
 # pin its own image tags independently.
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Pull Secret used by every image with imagePullSecret.private: true; install.sh create_image_pull_secret creates it.
+_image_pull_secret: &image_pull_secret ghcr-pull
+
 # ── Signals (dpg) stack ──────────────────────────────────────────────────────
 
 api:
@@ -23,12 +26,18 @@ api:
     # a pre/post-DHI mismatch breaks the release in either direction.
     tag: "202611-s1-rc1"
     pullPolicy: Always
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
 
 ui:
   image:
     repository: ghcr.io/blue-dots-economy/signals-dpg/ui
     tag: "202611-s1-rc1"
     pullPolicy: Always
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
 
 notification-service:
   image:
@@ -37,6 +46,9 @@ notification-service:
     # this chart no longer renders SMTP_GMAIL/GMAIL_*, which older images need.
     tag: "202611-s1-rc1"
     pullPolicy: IfNotPresent
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
 
 # search: api + worker share one image (entrypoint differs via command)
 search:
@@ -44,6 +56,9 @@ search:
     repository: ghcr.io/blue-dots-economy/signals-search
     tag: "202609-s1-rc3"
     pullPolicy: Always
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
 
 # search-embeddings: TEI model image with BAAI/bge-m3 baked in
 search-embeddings:
@@ -51,6 +66,9 @@ search-embeddings:
     repository: ghcr.io/blue-dots-economy/tei-bge-m3
     tag: "sha-1c7d576d1af74f3e0cdf659cea033ecee26733c8"
     pullPolicy: IfNotPresent
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
 
 # ── Aggregator stack ─────────────────────────────────────────────────────────
 
@@ -59,18 +77,27 @@ aggregator-api:
     repository: ghcr.io/blue-dots-economy/aggregator-dpg/api
     tag: "202611-s1-rc1"
     pullPolicy: Always
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
 
 web:
   image:
     repository: ghcr.io/blue-dots-economy/aggregator-dpg/web
     tag: "202611-s1-rc1"
     pullPolicy: Always
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
 
 worker:
   image:
     repository: ghcr.io/blue-dots-economy/aggregator-dpg/worker
     tag: "202611-s1-rc1"
     pullPolicy: Always
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
 
 # ── Campaign Manager stack (opt-in; see _campaign_manager_enabled in global-values.yaml) ──
 
@@ -81,7 +108,7 @@ app:
     pullPolicy: IfNotPresent
   imagePullSecret:
     private: false
-    name: ghcr-pull
+    name: *image_pull_secret
 
 raya-sync:
   image:
@@ -90,12 +117,15 @@ raya-sync:
     pullPolicy: IfNotPresent
   imagePullSecret:
     private: false
-    name: ghcr-pull
+    name: *image_pull_secret
 
 s3-export:
   image:
     repository: ghcr.io/blue-dots-economy/adhoc-scripts/signals-s3-export
     tag: "sha-5888d4c"
+  imagePullSecret:
+    private: true
+    name: *image_pull_secret
 
 platform-sync:
   image:
@@ -103,8 +133,8 @@ platform-sync:
     tag: ""   # UPDATE
     pullPolicy: IfNotPresent
   imagePullSecret:
-    private: true   # private repo: run install.sh create_campaign_manager_image_pull_secret first
-    name: ghcr-pull
+    private: true
+    name: *image_pull_secret
 
 keycloak:
   # Server image: built from THIS repo (dockerfiles/keycloak/) by the manual
@@ -120,6 +150,9 @@ keycloak:
     repository: ghcr.io/blue-dots-economy/keycloak-server
     tag: "202611-s1-rc1"
     pullPolicy: IfNotPresent
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
   # Theme init image: still built in aggregator-dpg (keycloak-theme-build.yaml),
   # because its brand strings come from that repo's config/<network>/keycloak.env.
   # Tagged per branch/brand (<network>[-<brand>]-<branch>) and by commit
@@ -139,13 +172,6 @@ postgresql:
     repository: blue-dots-economy/postgres-pgvector
     tag: "sha-5d4f334"
     pullPolicy: IfNotPresent
-    # Bitnami reads its OWN pull-secret key here and MERGES it with
-    # global.imagePullSecrets rather than deferring to it — which is why
-    # IMAGES_PUBLIC=true clears both keys, not just the global. Kept for the
-    # private path (IMAGES_PUBLIC=false); the package is public today, so with
-    # the default the charts reference no secret and the pull is anonymous.
-    pullSecrets:
-      - ghcr-pull
 
 redis:
   # DHI mirror (bluedots-automation#136). MUST stay in step with

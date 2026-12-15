@@ -28,10 +28,7 @@ spec:
             {{- include "s3-export.selectorLabels" $ | nindent 12 }}
             app.kubernetes.io/component: {{ $slug }}
         spec:
-          {{- with $.Values.imagePullSecrets }}
-          imagePullSecrets:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
+          {{- include "s3-export.imagePullSecrets" $ | nindent 10 }}
           serviceAccountName: {{ include "s3-export.serviceAccountName" $ }}
           restartPolicy: Never
           securityContext:

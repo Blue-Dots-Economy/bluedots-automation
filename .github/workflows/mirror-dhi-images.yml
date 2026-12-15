@@ -15,10 +15,8 @@
 # The alternative — a dhi.io pull Secret in every namespace — is worse here:
 # alloy, metrics-server and kong ignore `global.imagePullSecrets` and need a
 # per-chart key, every DHI pod runs under its own ServiceAccount rather than
-# `default`, the monitoring namespace is not covered by the ghcr-pull rotation
-# at all (install.sh passes only common-services/signals/aggregator), and
-# install.sh defaults IMAGES_PUBLIC=true, which ACTIVELY CLEARS pull secrets
-# (`--set-json global.imagePullSecrets=[]`). Mirroring to a public GHCR package
+# `default`, the monitoring namespace gets no ghcr-pull Secret (install.sh
+# creates it only in the app namespaces). Mirroring to a public GHCR package
 # leaves all of that untouched and keeps the credential count at zero.
 #
 # Licensing: the DHI catalog is Apache-2.0, which grants redistribution
@@ -256,9 +254,8 @@ jobs:
 
       # A GHCR package is created PRIVATE on first push and there is no REST API
       # to flip container visibility — it is a one-time click per package under
-      # the org's Packages settings. A private package would deploy fine only
-      # because install.sh's IMAGES_PUBLIC=true path assumes anonymous pulls
-      # work; it does not, and the pod would sit in ImagePullBackOff with a
+      # the org's Packages settings. A private package breaks the anonymous
+      # pull these charts rely on (no pull secret is attached), and the pod would sit in ImagePullBackOff with a
       # `denied` message that looks nothing like a visibility problem. So this
       # step names the offenders explicitly. Non-fatal: it needs a token that
       # can read org packages, which GITHUB_TOKEN may not have.

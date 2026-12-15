@@ -50,6 +50,12 @@ jobs:
         # property that is completely invisible in a working deployment.
         run: bash scripts/assert-realm.sh
 
+      - name: assert private images get the pull secret
+        run: bash scripts/assert-pull-secret.sh
+
+      - name: image pull secret function (fake kubectl)
+        run: bash scripts/test-image-pull-secret.sh
+
       - name: helm lint (all charts)
         run: |
           for chart in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do

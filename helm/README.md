@@ -167,8 +167,8 @@ bash install.sh
 #    ...or just regenerate the generated values files:
 #    bash install.sh apply_tf_output_file
 
-# 4. Create namespaces + ghcr-pull secret, then install all releases
-GHCR_PAT=ghp_xxx bash install.sh deploy_all_services
+# 4. Create namespaces + ghcr-pull secret (if secrets.yaml has a GHCR login), then install all releases
+bash install.sh deploy_all_services
 ```
 
 `install.sh` auto-derives all paths from its own location, so no edits are
@@ -194,8 +194,8 @@ bash install.sh deploy_aggregator
 ### Image-pull secret only
 
 ```bash
-GHCR_PAT=ghp_xxx bash install.sh create_namespaces_and_secrets   # PAT via env
-bash install.sh create_namespaces_and_secrets                    # interactive prompt
+bash install.sh create_image_pull_secret                                   # login from secrets.yaml, every app namespace
+bash install.sh create_image_pull_secret <user> <pat> <namespace> <name>   # override any of them
 ```
 
 ### Checks (no install)
@@ -322,8 +322,6 @@ bash install.sh destroy_tf_resources
 - **`ERROR: cluster unreachable`** (from `preflight`) — your kubeconfig
   current-context isn't pointed at the target cluster. Check `kubectl config
   current-context`.
-- **`rotate-ghcr-pull.sh missing`** — run from the env directory that contains it
-  (`opentofu/aws/<env>`); `install.sh` resolves it next to itself.
 - **PVCs stuck `Pending`** — no default StorageClass is set. Run
   `bash install.sh apply_default_sc` (run at cluster creation by the no-arg
   bootstrap, not by `deploy_common_services`).
