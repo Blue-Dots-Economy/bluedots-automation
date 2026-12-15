@@ -398,3 +398,18 @@ s3-export:
     - id: *campaign_manager_instance_id
       network: *network
       schedule: "0 0,12 * * *"
+
+# ─── App configs (read by install.sh, not by the charts) ─────────────────────
+# Network schemas, consent, email/SMS copy, college lists, aggregator config. source: local = deploy the
+# saved copy in app-configs/; fetch = download the refs below first (branch, tag or commit; app-configs/SOURCE records it).
+app_configs:
+  source: fetch
+  schemas_repo: Blue-Dots-Economy/bluedots-schemas
+  schemas_ref: main
+  aggregator_config_repo: Blue-Dots-Economy/aggregator-dpg
+  aggregator_config_ref: main
+  aggregator_config_dir: config
+  aggregator_config_file: aggregator.config.yaml
+  aggregator_consent_repo: Blue-Dots-Economy/aggregator-dpg
+  aggregator_consent_ref: main
+  aggregator_consent_dir: config

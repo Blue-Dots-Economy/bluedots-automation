@@ -62,6 +62,8 @@ opentofu/aws/dev/*
 # drift from the source.
 helm/signals/charts/api/files/networks/*.json
 helm/signals/charts/api/files/consent/*.json
+helm/signals/charts/api/files/messages/*.properties
+helm/signals/charts/api/files/sms/*.properties
 helm/signals/charts/notification-service/files/catalogue/*.json
 helm/signals/charts/ui/files/reference/*.json
 helm/aggregator/charts/web/files/reference/*.json
@@ -72,3 +74,6 @@ opentofu/aws/*-cluster
 
 # helm dependency update scratch dir — appears only if the command is interrupted
 helm/**/tmpcharts-*/
+
+# Temporary folder while install.sh fetch_app_configs downloads (the saved app-configs/ itself is committed per instance).
+opentofu/aws/**/.app-configs.*/

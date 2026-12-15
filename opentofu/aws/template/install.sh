@@ -25,26 +25,14 @@ GLOBAL_VALUES="${GLOBAL_VALUES:-$SCRIPT_DIR/global-values.yaml}"
 # committed pinnacle-templates.example.yaml.
 PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$SCRIPT_DIR/pinnacle-templates.yaml}"
 
+# App configs (schemas, consent, email/SMS copy, college lists, aggregator config): the saved copy; settings are app_configs in global-values.yaml.
+APP_CONFIGS_DIR="$SCRIPT_DIR/app-configs"
 # Optional per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml when present, passed right after global-values.yaml.
 for _rel in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
     _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
     if [[ -f "$SCRIPT_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$SCRIPT_DIR/$_rel-overrides.yaml"; fi
 done
 
-# Git ref the network/consent config is fetched from at deploy time from the
-# unified schemas repo Blue-Dots-Economy/bluedots-schemas
-# (scripts/fetch-configs.sh). Default main; pin to a tag/SHA for prod to avoid
-# config/code skew.
-SIGNALS_DPG_REF="${SIGNALS_DPG_REF:-main}"
-# Ref the aggregator consent doc is fetched from (same schemas repo,
-# scripts/fetch-configs.sh aggregator). Default main; pin per env.
-AGGREGATOR_DPG_REF="${AGGREGATOR_DPG_REF:-main}"
-# Schemas repo the network.json + consent are fetched from. Passed to BOTH
-# fetch-configs.sh (which downloads network.json for signals) and the aggregator
-# chart (which builds AGGREGATOR_NETWORK_SOURCE from the same repo+ref, since the
-# aggregator fetches network.json itself at boot rather than mounting it). Keeping
-# one variable for both is what stops the two halves resolving different schemas.
-SIGNALS_DPG_REPO="${SIGNALS_DPG_REPO:-Blue-Dots-Economy/bluedots-schemas}"
 
 # ── Storage ───────────────────────────────────────────────────────────────────
 # The StorageClass this environment runs on. apply_default_sc makes it the
@@ -75,20 +63,6 @@ STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 # flags, so it can override those too; helm takes the last --set for a key.
 EXTRA_HELM_ARGS="${EXTRA_HELM_ARGS:-}"
 
-# Source of aggregator.config.yaml — INDEPENDENT of the schemas repo above, because
-# canonical for that file is the aggregator-dpg config/ tree. All four parts are
-# configurable; override any of them to repoint (e.g. at bluedots-schemas once it
-# carries the file) with no chart change. Pin AGGREGATOR_CONFIG_REF for prod.
-AGGREGATOR_CONFIG_REPO="${AGGREGATOR_CONFIG_REPO:-Blue-Dots-Economy/aggregator-dpg}"
-AGGREGATOR_CONFIG_REF="${AGGREGATOR_CONFIG_REF:-main}"
-AGGREGATOR_CONFIG_DIR="${AGGREGATOR_CONFIG_DIR-config}"
-AGGREGATOR_CONFIG_FILE="${AGGREGATOR_CONFIG_FILE:-aggregator.config.yaml}"
-# Source of the aggregator consent doc. Also aggregator-dpg, and separate from the
-# config knobs above so the two can be pinned independently: the aggregator consent
-# is an {"audiences":…} document, distinct from the schemas repo's signals consent.
-AGGREGATOR_CONSENT_REPO="${AGGREGATOR_CONSENT_REPO:-Blue-Dots-Economy/aggregator-dpg}"
-AGGREGATOR_CONSENT_REF="${AGGREGATOR_CONSENT_REF:-main}"
-AGGREGATOR_CONSENT_DIR="${AGGREGATOR_CONSENT_DIR-config}"
 
 # Namespaces.
 CS_NS="${CS_NS:-common-services}"
@@ -407,35 +381,110 @@ function apply_kong_crds() {
     kubectl apply --server-side -f "$CS_DIR/crds/"
 }
 
-# 2b) signals (api, ui, notification, match-score) — uses shared common-services DBs
-# Fetch the served network's network.json + consent.json from the unified schemas
-# repo bluedots-schemas (driven by _network/_brand in
-# global-values.yaml) into the chart's files/ dir, where schemas-configmap.yaml
-# renders them into the -schemas ConfigMap. Fetched fresh each deploy; not
-# committed → can't drift.
-function fetch_signals_configs() {
-    bash "$REPO_ROOT/scripts/fetch-configs.sh" signals \
-        --global-values "$GLOBAL_VALUES" \
-        --repo "$SIGNALS_DPG_REPO" \
-        --ref "$SIGNALS_DPG_REF"
+# Scalar at a dotted path (block mappings only), quotes and comment stripped; empty when absent.
+function _yaml_get() {
+    awk -v want="$2" '
+        { sub(/\r$/, "") }
+        match($0, /^ *[A-Za-z0-9_-]+:/) {
+            end = RLENGTH; ind = match($0, /[^ ]/) - 1; key = substr($0, ind + 1, end - ind - 1)
+            while (d > 0 && indent[d] >= ind) d--
+            name[++d] = key; indent[d] = ind
+            p = name[1]; for (i = 2; i <= d; i++) p = p "." name[i]
+            if (p == want) {
+                v = substr($0, end + 1); sub(/^[ \t]+/, "", v); sub(/^#.*/, "", v); sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v)
+                gsub(/^["\047]|["\047]$/, "", v); print v; exit
+            }
+        }' "$1"
 }
 
-# Fetch the aggregator consent (FULL doc, brand>network fallback) from the unified
-# schemas repo bluedots-schemas into
-# helm/aggregator/files/consent/consent.json, where consent-configmap.yaml renders
-# it into the {release}-consent ConfigMap. Fetched fresh each deploy; not
-# committed → can't drift.
-function fetch_aggregator_configs() {
-    bash "$REPO_ROOT/scripts/fetch-configs.sh" aggregator \
-        --global-values "$GLOBAL_VALUES" \
-        --ref "$AGGREGATOR_DPG_REF" \
-        --config-repo "$AGGREGATOR_CONFIG_REPO" \
-        --config-ref "$AGGREGATOR_CONFIG_REF" \
-        --config-dir "$AGGREGATOR_CONFIG_DIR" \
-        --config-file "$AGGREGATOR_CONFIG_FILE" \
-        --consent-repo "$AGGREGATOR_CONSENT_REPO" \
-        --consent-ref "$AGGREGATOR_CONSENT_REF" \
-        --consent-dir "$AGGREGATOR_CONSENT_DIR"
+# One key from the app_configs: block of global-values.yaml, quotes and trailing comment stripped; fails when missing.
+function app_config() {
+    local v
+    v=$(_yaml_get "$GLOBAL_VALUES" "app_configs.$1")
+    [[ -n "$v" ]] || { echo "ERROR: app_configs.$1 is missing or empty in $GLOBAL_VALUES" >&2; return 1; }
+    echo "$v"
+}
+
+# _network / _brand / _college_dataset from global-values.yaml, the inputs the app configs are fetched for.
+function _app_config_inputs() {
+    local k
+    for k in _network _brand _college_dataset; do
+        printf '%s=%s\n' "${k#_}" "$(grep -E "^$k:" "$GLOBAL_VALUES" | sed -E "s/^$k:[^\"]*\"([^\"]*)\".*/\1/" | head -n1)"
+    done
+}
+
+# Full commit SHA of repo $1 at ref $2 (branch, tag or SHA); uses SCHEMAS_PAT when set, so private repos resolve too.
+function _resolve_ref() {
+    local sha auth=()
+    [[ -n "${SCHEMAS_PAT:-}" ]] && auth=(-H "Authorization: Bearer $SCHEMAS_PAT")
+    sha=$(curl -fsSL --max-time 30 --retry 2 ${auth[@]+"${auth[@]}"} -H "Accept: application/vnd.github.sha" \
+        "https://api.github.com/repos/$1/commits/$2" 2>/dev/null) || sha=""
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR: cannot resolve $1@$2 to a commit (a private repo needs SCHEMAS_PAT with Contents: read)" >&2; return 1; }
+    echo "$sha"
+}
+
+# Download the refs in app_configs (global-values.yaml) into app-configs/ (replaced only when every file arrived) and write app-configs/SOURCE.
+function fetch_app_configs() {
+    local tmp s_repo s_ref s_sha cfg_repo cfg_ref cfg_sha cfg_dir cfg_file con_repo con_ref con_sha con_dir
+    s_repo=$(app_config schemas_repo) && s_ref=$(app_config schemas_ref) \
+        && cfg_repo=$(app_config aggregator_config_repo) && cfg_ref=$(app_config aggregator_config_ref) \
+        && cfg_dir=$(app_config aggregator_config_dir) && cfg_file=$(app_config aggregator_config_file) \
+        && con_repo=$(app_config aggregator_consent_repo) && con_ref=$(app_config aggregator_consent_ref) \
+        && con_dir=$(app_config aggregator_consent_dir) || return 1
+    # Resolve first and fetch at the commit, so SOURCE records exactly what was saved.
+    s_sha=$(_resolve_ref "$s_repo" "$s_ref") && cfg_sha=$(_resolve_ref "$cfg_repo" "$cfg_ref") \
+        && con_sha=$(_resolve_ref "$con_repo" "$con_ref") || return 1
+    tmp=$(mktemp -d "$SCRIPT_DIR/.app-configs.XXXXXX")
+    if bash "$REPO_ROOT/scripts/fetch-configs.sh" signals --global-values "$GLOBAL_VALUES" --out "$tmp" \
+            --repo "$s_repo" --ref "$s_sha" \
+        && bash "$REPO_ROOT/scripts/fetch-configs.sh" aggregator --global-values "$GLOBAL_VALUES" --out "$tmp" \
+            --repo "$s_repo" --ref "$s_sha" \
+            --config-repo "$cfg_repo" --config-ref "$cfg_sha" --config-dir "$cfg_dir" --config-file "$cfg_file" \
+            --consent-repo "$con_repo" --consent-ref "$con_sha" --consent-dir "$con_dir"; then
+        {
+            echo "# Written by install.sh fetch_app_configs; deploys use the files next to it as they are."
+            echo "fetched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            _app_config_inputs
+            echo "schemas=$s_repo@$s_ref $s_sha"
+            echo "aggregator_config=$cfg_repo@$cfg_ref $cfg_sha"
+            echo "aggregator_consent=$con_repo@$con_ref $con_sha"
+        } > "$tmp/SOURCE"
+        rm -rf "$APP_CONFIGS_DIR" && mv "$tmp" "$APP_CONFIGS_DIR"
+        echo "App configs saved in $APP_CONFIGS_DIR"
+    else
+        rm -rf "$tmp"
+        echo "ERROR: fetching app configs failed; $APP_CONFIGS_DIR left unchanged" >&2
+        return 1
+    fi
+}
+
+# Put app-configs/ into the charts (fetching first when source is fetch); once per install.sh run.
+APP_CONFIGS_APPLIED=""
+function use_app_configs() {
+    [[ -z "$APP_CONFIGS_APPLIED" ]] || return 0
+    local source h
+    source=$(app_config source) || return 1
+    case "$source" in
+        fetch) fetch_app_configs || return 1 ;;
+        local) ;;
+        *) echo "ERROR: app_configs.source in $GLOBAL_VALUES must be local or fetch (got '$source')" >&2; return 1 ;;
+    esac
+    if [[ ! -f "$APP_CONFIGS_DIR/SOURCE" ]]; then
+        echo "ERROR: no saved app configs in $APP_CONFIGS_DIR; run: bash install.sh fetch_app_configs" >&2; return 1
+    fi
+    if [[ "$(_app_config_inputs)" != "$(grep -E '^(network|brand|college_dataset)=' "$APP_CONFIGS_DIR/SOURCE")" ]]; then
+        echo "ERROR: $APP_CONFIGS_DIR was fetched for another network/brand/college dataset than global-values.yaml; run: bash install.sh fetch_app_configs" >&2
+        return 1
+    fi
+    h="$REPO_ROOT/helm"
+    rm -f "$h"/signals/charts/api/files/networks/*.json "$h"/signals/charts/api/files/consent/*.json \
+          "$h"/signals/charts/notification-service/files/catalogue/ns-catalogue.json \
+          "$h"/signals/charts/ui/files/reference/*.json "$h"/aggregator/charts/web/files/reference/*.json \
+          "$h"/aggregator/files/consent/consent.json "$h"/aggregator/files/network-config/aggregator.config.yaml
+    rm -rf "$h"/signals/charts/api/files/messages "$h"/signals/charts/api/files/sms
+    cp -R "$APP_CONFIGS_DIR/signals" "$APP_CONFIGS_DIR/aggregator" "$h/"
+    echo "App configs: $(grep '^schemas=' "$APP_CONFIGS_DIR/SOURCE")"
+    APP_CONFIGS_APPLIED=1
 }
 
 # Shared Keycloak — its OWN release, in the common-services namespace.
@@ -466,7 +515,7 @@ function deploy_keycloak() {
 
 function deploy_signals() {
     echo -e "\nDeploying signals"
-    fetch_signals_configs
+    use_app_configs
     local pinnacle_args=""
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" \
@@ -485,10 +534,11 @@ function deploy_signals() {
 # 2c) aggregator (web, api, worker, keycloak) — uses shared common-services DBs
 function deploy_aggregator() {
     echo -e "\nDeploying aggregator"
-    fetch_aggregator_configs
-    # networkSource repo/ref passed here rather than pinned in global-values.yaml, so
-    # the aggregator's network.json URL is built from the same repo+ref
-    # fetch-configs.sh used for signals — one pin covers both halves.
+    use_app_configs
+    local src schemas_repo schemas_ref  # the aggregator pods fetch network.json from the commit saved in app-configs/SOURCE
+    src=$(grep -E '^schemas=' "$APP_CONFIGS_DIR/SOURCE" | head -n1); src=${src#schemas=}
+    schemas_repo=${src%%@*}; schemas_ref=${src##* }
+    [[ "$schemas_ref" =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR: no schemas commit in $APP_CONFIGS_DIR/SOURCE; run: install.sh fetch_app_configs" >&2; return 1; }
     helm upgrade --install "$AGG_REL" "$AGG_DIR" \
         -n "$AGG_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
@@ -496,8 +546,8 @@ function deploy_aggregator() {
         -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
-        --set "global.networkSource.repo=$SIGNALS_DPG_REPO" \
-        --set "global.networkSource.ref=$SIGNALS_DPG_REF" \
+        --set "global.networkSource.repo=$schemas_repo" \
+        --set "global.networkSource.ref=$schemas_ref" \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
     # subPath mounts don't hot-update and the config is boot-cached in-process, so a
@@ -757,8 +807,7 @@ function lint() {
 # installs nothing). Runs preflight first.
 function dry_run() {
     preflight
-    fetch_signals_configs
-    fetch_aggregator_configs
+    use_app_configs
     local pinnacle_args=""
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$MON_REL" "$MON_DIR" -n "$MON_NS" --create-namespace \
@@ -778,7 +827,7 @@ function dry_run() {
 # helm --dry-run ONLY signals, with the same -f layering as deploy_signals.
 # Installs nothing. Two reasons this exists next to `dry_run`:
 #   - CI can only `helm lint` signals (its `helm template` needs the network
-#     schemas fetch_signals_configs pulls at deploy time), so a full render of
+#     schemas use_app_configs puts in place at deploy time), so a full render of
 #     this chart is never validated automatically — only here.
 #   - `dry_run` walks all 6 charts and stops at the first failure, so an
 #     unrelated break in monitoring/common-services hides signals entirely.
@@ -786,7 +835,7 @@ function dry_run() {
 # values-layering breakage that lint cannot see.
 function dry_run_signals() {
     preflight
-    fetch_signals_configs
+    use_app_configs
     local pinnacle_args=""
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
