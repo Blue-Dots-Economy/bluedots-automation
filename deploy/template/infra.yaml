@@ -66,6 +66,7 @@ database:
   max_storage_gb: 50        # storage autoscaling cap (0 disables)
   multi_az: false           # true for prod HA
   backup_days: 7            # automated backups + point-in-time restore
+  # subnet_keys: [private-a, private-b]   # DB subnet group from these subnet_config keys (default: all private subnets); new databases only
   # deletion_protection: true
   # skip_final_snapshot: false
   # force_ssl: false

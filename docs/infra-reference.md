@@ -79,6 +79,7 @@ With a private endpoint only, run `kubectl` and `helm` from the VPN or the basti
 | `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. |
 | `database.skip_final_snapshot` | `false` | `true` skips the snapshot kept on destroy. |
 | `database.force_ssl` | `false` | Require TLS for connections. |
+| `database.subnet_keys` | `[]` | `subnet_config` keys the DB subnet group is built from. Empty uses every private subnet. Set it only on a new database: changing it on a live one fails if the instance sits in a subnet being removed. |
 | `database.admin_username` | `postgres` | Admin user. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |
 
 ## backup
