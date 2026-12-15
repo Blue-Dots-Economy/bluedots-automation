@@ -63,9 +63,8 @@ spec:
             {{- if and .Values.secrets.create (not $data.KEYCLOAK_CLIENT_SECRET) }}
             {{- fail "search.geocode.enabled needs global.secrets.keycloak.signalsSearchClientSecret (or search.secrets.data.KEYCLOAK_CLIENT_SECRET), or set secrets.create=false with an existing Secret holding that key" }}
             {{- end }}
-            # Signals API root, no /api suffix. Service is {release}-api (dpg-api.fullname).
             - name: SIGNALS_GEOCODE_URL
-              value: {{ .Values.geocode.signalsUrl | default (printf "http://%s-api:%v" .Release.Name .Values.geocode.signalsPort) | quote }}
+              value: {{ required "search.geocode.signalsUrl is required" .Values.geocode.signalsUrl | quote }}
             - name: KEYCLOAK_TOKEN_URL
               value: {{ $tokenUrl | quote }}
             - name: KEYCLOAK_CLIENT_ID

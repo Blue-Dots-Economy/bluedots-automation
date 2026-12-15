@@ -6,9 +6,8 @@
   — the SAME list the ui and api ingresses use), so every host that serves the
   UI also serves /signals-search.
 
-  No cert-manager annotation: the ui subchart owns issuance of the shared host
-  cert (api.ingress.tlsSecret); this object only references it, avoiding a
-  duplicate certificate for the same host.
+  Owns cert-manager issuance of api.ingress.tlsSecret in this namespace (an Ingress
+  can only use a TLS Secret from its own namespace); the endpoints ingress reuses it.
 */ -}}
 {{- $fullName := include "search.fullname" . -}}
 {{- $hosts := .Values.global.publicHosts | default (list (required "global.publicHost is required" .Values.global.publicHost)) -}}
@@ -34,6 +33,9 @@ metadata:
     {{- include "search.labels" . | nindent 4 }}
   annotations:
     konghq.com/strip-path: "true"
+    {{- with .Values.api.ingress.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ . | quote }}
+    {{- end }}
     {{- if $plugins }}
     konghq.com/plugins: {{ join "," $plugins | quote }}
     {{- end }}

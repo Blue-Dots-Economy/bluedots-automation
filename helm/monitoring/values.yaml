@@ -333,7 +333,7 @@ prometheus:
         - name: signals.alerts
           rules:
             - alert: PodHighRestartCount
-              expr: increase(kube_pod_container_status_restarts_total{namespace=~"signals|bd-notifications"}[15m]) > 3
+              expr: increase(kube_pod_container_status_restarts_total{namespace=~"signals|bd-notifications|bd-discover"}[15m]) > 3
               for: 0m
               labels:
                 severity: critical
@@ -344,9 +344,9 @@ prometheus:
 
             - alert: PodOOMKilled
               expr: |
-                kube_pod_container_status_last_terminated_reason{namespace=~"signals|bd-notifications",reason="OOMKilled"} == 1
+                kube_pod_container_status_last_terminated_reason{namespace=~"signals|bd-notifications|bd-discover",reason="OOMKilled"} == 1
                 and
-                increase(kube_pod_container_status_restarts_total{namespace=~"signals|bd-notifications"}[15m]) > 0
+                increase(kube_pod_container_status_restarts_total{namespace=~"signals|bd-notifications|bd-discover"}[15m]) > 0
               for: 0m
               labels:
                 severity: critical
@@ -356,7 +356,7 @@ prometheus:
                 description: "Container {{ $labels.container }} was killed because it exceeded its memory limit"
 
             - alert: PodHighCPUUsage
-              expr: (rate(container_cpu_usage_seconds_total{namespace=~"signals|bd-notifications",container!="",container!="POD"}[5m]) / on(namespace,pod,container) kube_pod_container_resource_limits{namespace=~"signals|bd-notifications",resource="cpu"}) * 100 > 80
+              expr: (rate(container_cpu_usage_seconds_total{namespace=~"signals|bd-notifications|bd-discover",container!="",container!="POD"}[5m]) / on(namespace,pod,container) kube_pod_container_resource_limits{namespace=~"signals|bd-notifications|bd-discover",resource="cpu"}) * 100 > 80
               for: 5m
               labels:
                 severity: warning
@@ -366,7 +366,7 @@ prometheus:
                 description: "Container {{ $labels.container }} is using {{ $value | printf \"%.1f\" }}% of its CPU limit"
 
             - alert: PodHighMemoryUsage
-              expr: (container_memory_working_set_bytes{namespace=~"signals|bd-notifications",container!="",container!="POD"} / on(namespace,pod,container) kube_pod_container_resource_limits{namespace=~"signals|bd-notifications",resource="memory"}) * 100 > 80
+              expr: (container_memory_working_set_bytes{namespace=~"signals|bd-notifications|bd-discover",container!="",container!="POD"} / on(namespace,pod,container) kube_pod_container_resource_limits{namespace=~"signals|bd-notifications|bd-discover",resource="memory"}) * 100 > 80
               for: 5m
               labels:
                 severity: warning
@@ -377,9 +377,9 @@ prometheus:
 
             - alert: DeploymentUnavailable
               expr: |
-                kube_deployment_status_replicas_available{namespace=~"signals|bd-notifications"} == 0
+                kube_deployment_status_replicas_available{namespace=~"signals|bd-notifications|bd-discover"} == 0
                   unless
-                kube_deployment_spec_replicas{namespace=~"signals|bd-notifications"} == 0
+                kube_deployment_spec_replicas{namespace=~"signals|bd-notifications|bd-discover"} == 0
               for: 10m
               labels:
                 severity: warning
