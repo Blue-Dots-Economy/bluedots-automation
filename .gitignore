@@ -31,7 +31,7 @@ deploy/**/monitoring-values.yaml
 deploy/**/cloud-values.yaml
 !deploy/template/cloud-values.yaml
 deploy/**/global-cloud-values.yaml
-# Old generated secrets file (before secrets.yaml).
+# Generated secrets file of older instances: never commit
 deploy/**/global-secrets.yaml
 # Instance secrets; only the empty template is committed. Path-scoped: helm/**/templates/secrets.yaml stays tracked.
 deploy/**/secrets.yaml
