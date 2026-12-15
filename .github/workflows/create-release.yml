@@ -85,9 +85,9 @@ on:
         type: string
         default: ""
       docs-base:
-        description: "bluedots-docs branch the release-notes PR targets: main (live site) or develop (dev site, for dry tests)"
+        description: "bluedots-docs branch the release-notes PR targets. Empty = follow the tag: candidates to develop (dev site, tested in UAT), release and hotfix tags to main (live site)."
         type: string
-        default: main
+        default: ""
       automation-ref:
         description: "bluedots-automation commit to load the release-notes scripts from. Pass the same SHA the caller pins this workflow at."
         type: string

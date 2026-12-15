@@ -251,6 +251,18 @@ export function resolveBase(tag, baseInput) {
   return { base, ignored: Boolean(baseInput) && baseInput !== base };
 }
 
+/**
+ * The bluedots-docs branch a tag's release-notes PR targets. Candidates go to develop,
+ * the dev site tested during UAT with the rest of the candidate; release, hotfix and
+ * version tags go to main, the live site. A non-empty `docsBaseInput` wins. Throws on a
+ * malformed branch name.
+ */
+export function docsBase(tag, docsBaseInput) {
+  const base = docsBaseInput || (parseSprintTag(tag)?.kind === 'candidate' ? 'develop' : 'main');
+  if (!BRANCH_NAME.test(base)) throw new Error(`Docs base '${base}' is not a valid branch name`);
+  return base;
+}
+
 const FAMILY_TAG = /^(.*?v)(\d+)\.(\d+)\.(\d+)$/;
 
 /**
