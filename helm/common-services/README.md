@@ -17,7 +17,7 @@ Release `common-services`, namespace `common-services`, deployed with `deploy_co
 
 ## Before you configure
 
-- `kubectl` pointed at the target cluster and `helm` 3.12 or newer.
+- `kubectl` pointed at the target cluster and `helm` 3.13 or newer.
 - An instance folder `deploy/<name>-cluster/` copied from `deploy/template/`, with `common-services-overrides.yaml` in it. The deploy script refuses to run without it.
 - `secrets.yaml` filled in by `bash generate_secrets.sh`. The chart builds the `data-postgres` and `data-redis` Secrets from it.
 - `cloud-values.yaml` written by `bash provision_infra.sh aws`, or filled by hand if the infra already exists.

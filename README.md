@@ -46,8 +46,10 @@ Run from inside `deploy/`. The full procedure, including the checks between step
 cd deploy
 cp -r template my-dev-cluster && export INSTANCE_DIR=my-dev-cluster   # edit infra.yaml and global-values.yaml
 bash generate_secrets.sh                                              # fill secrets.yaml
-bash provision_infra.sh aws apply                                     # cluster, network, IAM, storage
-bash provision_infra.sh aws output-file apply                         # write cloud-values.yaml
+bash provision_infra.sh aws apply                                     # cluster, network, IAM, storage; writes cloud-values.yaml
+bash provision_infra.sh aws grant_admin                               # cluster-admin for your IAM role
+aws eks update-kubeconfig --name <name>-<environment>-cluster --region <region>
+bash provision_infra.sh aws default_sc                                # default StorageClass
 bash deploy_services.sh preflight                                     # tools, cluster, secrets in place
 bash deploy_services.sh deploy_all_services                           # every release in order
 bash deploy_services.sh cleanup_all_services                          # tear the services down
@@ -63,12 +65,13 @@ PRs into `develop` run the `develop-pr-gate` workflow (`.github/workflows/develo
 
 ## Images
 
-App images are pinned per component in `global-images.yaml` of the instance. Two base images are built from this repo and run by manual workflow dispatch; pin the resulting `sha-xxxxxxx` tag in `global-images.yaml`:
+App images are pinned per component in `global-images.yaml` of the instance. Three images are built from this repo by their workflows; pin the resulting `sha-xxxxxxx` tag in `global-images.yaml`:
 
 | Workflow | Builds | Rebuild when |
 |---|---|---|
 | `build-postgres-image.yml` | `dockerfiles/postgres/` (`ghcr.io/blue-dots-economy/postgres-pgvector`) | pgvector or the Postgres base changes |
 | `build-keycloak-image.yml` | `dockerfiles/keycloak/` (`ghcr.io/blue-dots-economy/keycloak-server`) | the OTP authenticator jar or the Keycloak minor changes |
+| `build-opa-envoy-image.yml` | `dockerfiles/opa-envoy/` (`ghcr.io/blue-dots-economy/opa-envoy`, the aggregator api's OPA sidecar) | the OPA or opa-envoy plugin version changes |
 
 The jar-bump procedure is in [dockerfiles/keycloak/providers/README.md](dockerfiles/keycloak/providers/README.md). Third-party images under `ghcr.io/blue-dots-economy/dhi/*` are Docker Hardened Images mirrored by `.github/workflows/mirror-dhi-images.yml`; the mirrored list is `.github/dhi-mirror-images.txt` and deliberate exceptions, with reasons, are in `.github/dhi-exempt-images.txt`. Private-image pull secrets are described in [docs/services-reference.md](docs/services-reference.md).
 

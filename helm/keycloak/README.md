@@ -15,7 +15,7 @@ It is a release of its own (`keycloak`) but runs in the `common-services` namesp
 - Redis from `common-services` (the login rate limit stores its counters there).
 - DNS for the host Keycloak is served on, pointing at the Kong load balancer.
 - An SMTP mailbox, and an SMS vendor account if OTP login by phone is used.
-- Deploy `notification-service` before Keycloak when `keycloak.smsProvider` or `keycloak.otpEmailProvider` is `http`.
+- With `keycloak.smsProvider` or `keycloak.otpEmailProvider` set to `http`, OTPs are sent through `notification-service`; deploy it right after Keycloak (`deploy_all_services` does).
 
 ## How to configure
 

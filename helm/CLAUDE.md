@@ -506,7 +506,7 @@ The worker deployment's `secretKeyRef` carries `optional: true`, and **that only
 
 ## Org hierarchy flag
 
-`global.orgHierarchyEnabled` (in `global-values.yaml`, default `true`) is emitted as `ORG_HIERARCHY_ENABLED` to the aggregator **web + api** pods via their ConfigMaps (`helm/aggregator/charts/{web,api}/templates/configmap.yaml`). There's no default in the aggregator chart's own `values.yaml`, so the global value must be present (it is) — set it identically for web and api or the two halves disagree.
+`global.orgHierarchyEnabled` (in `global-values.yaml`, default `true`) is emitted as `ORG_HIERARCHY_ENABLED` to the aggregator **web + api** pods via their ConfigMaps (`helm/aggregator/charts/{web,api}/templates/configmap.yaml`). The aggregator chart's `values.yaml` defaults it to `true`; set it once in `global-values.yaml` so web and api always agree.
 
 ## Shared Redis runs `noeviction`, not `allkeys-lru`
 

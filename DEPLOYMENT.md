@@ -6,7 +6,7 @@ Configuration references: [infra.yaml](docs/infra-reference.md) · [global-value
 
 ## Before you start
 
-Tools: `bash` (4 or newer), `git`, `aws` (v2), `tofu` (1.10 or newer), `terragrunt` (0.90+), `kubectl`, `helm` (3.13+), `yq` (v4), `jq`, `openssl`, `python3` (the infra step writes `cloud-values.yaml` with it), `curl` (fetching the app configs).
+Tools: `bash`, `git`, `aws` (v2), `tofu` (1.10 or newer), `terragrunt` (0.90+), `kubectl`, `helm` (3.13+), `yq` (v4), `jq`, `openssl`, `python3` (the infra step writes `cloud-values.yaml` with it), `curl` (fetching the app configs).
 
 You also need AWS credentials that can create VPC, EKS, IAM, S3 and RDS resources, control of the DNS for your hostnames, SMTP credentials, and a GHCR token (`read:packages`) only if an image is private.
 
@@ -186,7 +186,7 @@ Also: `deploy_monitoring`, `deploy_common_services`, `deploy_keycloak`, `deploy_
 | App setting | `global-values.yaml` or `<release>-overrides.yaml` | `deploy_<release>` for each release that uses it |
 | Image tag | `global-images.yaml` | `deploy_<release>` |
 | Secret | `secrets.yaml` | `deploy_<release>` for each release that reads it |
-| Hostnames | `_signals_public_hosts`, `_aggregator_host`, `_grafana_host` | `bash provision_infra.sh aws output-file apply`, plus `aws storage apply` when `_aggregator_host` changed (S3 CORS). Then `deploy_keycloak deploy_signals deploy_search deploy_aggregator` (and `deploy_monitoring` for `_grafana_host`) |
+| Hostnames | `_signals_public_hosts`, `_aggregator_host`, `_grafana_host` | `bash provision_infra.sh aws output-file apply`, plus `bash provision_infra.sh aws storage apply` when `_aggregator_host` changed (S3 CORS). Then `deploy_keycloak deploy_signals deploy_search deploy_aggregator` (and `deploy_monitoring` for `_grafana_host`) |
 | Infrastructure | `infra.yaml` | `bash provision_infra.sh aws <part> plan`, then `apply` |
 
 Roll back a release:

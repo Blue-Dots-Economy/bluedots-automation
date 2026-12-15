@@ -157,7 +157,7 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | App setting | `global-values.yaml` or `<release>-overrides.yaml` | `deploy_<release>` for each release that uses it |
 | Image tag | `global-images.yaml` | `deploy_<release>` |
 | Secret | `secrets.yaml` | `deploy_<release>` for each release that reads it |
-| Hostnames | `_signals_public_hosts`, `_aggregator_host`, `_grafana_host` | `bash provision_infra.sh aws output-file apply`, plus `aws storage apply` when `_aggregator_host` changed (S3 CORS). Then `deploy_keycloak deploy_signals deploy_search deploy_aggregator` (and `deploy_monitoring` for `_grafana_host`) |
+| Hostnames | `_signals_public_hosts`, `_aggregator_host`, `_grafana_host` | `bash provision_infra.sh aws output-file apply`, plus `bash provision_infra.sh aws storage apply` when `_aggregator_host` changed (S3 CORS). Then `deploy_keycloak deploy_signals deploy_search deploy_aggregator` (and `deploy_monitoring` for `_grafana_host`) |
 | Infrastructure | `infra.yaml` | See [infra.yaml reference](infra-reference.md) |
 
 Roll back a release with `helm -n <namespace> rollback <release> <revision>`, then restore the edited file so the next deploy does not reapply the change.

@@ -80,11 +80,11 @@ global:
   #
   # The derivation mirrors scripts/fetch-configs.sh's signals target
   # (<raw>/<repo>/<ref>/<network>/network.json) so both halves resolve the same
-  # network.json, and deploy_services.sh passes repo/ref from $SIGNALS_DPG_REPO /
-  # $SIGNALS_DPG_REF to keep them in lockstep. Requires aggregator-dpg#513 in the
+  # network.json, and deploy_services.sh passes the schemas repo and commit saved in
+  # app-configs/SOURCE to keep them in lockstep. Requires aggregator-dpg#513 in the
   # deployed image; older images ignore the env var.
   networkSource:
-    # UPDATE: pin a tag/SHA for prod — via SIGNALS_DPG_REF, so signals moves with it.
+    # deploy_aggregator sets repo/ref from app-configs/SOURCE (app_configs in global-values.yaml).
     repo: Blue-Dots-Economy/bluedots-schemas
     ref: main
     # Filename inside the per-network directory.
@@ -101,7 +101,7 @@ global:
     brand: ''
     # Full-URL override, for a mirror / internal host / S3 instead of the derivation.
     # Prefer `brand` over hardcoding a URL here: `url` also freezes repo/ref, which
-    # breaks the lockstep with $SIGNALS_DPG_REF that keeps both halves on one schema.
+    # breaks the lockstep with app_configs that keeps both halves on one schema.
     url: ''
 
   # Support/grievance email injected into the aggregator consent T&C / Privacy /

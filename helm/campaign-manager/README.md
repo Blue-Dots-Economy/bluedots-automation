@@ -30,7 +30,11 @@ kubectl -n <namespace> delete secret -l app.kubernetes.io/instance=<release-name
 
 ## How to configure
 
-Defaults live in `values.yaml` (umbrella) and each subchart's own `charts/<name>/values.yaml`. Do not edit either. Copy `helm/campaign-manager.yaml.example` to `helm/campaign-manager.yaml` (git ignores it, so it is safe to put secrets in), fill in the values below, and pass it to Helm:
+Defaults live in `values.yaml` (umbrella) and each subchart's own `charts/<name>/values.yaml`. Do not edit either.
+
+In an instance folder, set the values below in `campaign-manager-overrides.yaml` (secrets in `secrets.yaml`) and run `bash deploy_services.sh deploy_campaign_manager`. It passes the instance files and creates the pull secret when needed.
+
+Without an instance folder, copy `helm/campaign-manager.yaml.example` to `helm/campaign-manager.yaml` (git ignores it, so it is safe to put secrets in), fill in the values below, and pass it to Helm:
 
 ```bash
 helm upgrade -i campaign-manager ./helm/campaign-manager -n <namespace> --create-namespace -f helm/campaign-manager.yaml
