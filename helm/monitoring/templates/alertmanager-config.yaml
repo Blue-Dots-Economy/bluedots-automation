@@ -1,12 +1,14 @@
-{{- $email := .Values.alerting.email }}
+{{- $email := dict }}{{- $_ := include "monitoring.globalSecrets" (list $email .Values.alerting.email .Values.global (dict "smtpAuthPassword" "smtp.password")) }}
 {{- /* Join host+port for smtp_smarthost, so values can use anchors. A value with its own ":port" is left as-is. */ -}}
 {{- $smtpHost := $email.smtpHost | toString }}
 {{- if and $email.smtpPort (not (contains ":" $smtpHost)) }}
 {{- $smtpHost = printf "%s:%v" $smtpHost $email.smtpPort }}
 {{- end }}
-{{- $discord := .Values.alerting.discord }}
+{{- $discord := dict }}{{- $_ := include "monitoring.globalSecrets" (list $discord .Values.alerting.discord .Values.global (dict "criticalWebhook" "monitoring.discordCriticalWebhook" "warningWebhook" "monitoring.discordWarningWebhook" "infoWebhook" "monitoring.discordInfoWebhook")) }}
 {{- $emailOn := $email.enabled }}
 {{- $discordOn := $discord.enabled }}
+{{- if and $emailOn $email.smtpAuthUsername (not $email.smtpAuthPassword) }}{{ fail "alerting.email is on but global.secrets.smtp.password is empty; set it in secrets.yaml or turn alerting.email off" }}{{ end }}
+{{- if $discordOn }}{{ range $k := list "criticalWebhook" "warningWebhook" "infoWebhook" }}{{ if not (get $discord $k) }}{{ fail (printf "alerting.discord is on but global.secrets.monitoring.discord%s is empty; set it in secrets.yaml or turn alerting.discord off" (title $k)) }}{{ end }}{{ end }}{{ end }}
 apiVersion: v1
 kind: Secret
 metadata:

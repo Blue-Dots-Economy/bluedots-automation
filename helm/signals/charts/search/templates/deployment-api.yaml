@@ -59,8 +59,9 @@ spec:
             {{- if not $gkc.internalBaseUrl }}{{ fail "search.geocode.enabled but no internal Keycloak URL resolved — set global.keycloak.internalBaseUrl (or search.geocode.keycloakTokenUrl)" }}{{ end }}
             {{- $tokenUrl = printf "%s/realms/%s/protocol/openid-connect/token" (trimSuffix "/" $gkc.internalBaseUrl) $realm }}
             {{- end }}
-            {{- if and .Values.secrets.create (not .Values.secrets.data.KEYCLOAK_CLIENT_SECRET) }}
-            {{- fail "search.geocode.enabled needs search.secrets.data.KEYCLOAK_CLIENT_SECRET (== keycloak secrets.signalsSearchClientSecret), or set secrets.create=false with an existing Secret holding that key" }}
+            {{- $data := dict }}{{- $_ := include "search.secretData" (list . $data) }}
+            {{- if and .Values.secrets.create (not $data.KEYCLOAK_CLIENT_SECRET) }}
+            {{- fail "search.geocode.enabled needs global.secrets.keycloak.signalsSearchClientSecret (or search.secrets.data.KEYCLOAK_CLIENT_SECRET), or set secrets.create=false with an existing Secret holding that key" }}
             {{- end }}
             # Signals API root, no /api suffix. Service is {release}-api (dpg-api.fullname).
             - name: SIGNALS_GEOCODE_URL

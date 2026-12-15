@@ -465,7 +465,7 @@ Do not assume. Confirm the new value arrived, then confirm a real send.
 
 ```bash
 # 1. the new values reached the generated file (local, no cluster needed)
-grep -A2 'SMTP_USER' global-secrets.yaml
+grep -A2 '^    smtp:' global-secrets.yaml
 yq '.global.smtp' global-values.yaml 2>/dev/null || grep -A4 '^smtp:' global-values.yaml
 
 # 2. the new address reached the cluster

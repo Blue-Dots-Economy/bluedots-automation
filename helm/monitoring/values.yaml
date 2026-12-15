@@ -32,13 +32,13 @@ alerting:
     smtpPort: 587
     smtpFrom: "alerts@example.com"
     smtpAuthUsername: "alerts@example.com"
-    smtpAuthPassword: "changeme"
+    smtpAuthPassword: ""
     to: "alerts@example.com"
   discord:
     enabled: false
-    criticalWebhook: "https://discord.com/api/webhooks/CHANGE-ME/CHANGE-ME"
-    warningWebhook: "https://discord.com/api/webhooks/CHANGE-ME/CHANGE-ME"
-    infoWebhook: "https://discord.com/api/webhooks/CHANGE-ME/CHANGE-ME"
+    criticalWebhook: ""
+    warningWebhook: ""
+    infoWebhook: ""
 
 # Log-based alerts evaluated by the Loki ruler (templates/loki-rules-aggregator.yaml).
 lokiAlerts:

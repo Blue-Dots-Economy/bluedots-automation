@@ -63,7 +63,8 @@ data:
   declaring the key in ui.runtimeConfig; this ConfigMap is a flat list of
   explicit keys, so the absence has to be spelled out as a conditional.
 */ -}}
-{{- $mapsKey := .Values.googleMapsApiKey | default "" }}
+{{- $w := dict }}{{- $_ := include "web.globalSecrets" (list $w (dict "googleMapsApiKey" .Values.googleMapsApiKey) .Values.global (dict "googleMapsApiKey" "aggregator.googleMapsApiKey")) }}
+{{- $mapsKey := $w.googleMapsApiKey | default "" }}
 {{- if and $mapsKey (ne $mapsKey "UPDATE_THIS_VALUE") }}
   GOOGLE_MAPS_API_KEY: "{{ $mapsKey }}"
 {{- end }}
@@ -72,7 +73,8 @@ data:
   MAP_PROVIDER: {{ . | quote }}
 {{- end }}
 {{- if eq (.Values.mapProvider | default "" | toString | lower) "mappls" }}
-{{- $mapplsWebKey := .Values.mapplsWebKey | default "" }}
+{{- $mp := dict }}{{- $_ := include "web.globalSecrets" (list $mp (dict "webKey" .Values.mapplsWebKey) .Values.global (dict "webKey" "mappls.webKey")) }}
+{{- $mapplsWebKey := $mp.webKey | default "" }}
 {{- if and $mapplsWebKey (ne $mapplsWebKey "UPDATE_THIS_VALUE") }}
   MAPPLS_WEB_KEY: {{ $mapplsWebKey | quote }}
 {{- end }}
