@@ -3,6 +3,8 @@ aggregator aggregator_googleMapsApiKey 1
 aggregator aggregator_sessionKey 1
 aggregator apiKeys_signalstackAdmin 1
 aggregator app_sa_role_arn 2
+aggregator aws_accessKeyId 1
+aggregator aws_secretAccessKey 1
 aggregator cloud_storage_region 3
 aggregator keycloak_adminClientSecret 2
 aggregator keycloak_oidcClientSecret 1

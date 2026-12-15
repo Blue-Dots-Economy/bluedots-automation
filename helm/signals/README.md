@@ -1,150 +1,116 @@
-# signals (chart `dpg`)
+# signals
 
-The Signals / signalstack application stack. An umbrella chart of first-party
-subcharts; it connects to the **shared Postgres + Redis owned by
-common-services** (it does **not** bundle its own databases).
+Umbrella Helm chart (chart name `dpg`) for the Signals application. It deploys release `signals` into namespace `signals`. `helm list` shows `dpg` as the chart. It uses the shared Postgres, Redis, Kong ingress and Keycloak from `common-services`. It does not bundle any of them.
 
-> Directory `signals` · chart `name: dpg` · release `signals` · namespace
-> `signals`. When `helm list` shows `dpg`, that's this chart.
+Two subcharts live under `charts/`:
 
-## What it deploys
+| Subchart | Purpose |
+|---|---|
+| `api` | Fastify Signals API, on port 2742. Runs a migrate Job before every install and upgrade. |
+| `ui` | Vite/React UI served by nginx. Serves each host in `global.publicHosts`. |
 
-| Subchart (alias) | What it is |
-|------------------|------------|
-| `api` | Fastify/Node Signals API |
-| `ui` | Vite/React UI behind nginx |
-| `notification-service` | Email/SMS OTP + notifications (gated `notification-service.enabled`) |
-| `search` | Signals search service (gated `search.enabled`) |
-| `search-embeddings` | Embeddings worker for search (gated `search-embeddings.enabled`) |
+`notification-service` and `search` are separate releases with their own charts under `helm/`. The Signals api calls them by service name.
 
-Postgres/Redis credentials are consumed from the generated
-`global-secrets.yaml`; the Postgres/Redis **host** comes from the layered
-values (the shared common-services service, or the RDS endpoint when provisioned).
+## Before you configure
 
-## Prerequisites
+- `common-services` and `keycloak` are deployed (shared Postgres and Redis, Kong, `letsencrypt-prod` issuer, the shared realm).
+- DNS records for every Signals host pointing at the Kong load balancer.
+- The instance folder exists (`deploy/<name>-cluster/`, copied from `deploy/template/`) with `cloud-values.yaml` filled in and `secrets.yaml` generated (`bash generate_secrets.sh`).
+- `<instance>/signals-overrides.yaml` exists (copy it from `deploy/template/`; the deploy stops without it).
+- If an image is private (`imagePullSecret.private: true` in `global-images.yaml`), `ghcr_username` / `ghcr_pat` are set in `secrets.yaml`. The deploy script creates the pull secret.
+- After this deploy, run `scripts/get-signalstack-org-id.sh` from the repo root and set the result as `global.signalstack.actingOrgId` before deploying the aggregator.
 
-- **`common-services` must already be deployed** (shared Postgres + Redis, Kong
-  ingress, `letsencrypt-prod` issuer). Signals attaches to all of them.
-- `kubectl` current-context on the target cluster, `helm` v3.12+.
-- The generated values files exist in the env dir (`global-secrets.yaml`,
-  `global-cloud-values.yaml`) — run `bash install.sh create_tf_resources` first.
-- Only if an image is private (`imagePullSecret.private: true`): the pull secret, from
-  `bash install.sh create_image_pull_secret`.
+## How to configure
 
-## Deploy this chart only
-
-**Recommended — via `install.sh`:**
+Do not edit the chart's `values.yaml` or the subchart `values.yaml` files. Set values in the instance folder, then run from inside `deploy/`:
 
 ```bash
-cd opentofu/aws/<env>          # e.g. opentofu/aws/dev
-bash install.sh deploy_signals
+export INSTANCE_DIR=<name>-cluster
+bash deploy_services.sh deploy_signals
 ```
 
-That runs, from the repo root, exactly:
+The release is installed with these files, in this order (later wins):
 
-```bash
-ENV=opentofu/aws/<env>
-helm upgrade --install signals helm/signals \
-  -n signals --create-namespace \
-  -f helm/global-resources.yaml \
-  -f "$ENV/global-images.yaml" \
-  -f "$ENV/global-values.yaml" \
-  -f "$ENV/global-cloud-values.yaml" \
-  -f "$ENV/global-secrets.yaml" \
-  --wait --timeout 10m
-```
+1. `global-resources.yaml`
+2. `global-images.yaml`
+3. `global-values.yaml`
+4. `signals-overrides.yaml`
+5. `cloud-values.yaml`
+6. `secrets.yaml`
+7. `EXTRA_HELM_ARGS`, for example `EXTRA_HELM_ARGS="--set api.image.tag=<tag>"`.
 
-Verify:
+Before installing, the script puts the app configs (network schemas, consent text, college lists) into the chart. They are fetched or reused as set in the `app_configs` block of `global-values.yaml` (`source: fetch` or `local`).
+
+The api's migrate Job runs as a pre-install and pre-upgrade hook against the shared `dpg` database. It is safe to re-run.
+
+Check the result:
 
 ```bash
 kubectl -n signals get pods,svc,ingress
-# in-cluster smoke test (no DNS needed):
-kubectl -n signals run smoke --rm -i --restart=Never --image=curlimages/curl:8.10.1 -- \
-  -s -o /dev/null -w "signals-api %{http_code}\n" \
-  http://signals-api.signals.svc.cluster.local:2742/
 ```
 
-The `api` subchart runs a migrate Job (hook) against the shared `dpg` database
-once Postgres is reachable — idempotent, so re-deploys are safe.
+## Values to fill in
 
-> **Aggregator depends on signals being up first:** the aggregator's
-> `actingOrgId` only exists after the signals migrate Job seeds the
-> `organization` table. After this deploy, run `./get-signalstack-org-id.sh`
-> from the env dir and set it in the aggregator config.
+### Shared (`global`)
 
-## Configuration
+| Key | Where to set it | What it is | Default |
+|---|---|---|---|
+| `global.publicHosts` | `global-values.yaml` (`_signals_public_hosts`) | Every hostname this release serves. The ui and api ingresses both use it. | `[]` (falls back to `global.publicHost`) |
+| `global.keycloakRealm` | `global-values.yaml` (`_keycloak_realm`) | Realm name. Must match the `keycloak` release and the aggregator. | none; the api fails to render without a realm |
+| `global.keycloak.publicBaseUrl` | `global-values.yaml` | Keycloak's public URL, with `/auth`. Empty uses `https://<aggregator host>/auth`. | `""` |
+| `global.keycloak.internalBaseUrl` | chart default | In-cluster Keycloak address used for keys and admin calls. | `http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth` |
+| `global.cloud.signals.publicHost` | `cloud-values.yaml` | First Signals host. Written by the infra step. The deploy fails if it is empty. | none |
+| `global.cloud.signals.hostBindings`, `.allowedOrigins`, `.network` | `cloud-values.yaml` | Host routing, CORS origins and network. Written by the infra step. | none |
 
-Per-env config is layered from `opentofu/aws/<env>/global-values.yaml` (edit the
-anchors at the top); chart defaults are in `helm/signals/values.yaml`. Key knobs:
+### `api`
 
-| Key | Purpose |
-|-----|---------|
-| `global.publicHosts` | every hostname this release serves (one place to list them) — set via the `_signals_public_hosts` anchor |
-| `ui.hostBindings` | multi-domain `host=network/domain` routing (single-instance multi-domain) — via `_signals_host_bindings` |
-| `api.config.SERVED_DOMAINS` | which `<network>/<domain>` pairs the API serves — via `_signals_served_domains` |
-| `api.config.NETWORK_CONFIG_*` | network schema source (local file mounted from a ConfigMap, or URLs) |
-| `ui.runtimeConfig.*` | browser-side config rendered into `/config.js` at runtime (no rebuild) |
-| `ui.runtimeConfig.VITE_COLLEGE_DATASET` | `ka` \| `up` — which state's college list the reference picker uses, **and** the one dataset the `ui` reference ConfigMap ships — via `_college_dataset` |
-| `ui.reference.enabled` | deliver the college list via ConfigMap (default on). `false` → fall back to the lists baked into the UI image |
-| `networkPolicy.enabled` | opt-in (**default OFF**) Ingress-only NetworkPolicy. You **must** list `aggregator` + `common-services` in `networkPolicy.allowedFromNamespaces`, or you cut the aggregator→signals path and Kong ingress |
+| Key | Where to set it | What it is | Default |
+|---|---|---|---|
+| `api.image.tag` | `global-images.yaml` | Image tag. Keep it in step with `ui`. | none |
+| `api.imagePullSecret.private` | `global-images.yaml` | `true` if the image is private. | `false` |
+| `api.ingress.enabled`, `.className`, `.tlsSecret` | `signals-overrides.yaml` | Serve `/api` through Kong. | `true`, `kong`, `signals-ui-tls` (template) |
+| `api.config.SERVED_DOMAINS` | `global-values.yaml` (`_signals_served_domains`) | The `<network>/<domain>` pairs this instance serves. | `blue_dot/provider,blue_dot/seeker` |
+| `api.schemas.networks`, `.consentNetwork`, `.consentBrand` | `global-values.yaml` (`_network`), `signals-overrides.yaml` | Network schemas and consent copy delivered from `app-configs`. | `[]`, `""`, `""` |
+| `api.config.SELF_SIGNUP_MODE` | `signals-overrides.yaml` | `gated` turns public self-signup off; `allowed` turns it on. | `gated` |
+| `api.config.LOGIN_CHANNELS` | `signals-overrides.yaml` | OTP channels: `email`, `phone` or both. | `phone,email` |
+| `api.config.PEER_AUTH_MODE` | `signals-overrides.yaml` | `enforced` needs the same `INSTANCE_SHARED_SECRET` on peer environments. | `enforced` |
+| `api.config.SUPPORT_EMAIL`, `.CONSENT_SUPPORT_EMAIL` | `global-values.yaml`, `signals-overrides.yaml` | Contact address, and the address put into consent text. | `""` |
+| `api.config.PII_LOCATION_JITTER_MIN_METERS`, `.MAX_METERS` | `signals-overrides.yaml` | Location blur, 50 to 1000. Min must not exceed max. | `100`, `250` |
+| `api.config.MARKERS_MAX_LIMIT` | `signals-overrides.yaml` | Most map listings per request. Keep it above `ui.runtimeConfig.VITE_MAP_MARKER_CAP`. | `25000` |
+| `api.config.GEOCODING_COUNTRY`, `.PHONE_COUNTRIES`, `.MAP_PROVIDER` | `global-values.yaml` | Country, phone codes and map provider, from the matching anchors. | `""` |
 
-All subcharts (including `search`) run **non-root with dropped capabilities** by
-default; the `ui` nginx is the documented root exception.
+### `ui`
 
-### Adding / editing a network
+| Key | Where to set it | What it is | Default |
+|---|---|---|---|
+| `ui.image.tag` | `global-images.yaml` | Image tag. | none |
+| `ui.ingress.enabled`, `.className`, `.tlsSecret`, `.clusterIssuer` | `signals-overrides.yaml` | Serve `/` with a `letsencrypt-prod` certificate. | `true`, `kong`, `signals-ui-tls`, `letsencrypt-prod` (template) |
+| `ui.hostBindings` | `global-values.yaml` (`_signals_host_bindings`) | Maps each host to a `<network>/<domain>` for multi-domain routing, as `host=network/domain;...`. | `""` |
+| `ui.blockedHosts` | `signals-overrides.yaml` | Hosts answered with `ui.blockedHostStatusCode` (default `410`) when retiring a domain. | `[]` |
+| `ui.runtimeConfig.*` | `signals-overrides.yaml`, `global-values.yaml` | Browser settings written to `/config.js` at runtime, no rebuild. | see `charts/ui/values.yaml` |
+| `ui.runtimeConfig.VITE_COLLEGE_DATASET` | `global-values.yaml` (`_college_dataset`) | `ka` or `up`. Also picks the one college list the chart ships. | `ka` |
+| `ui.reference.enabled` | `signals-overrides.yaml` | Deliver the college list from a ConfigMap. `false` uses the lists in the UI image. | `true` |
 
-Network `network.json` schemas are mounted into the `api` pod from a ConfigMap
-(`api` subchart `files/networks/<name>.json`). To add one: drop the JSON file,
-append the name to `api.schemas.networks`, and add its `<network>/<domain>` pairs
-to `SERVED_DOMAINS` / the `NETWORK_CONFIG_*` keys. See the inline comments in
-`values.yaml`. Re-run `bash install.sh deploy_signals` (use
-`kubectl -n signals rollout restart deploy/signals-ui` if a changed ConfigMap
-isn't picked up).
+Only one college list can ship per release: a ConfigMap is capped at 1 MiB, and the two lists together exceed it. The render fails with the byte count if a list outgrows `ui.reference.maxBytes`. To serve larger lists, host them elsewhere and set `ui.runtimeConfig.VITE_REFERENCE_BASE_URL` (that host must allow CORS).
 
-### Changing / adding a college reference list
+### Secrets (`secrets.yaml`)
 
-The UI's college/institute autocomplete fetches `/reference/colleges-<region>.json`
-from its own nginx. Those lists are ConfigMap-delivered (`signals-ui-reference`,
-mounted over `/usr/share/nginx/html/reference/`), so the data changes with a
-values edit + rollout — no UI image rebuild. The source JSON is **fetched fresh
-from canonical signals-dpg on every deploy** by `scripts/fetch-configs.sh` (like
-the network/consent config) and is not committed here.
+These are read from `global.secrets.*`. If the Postgres or Redis password is empty, the shared Secrets `dpg-postgres` and `dpg-redis` are skipped.
 
-- **Switch region:** set `_college_dataset` (`ka` | `up`) in
-  `global-values.yaml`, then `bash install.sh deploy_signals`. That one value
-  drives both what the browser asks for and which file is deployed, so they
-  can't disagree.
-- **Refresh the data:** nothing to do — the list is re-fetched from canonical
-  `signals-dpg apps/ui/public/reference/` on every deploy (gitignored, never
-  vendored), so it can't drift. Pin `SIGNALS_DPG_REF` to a tag/SHA for
-  reproducible deploys.
-- **Add a region:** add `colleges-<code>.json` to canonical
-  `apps/ui/public/reference/` and set `_college_dataset` to `<code>`. A region
-  missing on the fetched ref fails the deploy with the expected path, rather
-  than 404ing in the browser.
+| Key | What it is |
+|---|---|
+| `global.secrets.postgres.signalsPassword` | Password of the `dpg` database login. |
+| `global.secrets.redis.password` | Shared Redis password. |
+| `global.secrets.signals.authSecret`, `.piiKey`, `.instanceSharedSecret` | Signing key, PII key and the secret shared with peer environments. |
+| `global.secrets.apiKeys.signalstackAdmin`, `.signalsSearch`, `.rayaVoiceBot` | Service API keys. Only their hashes reach the database. |
+| `global.secrets.keycloak.signalsApiClientSecret` | The api's Keycloak client secret. It must be the same value the `keycloak` release uses. |
+| `global.secrets.signals.googleMapsApiKey`, `.googleGeocodingApiKey`; `global.secrets.mappls.*` | Map keys, only for the chosen provider. |
 
-**Exactly one dataset ships per release** — and that's a hard limit, not a
-preference. A ConfigMap is a single etcd object capped at **1 MiB**;
-`colleges-up.json` is 1.25 MB pretty-printed, so the template minifies it at
-render (`fromJson | toJson`, lossless here because these files contain only
-strings). Minified: `colleges-ka` ≈ 353 KB, `colleges-up` ≈ 748 KB — either fits
-alone, both together (≈ 1,101 KB) do not. The ConfigMap carries a
-`dpg.bluedots.io/reference-bytes` annotation so you can check headroom without
-decoding it, and the render fails with a byte count if a dataset ever outgrows
-`ui.reference.maxBytes`. Past that ceiling, host the lists off-cluster and point
-`ui.runtimeConfig.VITE_REFERENCE_BASE_URL` at them (that host must send
-permissive CORS headers — the browser fetches it directly).
+After pulling a change that adds a service API key, regenerate `secrets.yaml` before deploying, or the migrate Job fails.
 
-Because the mount covers the whole `reference/` directory, it **shadows** the
-datasets baked into the image: while `ui.reference.enabled` is true, only the
-selected region is reachable. That's intended — a release serves one region.
+### Network policy (`networkPolicy`)
 
-## Uninstall
-
-```bash
-cd opentofu/aws/<env>
-bash install.sh destroy_signals      # helm uninstall + delete the signals namespace
-```
-
-Signals owns no PVCs (data lives in the shared common-services Postgres/Redis),
-so this does not destroy application data.
+| Key | What it is | Default |
+|---|---|---|
+| `networkPolicy.enabled` | Ingress-only policy for the Signals pods. | `false` |
+| `networkPolicy.allowedFromNamespaces` | Keep `aggregator` and `common-services` listed, or you cut the aggregator and the Kong ingress off from Signals. | `common-services`, `monitoring`, `aggregator`, `bd-discover` |
