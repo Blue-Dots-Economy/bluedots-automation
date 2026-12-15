@@ -65,7 +65,7 @@ data:
   KC_SPI_OTP_EMAIL__PROVIDER: "http"
   {{- end }}
   {{- if or (eq .Values.smsProvider "http") (eq $emailProvider "http") }}
-  SMS_HTTP_URL: "{{ .Values.smsHttp.url | default (printf "http://%s-notification-service.%s.svc.cluster.local:3000/v1/notify" (coalesce .Values.global.signalsRelease .Values.signalsRelease) (coalesce .Values.global.signalsNamespace .Values.signalsNamespace)) }}"
+  SMS_HTTP_URL: "{{ .Values.smsHttp.url | default (printf "http://%s.%s.svc.cluster.local:3000/v1/notify" (coalesce .Values.global.notificationRelease .Values.notificationRelease) (coalesce .Values.global.notificationNamespace .Values.notificationNamespace)) }}"
   SMS_HTTP_TEMPLATE_ID: "{{ .Values.smsHttp.templateId }}"
   SMS_HTTP_OTP_VAR_NAME: "{{ .Values.smsHttp.otpVarName }}"
   SMS_HTTP_KEY_ID: "{{ .Values.smsHttp.keyId }}"
