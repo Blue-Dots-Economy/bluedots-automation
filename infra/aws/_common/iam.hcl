@@ -40,7 +40,7 @@ inputs = {
   oidc_provider_arn      = dependency.eks.outputs.oidc_provider_arn
   oidc_provider          = dependency.eks.outputs.oidc_provider
   storage_bucket_public  = dependency.storage.outputs.storage_bucket_public
-  storage_bucket_private = dependency.storage.outputs.storage_bucket_private
+  storage_bucket_private = try(dependency.storage.outputs.storage_bucket_private, "")
   # Subjects allowed to assume the single app_sa role.
   service_account_subjects = try(local.infra.aws.service_account_subjects, [
     "system:serviceaccount:app:app-sa"
