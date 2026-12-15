@@ -38,7 +38,7 @@ data:
   {{- if .Values.postgres.enabled }}
   {{- $pgHost := include "dpg-notification-service.postgresHost" . }}
   {{- if not $pgHost }}
-  {{- fail "notification-service: postgres.enabled but postgres.host is empty. Set it (opentofu writes it to global-cloud-values.yaml) or disable postgres." }}
+  {{- fail "notification-service: postgres.enabled but postgres.host is empty. Set it (global.cloud.postgres.host in cloud-values.yaml) or disable postgres." }}
   {{- end }}
   DATABASE_HOST: {{ $pgHost | quote }}
   DATABASE_PORT: {{ .Values.postgres.port | quote }}

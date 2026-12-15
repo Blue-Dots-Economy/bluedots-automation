@@ -12,10 +12,10 @@
 
 set -uo pipefail
 
-# Default resolves against the REPO, not the caller's CWD. install.sh invokes this
+# Default resolves against the REPO, not the caller's CWD. deploy_services.sh invokes this
 # as `bash "$REPO_ROOT/scripts/assert-realm.sh"` without cd-ing there, and it is
-# documented to be run from opentofu/aws/<env>/ — so a CWD-relative default made
-# `install.sh lint` fail its last step with "realm file not found" in every
+# documented to be run from deploy/<instance>/ — so a CWD-relative default made
+# `deploy_services.sh lint` fail its last step with "realm file not found" in every
 # environment, while the same command passed from the repo root. An explicit path
 # argument still wins.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

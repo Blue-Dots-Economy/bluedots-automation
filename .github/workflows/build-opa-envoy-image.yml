@@ -18,7 +18,7 @@ name: Build OPA Envoy image
 
 on:
   # Release tags — a release cut rebuilds this image and tags it with the release
-  # tag, so opentofu/aws/<env>/global-images.yaml can name the release instead of
+  # tag, so deploy/<instance>/global-images.yaml can name the release instead of
   # a commit SHA (Blue-Dots-Economy/bluedots-automation#146). Two schemes:
   #   v*.*.*      semver releases   e.g. v1.2.0
   #   20*-s*-rc*  sprint release    e.g. 202608-s1-rc1

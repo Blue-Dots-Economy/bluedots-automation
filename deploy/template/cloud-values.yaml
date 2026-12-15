@@ -1,0 +1,19 @@
+# Cloud values for this instance. deploy/provision_infra.sh writes this file when we create the infra;
+# when the infra already exists (provisioned by someone else), fill it in by hand.
+global:
+  s3:
+    region: ""          # region of the app bucket
+    bucket: ""          # app bucket (bulk uploads, campaign exports)
+    forcePathStyle: false
+  database:
+    host: "common-services-postgresql.common-services.svc.cluster.local"  # campaign-manager DB; the managed Postgres host when used
+  cloud:
+    iam:
+      appRoleArn: ""    # IAM role for aggregator api/worker and s3-export (S3 + SES); remove the key off AWS
+    # postgres:
+    #   host: ""        # managed Postgres host; leave out for in-cluster Postgres
+    signals:
+      publicHost: ""    # first host in global-values signals_public_hosts
+      hostBindings: ""  # same as global-values signals_host_bindings
+      allowedOrigins: "http://localhost:8080,http://127.0.0.1:8080,https://<each signals host>"
+      network: ""       # same as global-values network

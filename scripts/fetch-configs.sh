@@ -79,7 +79,7 @@ assert_aggregator_consent() {
 normalize_support_email() {
   local lit
   for lit in support@onest.network hello@bluedotseconomy.org; do
-    sed -i "s/${lit//./\\.}/__SUPPORT_EMAIL__/g" "$1"
+    sed "s/${lit//./\\.}/__SUPPORT_EMAIL__/g" "$1" > "$1.tmp" && mv -f "$1.tmp" "$1"
   done
 }
 

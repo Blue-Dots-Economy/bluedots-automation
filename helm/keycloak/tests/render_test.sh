@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 UMBRELLA=".."
-TPL="../../../opentofu/aws/template"
+TPL="../../../deploy/template"
 NS_URL='http://notification-service.bd-notifications.svc.cluster.local:3000/v1/notify'
 fail() { echo "FAIL: $*" >&2; exit 1; }
 # Chart defaults only (smsProvider: log, otpEmailProvider: smtp).
@@ -101,7 +101,7 @@ grep -q 'signing secret' <<<"$err" || fail "blank-secret failure does not name t
 # The generated secrets file, layered the way a deploy layers it, carries
 # sms_http_secret into the keycloak release's root secrets: block. Placeholders
 # are filled; sms_http_secret gets a value of its own.
-TFPL=../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl
+TFPL=../../../infra/aws/modules/output-file/global-secrets.yaml.tfpl
 secrets_values="$(mktemp)"
 trap 'rm -f "$secrets_values"' EXIT
 sed -E -e 's/\$\{jsonencode\(sms_http_secret\)\}/"rt-tfpl-sign"/g' \

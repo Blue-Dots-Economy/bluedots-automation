@@ -12,7 +12,7 @@
 # postgres-pgvector image next to it.
 #
 # TAGS: unlike the postgres image (sha-only), this one also gets a branch tag,
-# because opentofu/aws/<env>/global-images.yaml pins `keycloak.image.tag` by
+# because deploy/<instance>/global-images.yaml pins `keycloak.image.tag` by
 # branch name (e.g. "develop"). Dropping that would silently break every
 # environment's image resolution. Tags produced:
 #   <branch>            e.g. develop, unified-keycloak
@@ -28,7 +28,7 @@ name: Build Keycloak image
 
 on:
   # Release tags — a release cut rebuilds this image and tags it with the release
-  # tag, so opentofu/aws/<env>/global-images.yaml can name the release instead of
+  # tag, so deploy/<instance>/global-images.yaml can name the release instead of
   # a commit SHA (Blue-Dots-Economy/bluedots-automation#146). Two schemes:
   #   v*.*.*      semver releases   e.g. v1.2.0
   #   20*-s*-rc*  sprint release    e.g. 202608-s1-rc1
@@ -223,7 +223,7 @@ jobs:
             echo "${TAGS}"
             echo '```'
             echo
-            echo "Pin one of these in \`opentofu/aws/<env>/global-images.yaml\` → \`keycloak.image.tag\`."
+            echo "Pin one of these in \`deploy/<instance>/global-images.yaml\` → \`keycloak.image.tag\`."
           } >> "$GITHUB_STEP_SUMMARY"
         env:
           DIGEST: ${{ steps.build.outputs.digest }}

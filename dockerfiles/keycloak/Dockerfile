@@ -50,7 +50,7 @@
 #     -t ghcr.io/blue-dots-economy/keycloak-server:local dockerfiles/keycloak
 #
 # Normally built by .github/workflows/build-keycloak-image.yml (manual dispatch)
-# and consumed via the per-env opentofu/aws/<env>/global-images.yaml
+# and consumed via the per-env deploy/<instance>/global-images.yaml
 # `keycloak.image` override.
 #
 # BUMPING THE OTP JAR: see providers/README.md.

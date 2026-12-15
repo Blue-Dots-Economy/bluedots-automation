@@ -51,7 +51,7 @@ grep -q 'EMAIL_FROM_NAME: "Blue Dots"' <<<"$out" || fail "EMAIL_FROM_NAME not re
 
 # the umbrella wires the sender from the cluster's SMTP anchors, and a cluster
 # values file layered later can give NS its own From name (e.g. "UP SDM")
-TPL="../../../opentofu/aws/template"
+TPL="../../../deploy/template"
 nsrel() {
   helm template notification-service .. --namespace bd-notifications -f ../../global-resources.yaml \
     -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/notification-service-overrides.yaml" \
@@ -108,7 +108,7 @@ signals() {
 }
 # The generated secrets file, placeholders filled, layered the way a deploy
 # layers it; signals_notification_secret gets a value of its own.
-TFPL=../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl
+TFPL=../../../infra/aws/modules/output-file/global-secrets.yaml.tfpl
 secrets_values="$(mktemp)"
 sed -E -e 's/\$\{jsonencode\(signals_notification_secret\)\}/"rt-ns-secret"/g' \
   -e 's/\$\{jsonencode\(sms_http_secret\)\}/"rt-kc-sign"/g' -e 's/\$\{jsonencode\(ns_admin_secret\)\}/"rt-ns-admin"/g' \
@@ -149,9 +149,9 @@ grep -q 'dpgApiClientSecret: ${jsonencode(signals_notification_secret)}' "$TFPL"
 # msg91_template_id -> SMS_LOGIN_OTP_TEMPLATE_ID: NS publishes login_otp from it
 # once and never re-reads it, so the placeholder must never reach the ConfigMap.
 grep -q 'templateId: ${jsonencode(msg91_template_id)}' "$TFPL" || fail "tfpl no longer feeds msg91.templateId (NS SMS_LOGIN_OTP_TEMPLATE_ID) from msg91_template_id"
-grep -Eq 'msg91_template_id_raw += try\(local\.manual_secrets\.msg91_template_id, ""\)' ../../../opentofu/aws/_common/output-file.hcl \
+grep -Eq 'msg91_template_id_raw += try\(local\.manual_secrets\.msg91_template_id, ""\)' ../../../infra/aws/_common/output-file.hcl \
   || fail "output-file msg91_template_id must default to \"\""
-grep -q 'msg91_template_id_raw == "UPDATE_THIS_VALUE" ? ""' ../../../opentofu/aws/_common/output-file.hcl \
+grep -q 'msg91_template_id_raw == "UPDATE_THIS_VALUE" ? ""' ../../../infra/aws/_common/output-file.hcl \
   || fail "output-file must render a leftover UPDATE_THIS_VALUE msg91_template_id as \"\""
 out="$(render --set config.SMS_LOGIN_OTP_TEMPLATE_ID=UPDATE_THIS_VALUE)"
 grep -q 'SMS_LOGIN_OTP_TEMPLATE_ID' <<<"$out" && fail "placeholder SMS_LOGIN_OTP_TEMPLATE_ID reached the ConfigMap"
@@ -162,10 +162,10 @@ grep -q 'SMS_LOGIN_OTP_TEMPLATE_ID: "flow-123"' <<<"$out" || fail "a real SMS_LO
 # Part A keeps dpg-api-client so old Signals pods keep delivering mid-rollout (F4-1)
 ns="$(nsrel --show-only charts/notification-service/templates/internal-secret.yaml)"
 grep -q 'dpg-api-client' <<<"$ns" || fail "Part A must keep dpg-api-client in internal-secrets"
-grep -q 'dpgApiClientSecret:' ../../../opentofu/aws/modules/output-file/global-secrets.yaml.tfpl \
+grep -q 'dpgApiClientSecret:' ../../../infra/aws/modules/output-file/global-secrets.yaml.tfpl \
   || fail "Part A must keep dpg-api-client in the generated internal-secrets"
 # Pinnacle event templates: nothing without rows; ConfigMap + env + mount with them.
-ex="../../../opentofu/aws/template/pinnacle-templates.example.yaml"
+ex="../../../deploy/template/pinnacle-templates.example.yaml"
 out="$(render)"
 grep -q 'PINNACLE_TEMPLATES_FILE\|pinnacle-templates' <<<"$out" && fail "pinnacle templates rendered without rows"
 out="$(render -f <(sed 's/^notification-service://; s/^  //' "$ex"))"
