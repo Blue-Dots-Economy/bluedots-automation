@@ -553,13 +553,10 @@ function deploy_signals() {
 function deploy_search() {
     echo -e "\nDeploying search"
     use_app_configs
-    helm upgrade --install "$SEARCH_REL" "$SEARCH_DIR" \
-        -n "$SEARCH_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" \
-        -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" ${OV_SEARCH:+-f "$OV_SEARCH"} \
-        -f "$GLOBAL_CLOUD_VALUES" \
-        -f "$GLOBAL_SECRETS" \
+    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SEARCH:+-f "$OV_SEARCH"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS")
+    # A pod in this release pulls a private image: its namespace needs the pull secret.
+    if helm template "$SEARCH_REL" "$SEARCH_DIR" -n "$SEARCH_NS" "${args[@]}" $EXTRA_HELM_ARGS | grep -q '^ *imagePullSecrets:'; then create_image_pull_secret "" "" "$SEARCH_NS"; fi
+    helm upgrade --install "$SEARCH_REL" "$SEARCH_DIR" -n "$SEARCH_NS" --create-namespace "${args[@]}" \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
 }
