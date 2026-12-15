@@ -16,6 +16,7 @@ import {
   publishAction,
   validateTag,
   resolveBase,
+  docsBase,
   releaseBranch,
   previousVersionTag,
   releaseBody,
@@ -288,4 +289,17 @@ test('docsPrBody lists components and the publishing checklist', () => {
   assert.ok(body.includes('- [ ] `pnpm build` passes locally (the docs CI does not build PRs); `pnpm check:links` and `pnpm check:style` report nothing new under `src/releases/`.'));
   assert.ok(/- \[ \] .*[Mm]erge/.test(body));
   assert.ok(docsPrBody({ tag: 't', components: [] }).includes('None yet.'));
+});
+
+test('docsBase follows the tag: candidates to develop, releases and hotfixes to main', () => {
+  assert.equal(docsBase('202612-s1-rc1', ''), 'develop');
+  assert.equal(docsBase('202612-s1', ''), 'main');
+  assert.equal(docsBase('202612-s1.1', ''), 'main');
+  assert.equal(docsBase('v1.2.3', ''), 'main');
+});
+
+test('docsBase uses an explicit input over the tag and rejects a bad branch name', () => {
+  assert.equal(docsBase('202612-s1-rc1', 'main'), 'main');
+  assert.equal(docsBase('202612-s1', 'develop'), 'develop');
+  assert.throws(() => docsBase('202612-s1-rc1', 'bad branch'), /not a valid branch name/);
 });

@@ -100,8 +100,9 @@ allowed (signals not deployed) — render-realm.sh warns and keeps the fallback.
 
 {{- define "keycloak.image" -}}
 {{- $tag := default .Chart.AppVersion .Values.image.tag -}}
-{{- if .Values.global.imageRegistry -}}
-{{ .Values.global.imageRegistry }}/{{ .Values.image.repository }}:{{ $tag }}
+{{- $registry := coalesce .Values.global.imageRegistry .Values.imageRegistry -}}
+{{- if $registry -}}
+{{ $registry }}/{{ .Values.image.repository }}:{{ $tag }}
 {{- else -}}
 {{ .Values.image.repository }}:{{ $tag }}
 {{- end -}}
@@ -124,12 +125,15 @@ allowed (signals not deployed) — render-realm.sh warns and keeps the fallback.
 {{ .Values.global.publicProtocol }}://{{ .Values.global.publicHost }}
 {{- end -}}
 
+{{/* Pull secret for this image, only when imagePullSecret.private is true; old list keys fail the render. */}}
 {{- define "keycloak.imagePullSecrets" -}}
-{{- with .Values.global.imagePullSecrets }}
-imagePullSecrets:
-{{- range . }}
-  - name: {{ . }}
+{{- if or .Values.imagePullSecrets (.Values.global | default dict).imagePullSecrets }}
+{{- fail "imagePullSecrets lists are no longer read: set <image>.imagePullSecret.private: true in global-images.yaml and use the current deploy_services.sh" }}
 {{- end }}
+{{- $ps := .Values.imagePullSecret | default dict }}
+{{- if eq (toString $ps.private) "true" }}
+imagePullSecrets:
+  - name: {{ required "imagePullSecret.name is required when imagePullSecret.private is true" $ps.name }}
 {{- end }}
 {{- end -}}
 
@@ -141,4 +145,24 @@ imagePullSecrets:
 {{- fail (printf "phoneCountries must start with a two-letter country, e.g. IN:+91 (got %q)" $first) -}}
 {{- end -}}
 {{- $iso -}}
+{{- end -}}
+
+{{/* globalSecrets (list out src global map): out = src, then each "key: group.name" in map taken from global.secrets.group.name when set. */}}
+{{- define "keycloak.globalSecrets" -}}
+{{- $out := index . 0 -}}
+{{- range $k, $v := (index . 1 | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
+{{- $g := (index . 2 | default dict).secrets | default dict -}}
+{{- if not (kindIs "map" $g) }}{{ fail "global.secrets must be a map of groups (global.secrets.<group>.<key>)" }}{{ end -}}
+{{- range $k, $p := index . 3 }}
+{{- $grp := get $g (first (splitList "." $p)) | default dict }}
+{{- if not (kindIs "map" $grp) }}{{ fail (printf "global.secrets.%s must be a map of keys" (first (splitList "." $p))) }}{{ end }}
+{{- $gv := get $grp (last (splitList "." $p)) }}{{ if and $gv (ne (toString $gv) "UPDATE_THIS_VALUE") }}{{ $_ := set $out $k $gv }}{{ end }}
+{{- end -}}
+{{- end -}}
+
+{{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}
+{{- define "keycloak.cloudCheck" -}}
+{{- $c := (.Values.global | default dict).cloud | default dict -}}
+{{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
+{{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}

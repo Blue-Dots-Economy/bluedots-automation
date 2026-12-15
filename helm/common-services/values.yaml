@@ -9,8 +9,7 @@
 # bytes and digests are upstream's, unchanged. They do not point at dhi.io
 # because that registry refuses anonymous pulls, and these are third-party
 # charts: the kubelet does the pull itself, so a direct reference would need a
-# dhi.io credential in every namespace (and install.sh's IMAGES_PUBLIC=true
-# default actively CLEARS pull secrets). The mirror is public, so the pull stays
+# dhi.io credential in every namespace. The mirror is public, so the pull stays
 # anonymous and the credential count stays at zero.
 #
 # Mirrored by .github/workflows/mirror-dhi-images.yml from the list in
@@ -350,6 +349,7 @@ credentials:
   # bootstrap Job (creates/syncs the role) AND by the keycloak release's Secret —
   # generate it ONCE in global-secrets.yaml and reference it from both.
   keycloakPassword: ""  # KEYCLOAK_PG_PW
+  notificationPassword: ""  # NOTIFICATION_PG_PW — filled by generate_secrets.sh
   redisPassword: ""  # REDIS_PW
 
 # -----------------------------------------------------------------------------
@@ -417,6 +417,12 @@ postgresBootstrap:
     - name: keycloak
       owner: keycloak
       extensions: []
+    # notification-service (Stage 1 persistence). pg_partman is NOT listed under
+    # `extensions`: it must live in its own `partman` schema with grants to the
+    # app role, which notificationRole below handles.
+    - name: notification
+      owner: notification
+      extensions: []
   # Login role for the shared Keycloak (helm/keycloak release). Disable only if an
   # environment deliberately keeps Keycloak on the `aggregator` role.
   keycloakRole:
@@ -435,6 +441,15 @@ postgresBootstrap:
     enabled: true
     name: aggregator_export_ro
     database: aggregator
+  # Login role for notification-service, plus pg_partman in schema `partman` on
+  # the `notification` database. pg_partman needs the master to create; the app
+  # role then needs rights on partman's config tables and functions to register
+  # and maintain its partitioned tables (partition maintenance is driven by NS,
+  # so no pg_partman background worker / shared_preload_libraries is required).
+  notificationRole:
+    enabled: true
+    name: notification
+    database: notification
 
 # -----------------------------------------------------------------------------
 # Bitnami Postgres subchart — single shared instance, multi-tenant.
@@ -442,9 +457,8 @@ postgresBootstrap:
 # Bootstrap:
 #   - `postgres` superuser created by Bitnami initdb using postgresPassword
 #   - `auth.username/database` adds the `aggregator` user + DB out of the box
-#   - 00-bootstrap.sh creates the `dpg` user, the `dpg` + `keycloak`
-#     databases, and the pgcrypto/cube/earthdistance/vector/postgis extensions
-#     for `dpg` (fresh installs only; see dbExtensions for the catch-up hook)
+#   - 00-bootstrap.sh creates the `dpg` user + database and its extensions (fresh installs only);
+#     the postgres-bootstrap Job creates the keycloak + read-only roles and the keycloak DB
 # -----------------------------------------------------------------------------
 # Ensure required extensions exist in the dpg DB on every deploy (post-install/
 # post-upgrade hook). initdb.scripts below only run on a fresh PGDATA, so a
@@ -466,9 +480,7 @@ dbExtensions:
     - postgis
 
 postgresql:
-  # DISABLED — Postgres migrated to AWS RDS (managed). Block kept for reference /
-  # rollback; the bootstrap Job (above) now owns role/database/extension creation.
-  enabled: false
+  enabled: true  # in-cluster Postgres; an instance on a managed database (RDS) sets false in common-services-overrides.yaml
   image:
     registry: docker.io
     repository: bitnamilegacy/postgresql
@@ -506,7 +518,6 @@ postgresql:
           export PGPASSWORD="${POSTGRES_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD}}"
           psql -v ON_ERROR_STOP=1 --username postgres -d postgres <<-SQL
             CREATE USER dpg WITH PASSWORD '${DPG_PG_PASSWORD}';
-            CREATE DATABASE keycloak OWNER aggregator;
             CREATE DATABASE dpg OWNER dpg;
           SQL
           psql -v ON_ERROR_STOP=1 --username postgres -d dpg <<-SQL
@@ -568,7 +579,7 @@ redis:
     # instance fails writes loudly instead. Requires every producer to bound
     # its own keys: the Signals item-events stream is trimmed via XADD MAXLEN
     # (INGEST_STREAM_MAXLEN). Keep maxmemory below the container memory limit
-    # in helm/global-resources.yaml (currently 1Gi) to leave headroom.
+    # in deploy/<instance>/global-resources.yaml (currently 1Gi) to leave headroom.
     maxmemory-policy noeviction
   master:
     persistence:
@@ -618,7 +629,7 @@ metrics-server:
 # between the tofu node_count_min/max via ASG auto-discovery. DEFAULT OFF: enable
 # per environment once the IRSA role ARN (eks module output
 # cluster_autoscaler_role_arn) + clusterName are wired in via the generated
-# global-cloud-values.yaml, and after an `install.sh dry_run` against the cluster.
+# cloud-values.yaml, and after an `deploy_services.sh dry_run` against the cluster.
 clusterAutoscaler:
   enabled: false
   image:
@@ -627,7 +638,7 @@ clusterAutoscaler:
     # cluster. Cluster is k8s 1.35 (_eks_cluster_version anchor) → CA v1.35.x.
     tag: v1.35.0
     pullPolicy: IfNotPresent
-  # Filled from the eks module via global-cloud-values.yaml at deploy time.
+  # Filled from the eks module via cloud-values.yaml at deploy time.
   clusterName: ""
   awsRegion: ap-south-1
   serviceAccount:

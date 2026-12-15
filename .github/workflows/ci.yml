@@ -5,13 +5,14 @@ name: CI
 # credentials are used — `helm lint`/`template` render locally and `tofu
 # validate` runs with `-backend=false` (no S3 backend, no AWS calls).
 #
-# Path-filtered to helm/opentofu changes so unrelated PRs don't pay for it.
+# Path-filtered to helm/infra/deploy changes so unrelated PRs don't pay for it.
 on:
   pull_request:
     branches: [develop, main, feature]
     paths:
       - 'helm/**'
-      - 'opentofu/**'
+      - 'infra/**'
+      - 'deploy/**'
       - 'scripts/**'
       - '.github/workflows/ci.yml'
       - '.github/dhi-mirror-images.txt'
@@ -20,7 +21,8 @@ on:
     branches: [develop, main]
     paths:
       - 'helm/**'
-      - 'opentofu/**'
+      - 'infra/**'
+      - 'deploy/**'
       - 'scripts/**'
       - '.github/workflows/ci.yml'
       - '.github/dhi-mirror-images.txt'
@@ -50,14 +52,54 @@ jobs:
         # property that is completely invisible in a working deployment.
         run: bash scripts/assert-realm.sh
 
+      - name: assert private images get the pull secret
+        run: bash scripts/assert-pull-secret.sh
+
+      - name: image pull secret function (fake kubectl)
+        run: bash scripts/test-image-pull-secret.sh
+
+      - name: generated secrets and cloud values reach the charts
+        run: bash scripts/assert-generated-values.sh
+
+      - name: overrides files drive the rendered charts
+        run: bash scripts/assert-overrides.sh
+
+      - name: shell scripts (syntax, invariants, secrets generator)
+        run: |
+          set -euo pipefail
+          for f in deploy/*.sh scripts/*.sh; do bash -n "$f"; done
+          bash scripts/assert-shell.sh
+          # generate_secrets.sh must fill every generated key in the template (it exits 1 on a missing key), and a re-run must change nothing.
+          inst="$RUNNER_TEMP/instance"; mkdir -p "$inst"; cp deploy/template/global-values.yaml "$inst/"
+          INSTANCE_DIR="$inst" bash deploy/generate_secrets.sh >/dev/null
+          python3 - "$inst/secrets.yaml" deploy/generate_secrets.sh <<'PY'
+          import re, sys, yaml
+          d = yaml.safe_load(open(sys.argv[1]))
+          for p in re.findall(r"^((?:global|prometheus)\.[\w.]+) \w+:\d+$", open(sys.argv[2]).read(), re.M):
+              v = d
+              for k in p.split("."): v = v[k]
+              if not v: sys.exit(f"::error::generate_secrets.sh left {p} empty")
+          PY
+          out=$(INSTANCE_DIR="$inst" bash deploy/generate_secrets.sh); grep -q 'Nothing to fill' <<<"$out"
+
+      - name: search schemas ConfigMap (rendered from a placeholder network file)
+        run: |
+          set -euo pipefail
+          mkdir -p helm/search/charts/search/files/networks
+          echo '{"url": "__PUBLIC_API_URL__"}' > helm/search/charts/search/files/networks/ci_smoke.json
+          helm template search helm/search -f deploy/template/global-resources.yaml \
+            --set global.network=ci_smoke --set global.publicHost=ci.example.com \
+            --set global.keycloakRealm=ci-smoke --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
+            | grep -q 'ci_smoke.json'
+
       - name: helm lint (all charts)
         run: |
-          for chart in monitoring common-services keycloak signals aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export; do
             echo "::group::helm lint $chart"
             # The aggregator chart guards its mandatory secrets (renders fail on
             # `change-me`/empty defaults); skip that block for the static check
             # with a placeholder existingSecret — real deploys validate real
-            # values from global-secrets.yaml.
+            # values from secrets.yaml.
             case "$chart" in
               aggregator)
                 helm lint "helm/$chart" --set global.existingSecret=ci-smoke
@@ -79,10 +121,10 @@ jobs:
       - name: helm template (render smoke test)
         run: |
           # `signals` is intentionally excluded: its api subchart renders network
-          # schema files that install.sh fetches at deploy time
+          # schema files that deploy_services.sh fetches at deploy time
           # (fetch_signals_configs) and are not committed, so a bare `helm
           # template` fails on the missing files. `helm lint` above still covers it.
-          for chart in monitoring common-services keycloak aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak notification-service search aggregator campaign-manager s3-export; do
             echo "::group::helm template $chart"
             # aggregator: bypass the mandatory-secret guard + the fetched-config
             # requirement (see helm lint step). web.reference.enabled=false does
@@ -90,19 +132,23 @@ jobs:
             # deploy time and never commits — exactly like signals' ui.
             case "$chart" in
               aggregator)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/aggregator-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.networkConfigDelivery=false \
                   --set web.reference.enabled=false >/dev/null
                 ;;
               keycloak)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/keycloak-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.keycloakRealm=ci-smoke >/dev/null
                 ;;
               campaign-manager)
                 # Off by default; turn every subchart on with placeholder required values.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   --set global.enabled=true \
                   --set raya-sync.enabled=true --set platform-sync.enabled=true \
                   --set app.image.tag=ci-smoke --set raya-sync.image.tag=ci-smoke \
@@ -111,10 +157,23 @@ jobs:
                   --set global.database.password=ci-smoke \
                   --set app.database.admin.password=ci-smoke >/dev/null
                 ;;
+              notification-service)
+                # EMAIL_FROM_ADDRESS comes from the template's SMTP anchors; the RDS host is a placeholder.
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-values.yaml \
+                  --set notification-service.postgres.host=ci-smoke.invalid >/dev/null
+                ;;
+              search)
+                # Network schemas are copied in at deploy time; point at a placeholder ConfigMap instead.
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  --set global.keycloakRealm=ci-smoke \
+                  --set search.networkSchemasConfigMap=ci-smoke \
+                  --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke >/dev/null
+                ;;
               s3-export)
                 helm template "$chart" "helm/$chart" \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
                   --set s3-export.enabled=true \
                   --set 's3-export.instances[0].id=ci-smoke' \
                   --set global.s3.bucket=ci-smoke \
@@ -122,7 +181,7 @@ jobs:
                   --set s3-export.aggDatabaseUrl=postgresql://ci-smoke >/dev/null
                 ;;
               *)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml >/dev/null
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml >/dev/null
                 ;;
             esac
             echo "::endgroup::"
@@ -135,13 +194,19 @@ jobs:
       - name: promtool — alert rule unit tests
         run: |
           set -euo pipefail
-          for suite in helm/monitoring/tests helm/signals/tests; do
+          for suite in helm/monitoring/tests helm/notification-service/tests; do
             echo "::group::promtool $suite"
             bash "$suite/run.sh"
             echo "::endgroup::"
           done
 
-      # Renders all 5 charts once, shared by both drift checks below. Layers
+      - name: render assertions (notification-service, keycloak)
+        run: |
+          set -euo pipefail
+          bash helm/notification-service/tests/render_test.sh
+          bash helm/keycloak/tests/render_test.sh
+
+      # Renders the app charts once, shared by both drift checks below. Layers
       # the template env's own committed global-images.yaml/global-values.yaml
       # (non-secret, no cluster needed) rather than chart defaults only:
       # flag-gated components (postgresBootstrap, rdsRelay, clusterAutoscaler)
@@ -155,18 +220,20 @@ jobs:
         run: |
           set -euo pipefail
           : > /tmp/all-rendered.yaml
-          for chart in monitoring common-services signals aggregator keycloak; do
+          for chart in monitoring common-services keycloak notification-service signals search aggregator; do
             echo "::group::render $chart"
             case "$chart" in
               common-services)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/common-services-overrides.yaml \
                   --set postgresql.enabled=true \
                   --set postgresBootstrap.enabled=true \
                   --set rdsRelay.enabled=true \
                   --set postgres.host=ci-smoke.invalid \
                   --set credentials.postgresAdminPassword=ci-smoke \
+                  --set credentials.notificationPassword=ci-smoke \
                   --set clusterAutoscaler.enabled=true \
                   --set clusterAutoscaler.clusterName=ci-smoke \
                   --set clusterAutoscaler.awsRegion=ap-south-1 \
@@ -181,15 +248,30 @@ jobs:
                 # ConfigMap block that would otherwise `fail()` on the first
                 # missing file; ui.reference.enabled=false does the same for
                 # the reference datasets. Neither flag hides an app image.
-                # The search client secret comes from the generated
-                # global-secrets.yaml at deploy time; a placeholder lets the
-                # geocode env render instead of hitting the chart's fail().
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/signals-overrides.yaml \
                   --set-json 'api.schemas.networks=[]' \
                   --set ui.reference.enabled=false \
+                  >> /tmp/all-rendered.yaml
+                ;;
+              search)
+                # Schemas are copied in at deploy time and the client secret is generated; placeholders for both.
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  --set search.networkSchemasConfigMap=ci-smoke \
                   --set search.secrets.data.KEYCLOAK_CLIENT_SECRET=ci-smoke \
+                  >> /tmp/all-rendered.yaml
+                ;;
+              notification-service)
+                # The postgres host gets an inert placeholder.
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/notification-service-overrides.yaml \
+                  --set notification-service.postgres.host=ci-smoke.invalid \
                   >> /tmp/all-rendered.yaml
                 ;;
               aggregator)
@@ -199,9 +281,10 @@ jobs:
                 # rbac.mode=log renders the api's OPA and Envoy sidecars, which
                 # the template's default (off) leaves out, so their images are
                 # checked too.
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/aggregator-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.networkConfigDelivery=false \
                   --set web.reference.enabled=false \
@@ -209,20 +292,50 @@ jobs:
                   >> /tmp/all-rendered.yaml
                 ;;
               keycloak)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
-                  -f opentofu/aws/template/global-images.yaml \
-                  -f opentofu/aws/template/global-values.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/keycloak-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.keycloakRealm=ci-smoke \
                   >> /tmp/all-rendered.yaml
                 ;;
+              monitoring)
+                helm template "$chart" "helm/$chart" -f deploy/template/global-values.yaml \
+                  -f deploy/template/monitoring-overrides.yaml \
+                  >> /tmp/all-rendered.yaml
+                ;;
               *)
-                helm template "$chart" "helm/$chart" -f helm/global-resources.yaml \
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   >> /tmp/all-rendered.yaml
                 ;;
             esac
             echo "::endgroup::"
           done
+
+      # An empty notification-service role password must fail the render, not
+      # reach `ALTER ROLE notification WITH PASSWORD ''` (which clears it and
+      # succeeds). Guards the `required` in postgres-bootstrap-job.yaml.
+      - name: postgres bootstrap refuses an empty notification password
+        run: |
+          set -uo pipefail
+          if helm template common-services helm/common-services -f deploy/template/global-resources.yaml \
+              --set postgresBootstrap.enabled=true \
+              --set postgres.host=ci-smoke.invalid \
+              --set credentials.postgresAdminPassword=ci-smoke \
+              --show-only templates/postgres-bootstrap-job.yaml >/dev/null 2>/tmp/ns-pw.err; then
+            echo "::error::bootstrap Job rendered without credentials.notificationPassword"
+            exit 1
+          fi
+          grep -q 'credentials.notificationPassword is required' /tmp/ns-pw.err
+          # ...and a cluster that opts out of the role still renders.
+          helm template common-services helm/common-services -f deploy/template/global-resources.yaml \
+            --set postgresBootstrap.enabled=true \
+            --set postgres.host=ci-smoke.invalid \
+            --set credentials.postgresAdminPassword=ci-smoke \
+            --set postgresBootstrap.notificationRole.enabled=false \
+            --show-only templates/postgres-bootstrap-job.yaml >/dev/null
+          echo "OK"
 
       # Every Docker Hardened Image the charts deploy is served from OUR GHCR
       # mirror, not from dhi.io (see the header of helm/*/values.yaml for why).
@@ -339,12 +452,23 @@ jobs:
 
       # Blocking: formatting drift fails the check. Keep the tree `tofu fmt`-clean.
       - name: tofu fmt
-        run: tofu fmt -check -recursive opentofu/aws
+        run: tofu fmt -check -recursive infra/aws
+
+      - name: terragrunt hcl fmt
+        env:
+          TERRAGRUNT_VERSION: v0.99.4
+          TERRAGRUNT_SHA256: 97d2c54a657f8a3afcf96f4dd5d9d3b9a0df1fe28a95345289e45eb340e93856
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/terragrunt" "https://github.com/gruntwork-io/terragrunt/releases/download/${TERRAGRUNT_VERSION}/terragrunt_linux_amd64"
+          echo "${TERRAGRUNT_SHA256}  $RUNNER_TEMP/terragrunt" | sha256sum -c -
+          sudo install -m 0755 "$RUNNER_TEMP/terragrunt" /usr/local/bin/terragrunt
+          cd infra/aws && terragrunt hcl fmt --check
 
       - name: tofu validate (all modules)
         run: |
           rc=0
-          for module in opentofu/aws/modules/*/; do
+          for module in infra/aws/modules/*/; do
             echo "::group::tofu validate $module"
             if ( cd "$module" && tofu init -backend=false -no-color >/dev/null && tofu validate -no-color ); then
               echo "$module OK"

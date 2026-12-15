@@ -51,7 +51,7 @@ data:
     mkdir -p "$DST_DIR"
 
     escape() {
-      printf '%s' "$1" | sed -e 's/[&|]/\\&/g'
+      printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | sed -e 's/[\\&|]/\\&/g'
     }
 
     for src in "$SRC_DIR"/*.json; do

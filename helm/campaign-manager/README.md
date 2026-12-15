@@ -1,6 +1,6 @@
 # campaign-manager
 
-Umbrella Helm chart for **Campaign Manager**, the web app that lets Blue Dots operators manage voice-AI outreach campaigns. It is a standalone chart: it does not depend on the other charts and is not part of the `install.sh` flow.
+Umbrella Helm chart for **Campaign Manager**, the web app that lets Blue Dots operators manage voice-AI outreach campaigns. It is a standalone chart: it does not depend on the other charts.
 
 Three independently deployable pieces, each its own subchart under `charts/`:
 
@@ -24,13 +24,17 @@ kubectl -n <namespace> delete secret -l app.kubernetes.io/instance=<release-name
 - An ingress controller in the cluster, and a DNS record for your domain pointing at its load balancer (for `app`'s ingress).
 - cert-manager with a ClusterIssuer, to issue the HTTPS certificate automatically.
 - A namespace of your choice. Install the release into it, and create it with `--create-namespace` if it does not exist.
-- The chart deploys nothing until `global.enabled: true` (`_campaign_manager_enabled` in `global-values.yaml`). It is off by default; turn it on only where Campaign Manager is needed.
-- If `platform-sync` is enabled: re-run `deploy_common_services` after Signals and the aggregator are deployed, so the read-only grants land on their tables, and create the pull secret by hand first (the adhoc-scripts image is private): `GHCR_PAT=ghp_xxx bash install.sh create_campaign_manager_image_pull_secret`.
+- The chart deploys nothing until `global.enabled: true` (`global.enabled` in `campaign-manager-overrides.yaml`). It is off by default; turn it on only where Campaign Manager is needed.
+- If `platform-sync` is enabled: re-run `deploy_common_services` after Signals and the aggregator are deployed, so the read-only grants land on their tables, and set `ghcr_username` / `ghcr_pat` in `secrets.yaml` (the adhoc-scripts image is private); `deploy_campaign_manager` creates the pull secret.
 - If `raya-sync` or `platform-sync` are enabled, the images they need (`ghcr.io/blue-dots-economy/campaign-manager-pipeline`, not published yet, and `ghcr.io/blue-dots-economy/adhoc-scripts/platform-sync` respectively) and the database roles `platform-sync` reads from (`campaign_manager_signals_ro` on Signals, `aggregator_export_ro` on the aggregator database — both provisioned by `helm/common-services`' `postgresBootstrap`).
 
 ## How to configure
 
-Defaults live in `values.yaml` (umbrella) and each subchart's own `charts/<name>/values.yaml`. Do not edit either. Copy `helm/campaign-manager.yaml.example` to `helm/campaign-manager.yaml` (git ignores it, so it is safe to put secrets in), fill in the values below, and pass it to Helm:
+Defaults live in `values.yaml` (umbrella) and each subchart's own `charts/<name>/values.yaml`. Do not edit either.
+
+In an instance folder, set the values below in `campaign-manager-overrides.yaml` (secrets in `secrets.yaml`) and run `bash deploy_services.sh deploy_campaign_manager`. It passes the instance files and creates the pull secret when needed.
+
+Without an instance folder, copy `helm/campaign-manager.yaml.example` to `helm/campaign-manager.yaml` (git ignores it, so it is safe to put secrets in), fill in the values below, and pass it to Helm:
 
 ```bash
 helm upgrade -i campaign-manager ./helm/campaign-manager -n <namespace> --create-namespace -f helm/campaign-manager.yaml
@@ -54,7 +58,7 @@ Use `--set key=value` instead for a one-off override. Subchart keys are set the 
 | Key | What it is | Example |
 |---|---|---|
 | `app.image.repository`, `app.image.tag` | Container image of the app. The tag is required. | `ghcr.io/your-org/campaign-manager`, `sha-1a2b3c4` |
-| `app.imagePullSecret.private` | `true` if `app.image` is private. Pods then use the `ghcr-pull` Secret, which `install.sh create_campaign_manager_image_pull_secret` creates. Same key on raya-sync/platform-sync. | `false` |
+| `app.imagePullSecret.private` | `true` if `app.image` is private. Pods then use the `ghcr-pull` Secret, which `bash deploy_services.sh create_image_pull_secret` creates. Same key on raya-sync/platform-sync. | `false` |
 | `app.ingress.enabled`, `.host` | Expose the app on your domain. HTTPS via the `letsencrypt-prod` ClusterIssuer is on by default. | `false`, `""` |
 | `app.database.admin.user`, `.password` | Admin account, used only by the database Job to create the login and the database. | `postgres`, `postgres-admin-password` |
 | `app.secrets.SESSION_SECRET` | Key that signs login sessions. Must be at least 32 characters. | generate with `openssl rand -hex 32` |

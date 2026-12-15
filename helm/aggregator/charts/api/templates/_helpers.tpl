@@ -97,12 +97,15 @@ hostAliases:
 {{- end }}
 {{- end -}}
 
+{{/* Pull secret for this image, only when imagePullSecret.private is true; old list keys fail the render. */}}
 {{- define "api.imagePullSecrets" -}}
-{{- with .Values.global.imagePullSecrets }}
-imagePullSecrets:
-{{- range . }}
-  - name: {{ . }}
+{{- if or .Values.imagePullSecrets (.Values.global | default dict).imagePullSecrets }}
+{{- fail "imagePullSecrets lists are no longer read: set <image>.imagePullSecret.private: true in global-images.yaml and use the current deploy_services.sh" }}
 {{- end }}
+{{- $ps := .Values.imagePullSecret | default dict }}
+{{- if eq (toString $ps.private) "true" }}
+imagePullSecrets:
+  - name: {{ required "imagePullSecret.name is required when imagePullSecret.private is true" $ps.name }}
 {{- end }}
 {{- end -}}
 
@@ -276,4 +279,11 @@ env:
         name: {{ include "api.secretName" . }}
         key: SIGNALSTACK_ADMIN_KEY
         optional: true
+{{- end -}}
+
+{{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}
+{{- define "api.cloudCheck" -}}
+{{- $c := (.Values.global | default dict).cloud | default dict -}}
+{{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
+{{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}

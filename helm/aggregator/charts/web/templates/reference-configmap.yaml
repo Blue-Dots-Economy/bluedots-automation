@@ -58,7 +58,7 @@
 {{- $file := printf "files/reference/%s.json" $id -}}
 {{- $raw := $.Files.Get $file -}}
 {{- if not $raw }}
-{{- fail (printf "web.collegeDataset=%q needs %s, which is missing. It is fetched at deploy time — run `bash install.sh deploy_aggregator` (or scripts/fetch-configs.sh aggregator --global-values <env>/global-values.yaml), check the region exists at Blue-Dots-Economy/bluedots-schemas apps/ui/public/reference/ on the fetched ref, or set web.reference.enabled=false AND point web.referenceBaseUrl at a host that serves the dataset. Turning reference.enabled off on its own leaves NO list at all: the web image stopped committing fallback copies (aggregator-dpg removed apps/web/public/reference), so this ConfigMap is the only source." $region $file) }}
+{{- fail (printf "web.collegeDataset=%q needs %s, which is missing. It is fetched at deploy time — run `../deploy_services.sh deploy_aggregator` (or scripts/fetch-configs.sh aggregator --global-values <env>/global-values.yaml), check the region exists at Blue-Dots-Economy/bluedots-schemas apps/ui/public/reference/ on the fetched ref, or set web.reference.enabled=false AND point web.referenceBaseUrl at a host that serves the dataset. Turning reference.enabled off on its own leaves NO list at all: the web image stopped committing fallback copies (aggregator-dpg removed apps/web/public/reference), so this ConfigMap is the only source." $region $file) }}
 {{- end }}
 {{- $json := $raw | fromJson | toJson -}}
 {{- $bytes := len $json -}}

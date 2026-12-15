@@ -1,0 +1,134 @@
+# One image serves both the worker and the API; the deployments pick the
+# entrypoint via `command` (node dist/worker/main.js | node dist/api/main.js).
+image:
+  repository: ghcr.io/blue-dots-economy/signals-search
+  tag: "sha-48a3c65"
+  pullPolicy: Always
+imagePullSecret:
+  private: false  # true = pull with the named Secret (deploy_services.sh create_image_pull_secret)
+  name: ghcr-pull
+worker:
+  replicaCount: 1
+  resources: { requests: { cpu: 100m, memory: 384Mi }, limits: { cpu: 1, memory: 1Gi } }
+api:
+  replicaCount: 1
+  port: 3100
+  resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 1, memory: 512Mi } }
+  ingress:
+    enabled: false
+    className: ""
+    tlsSecret: ""
+    clusterIssuer: ""  # "" = no cert-manager
+    plugin: rl-signals-api  # KongClusterPlugin tier
+    # Kong route-level protocol restriction: only accept https, and redirect a
+    # plain-http request to https (see httpsRedirectStatusCode) instead of
+    # serving it in the clear. No-op unless className is "kong".
+    forceSSLRedirect: true
+    # 308, not 301: this is an API route, and a client that re-issues a 301'd
+    # POST as a GET silently drops the body. Kong accepts 426/301/302/307/308.
+    httpsRedirectStatusCode: 308
+    # HSTS via a per-chart KongPlugin (response-transformer), referenced
+    # alongside `plugin` through the ingress's konghq.com/plugins annotation —
+    # see templates/kong-hsts-plugin.yaml. Applied to the /signals-search
+    # catch-all AND to the more-specific generated routes in
+    # api-endpoint-groups-ingress.yaml, which Kong matches first and which would
+    # otherwise answer with no HSTS header. No-op unless className is "kong".
+    hsts:
+      enabled: true
+      maxAge: 31536000           # 1 year
+      includeSubDomains: true
+      # Opt-in only — see helm/signals/charts/ui/values.yaml for why.
+      preload: false
+serviceAccount:
+  create: true
+
+# Per-API rate limiting (templates/api-endpoint-groups-ingress.yaml). signals-search
+# strips /signals-search (serves at root), so routes use a regex path + rewrite to
+# strip only that prefix. The single search endpoint gets its own per-IP counter.
+# Renders only while api.ingress.enabled + api.ingress.className (kong) are set.
+apiRateLimit:
+  enabled: true
+  defaultMinute: 600   # uniform per-IP requests/min (the one knob; ~10 req/s)
+  redis:               # shared common-services Redis Kong uses for counters
+    host: common-services-redis-master.common-services.svc.cluster.local
+    port: 6379
+  groups:
+    - { path: v1/search }
+postgres:
+  host: common-services-postgresql.common-services.svc.cluster.local
+  port: 5432
+redis:
+  host: common-services-redis-master.common-services.svc.cluster.local
+  port: 6379
+embedding:
+  # Host defaults to {release}-search-embeddings (the in-cluster TEI service of
+  # this release; see configmap.yaml). Set baseUrl/rerankBaseUrl only to point at
+  # an external embedding/rerank endpoint.
+  baseUrl: ""
+  rerankBaseUrl: ""
+  model: "BAAI/bge-m3"
+  dim: "1024"
+# Network schemas search indexes (templates/schemas-configmap.yaml), from files/networks/<network>.json.
+networkConfigPath: /app/schemas
+networkSchemasConfigMap: ""  # "" = this chart's <fullname>-schemas
+schemas:
+  networks: []  # [] = [global.network]
+  crossNetworkUrl: "http://signals-api:2742"  # same default as the signals api chart
+config:
+  # RUN_MIGRATIONS off: Signals-DPG owns the item_search DDL (applied by the api
+  # migrate-job). The worker fails fast if the table is absent.
+  RUN_MIGRATIONS: "false"
+  INGEST_STREAM: "signals:item-events"
+  INGEST_CONSUMER_GROUP: "signals-search"
+  SWEEP_INTERVAL_MS: "60000"
+  SWEEP_BATCH_SIZE: "200"
+# Text-address search (address -> Signals-DPG geocode endpoint). ALL-OR-NONE: when
+# enabled the API Deployment (only — NEVER the worker or the shared ConfigMap, the
+# worker runs the same config validation and would crash-loop on a partial set)
+# gets SIGNALS_GEOCODE_URL, KEYCLOAK_TOKEN_URL, KEYCLOAK_CLIENT_ID,
+# GEOCODE_TIMEOUT_MS and KEYCLOAK_CLIENT_SECRET (secretKeyRef to the search Secret);
+# when disabled none exist (an empty string counts as set and fails validation).
+# Needs the `signals-search-client` Keycloak client.
+# With secrets.create=false the existing Secret MUST contain KEYCLOAK_CLIENT_SECRET,
+# else the API pod sits in CreateContainerConfigError — add the key or set
+# geocode.enabled=false.
+geocode:
+  enabled: true
+  signalsUrl: "http://signals-api.signals.svc.cluster.local:2742"  # signals api root, no /api suffix
+  # Full realm token endpoint. Empty -> derived from global.keycloak.internalBaseUrl
+  # + global.keycloakRealm (.../realms/<realm>/protocol/openid-connect/token).
+  keycloakTokenUrl: ""
+  clientId: signals-search-client
+  timeoutMs: 2000
+searchRadius:
+  postalCodeMeters: 10000
+  localityMeters: 10000
+  cityMeters: 25000
+  districtMeters: 50000
+secrets:
+  create: true
+  existingSecret: dpg-search-secrets
+  data:
+    POSTGRES_USER: "dpg"
+    POSTGRES_DB: "dpg"
+    POSTGRES_PASSWORD: ""
+    REDIS_PASSWORD: ""
+    EMBEDDING_API_KEY: ""
+    # `signals-search-client` Keycloak client secret; only read when geocode.enabled.
+    # Must equal the keycloak release's secrets.signalsSearchClientSecret.
+    KEYCLOAK_CLIENT_SECRET: ""
+
+# Pod/container security hardening (#1.12). Mirrors the signals-api baseline:
+# non-root uid 1000, drop all Linux capabilities, no privilege escalation.
+# Override per-service if an image genuinely needs root (cf. the signals `ui`
+# nginx exception in helm/signals/values.yaml).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL

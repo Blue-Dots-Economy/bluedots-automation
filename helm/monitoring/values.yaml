@@ -10,8 +10,7 @@
 # bytes and digests are upstream's, unchanged. They do not point at dhi.io
 # because that registry refuses anonymous pulls, and these are third-party
 # charts: the kubelet does the pull itself, so a direct reference would need a
-# dhi.io credential in every namespace (and install.sh's IMAGES_PUBLIC=true
-# default actively CLEARS pull secrets). The mirror is public, so the pull stays
+# dhi.io credential in every namespace. The mirror is public, so the pull stays
 # anonymous and the credential count stays at zero.
 #
 # Mirrored by .github/workflows/mirror-dhi-images.yml from the list in
@@ -33,13 +32,13 @@ alerting:
     smtpPort: 587
     smtpFrom: "alerts@example.com"
     smtpAuthUsername: "alerts@example.com"
-    smtpAuthPassword: "changeme"
+    smtpAuthPassword: ""
     to: "alerts@example.com"
   discord:
     enabled: false
-    criticalWebhook: "https://discord.com/api/webhooks/CHANGE-ME/CHANGE-ME"
-    warningWebhook: "https://discord.com/api/webhooks/CHANGE-ME/CHANGE-ME"
-    infoWebhook: "https://discord.com/api/webhooks/CHANGE-ME/CHANGE-ME"
+    criticalWebhook: ""
+    warningWebhook: ""
+    infoWebhook: ""
 
 # Log-based alerts evaluated by the Loki ruler (templates/loki-rules-aggregator.yaml).
 lokiAlerts:
@@ -109,7 +108,7 @@ prometheus:
     # ship as ConfigMaps (Kong service, Kong API, infra, k8s-health). The sidecar
     # that loads our ConfigMaps (grafana_dashboard label) stays enabled.
     defaultDashboardsEnabled: false
-    # Override via overlay for install.sh deployments. Change for standalone use.
+    # Override via overlay for deploy_services.sh deployments. Change for standalone use.
     # Left blank so no literal default ships — the AWS path injects a random
     # password via overlay; set this for standalone (non-install.sh) use.
     adminUser: admin
@@ -132,9 +131,8 @@ prometheus:
       pathType: Prefix
       tls: []
 
-    # No storageClassName pin: install.sh sets it from STORAGE_CLASS_TYPE, and a
-    # standalone install falls back to the cluster's default class. Do not
-    # re-add "gp3" — it is an AWS-only name.
+    # No storageClassName pin: set per instance in monitoring-overrides.yaml; otherwise the
+    # cluster's default class. Do not re-add "gp3" here — it is an AWS-only name.
     persistence:
       enabled: true
       size: 5Gi
@@ -334,59 +332,59 @@ prometheus:
         - name: signals.alerts
           rules:
             - alert: PodHighRestartCount
-              expr: increase(kube_pod_container_status_restarts_total{namespace="signals"}[15m]) > 3
+              expr: increase(kube_pod_container_status_restarts_total{namespace=~"signals|bd-notifications|bd-discover"}[15m]) > 3
               for: 0m
               labels:
                 severity: critical
                 group: signals
               annotations:
-                summary: "Pod {{ $labels.pod }} restarting in signals"
+                summary: "Pod {{ $labels.pod }} restarting in {{ $labels.namespace }}"
                 description: "Container {{ $labels.container }} restarted {{ $value | printf \"%.0f\" }} times in the last 15 minutes — possible CrashLoopBackOff"
 
             - alert: PodOOMKilled
               expr: |
-                kube_pod_container_status_last_terminated_reason{namespace="signals",reason="OOMKilled"} == 1
+                kube_pod_container_status_last_terminated_reason{namespace=~"signals|bd-notifications|bd-discover",reason="OOMKilled"} == 1
                 and
-                increase(kube_pod_container_status_restarts_total{namespace="signals"}[15m]) > 0
+                increase(kube_pod_container_status_restarts_total{namespace=~"signals|bd-notifications|bd-discover"}[15m]) > 0
               for: 0m
               labels:
                 severity: critical
                 group: signals
               annotations:
-                summary: "OOMKilled: signals/{{ $labels.pod }}"
+                summary: "OOMKilled: {{ $labels.namespace }}/{{ $labels.pod }}"
                 description: "Container {{ $labels.container }} was killed because it exceeded its memory limit"
 
             - alert: PodHighCPUUsage
-              expr: (rate(container_cpu_usage_seconds_total{namespace="signals",container!="",container!="POD"}[5m]) / on(namespace,pod,container) kube_pod_container_resource_limits{namespace="signals",resource="cpu"}) * 100 > 80
+              expr: (rate(container_cpu_usage_seconds_total{namespace=~"signals|bd-notifications|bd-discover",container!="",container!="POD"}[5m]) / on(namespace,pod,container) kube_pod_container_resource_limits{namespace=~"signals|bd-notifications|bd-discover",resource="cpu"}) * 100 > 80
               for: 5m
               labels:
                 severity: warning
                 group: signals
               annotations:
-                summary: "High CPU: signals/{{ $labels.pod }}"
+                summary: "High CPU: {{ $labels.namespace }}/{{ $labels.pod }}"
                 description: "Container {{ $labels.container }} is using {{ $value | printf \"%.1f\" }}% of its CPU limit"
 
             - alert: PodHighMemoryUsage
-              expr: (container_memory_working_set_bytes{namespace="signals",container!="",container!="POD"} / on(namespace,pod,container) kube_pod_container_resource_limits{namespace="signals",resource="memory"}) * 100 > 80
+              expr: (container_memory_working_set_bytes{namespace=~"signals|bd-notifications|bd-discover",container!="",container!="POD"} / on(namespace,pod,container) kube_pod_container_resource_limits{namespace=~"signals|bd-notifications|bd-discover",resource="memory"}) * 100 > 80
               for: 5m
               labels:
                 severity: warning
                 group: signals
               annotations:
-                summary: "High memory: signals/{{ $labels.pod }}"
+                summary: "High memory: {{ $labels.namespace }}/{{ $labels.pod }}"
                 description: "Container {{ $labels.container }} is using {{ $value | printf \"%.1f\" }}% of its memory limit"
 
             - alert: DeploymentUnavailable
               expr: |
-                kube_deployment_status_replicas_available{namespace="signals"} == 0
+                kube_deployment_status_replicas_available{namespace=~"signals|bd-notifications|bd-discover"} == 0
                   unless
-                kube_deployment_spec_replicas{namespace="signals"} == 0
+                kube_deployment_spec_replicas{namespace=~"signals|bd-notifications|bd-discover"} == 0
               for: 10m
               labels:
                 severity: warning
                 group: signals
               annotations:
-                summary: "Deployment signals/{{ $labels.deployment }} has 0 replicas"
+                summary: "Deployment {{ $labels.namespace }}/{{ $labels.deployment }} has 0 replicas"
                 description: "Deployment {{ $labels.deployment }} has had 0 available replicas for more than 10 minutes"
 
         - name: aggregator.alerts

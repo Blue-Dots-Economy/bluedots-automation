@@ -1,0 +1,2 @@
+# Settings go under notification-service:, the same key the instance values files use.
+notification-service: {}

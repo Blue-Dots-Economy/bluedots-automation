@@ -1,6 +1,6 @@
 {{- /*
-Bootstrap the managed (RDS) Postgres: create the per-tenant roles, databases and
-extensions that the Bitnami initdb script used to create in-cluster. Runs as a
+Bootstrap Postgres (managed, or the in-cluster subchart when postgresql.enabled): create
+the per-tenant roles, databases and extensions. Runs as a
 post-install/post-upgrade hook so it executes after the `data-postgres` Secret
 (rendered by secrets.yaml) exists, and before signals/aggregator deploy.
 
@@ -8,10 +8,24 @@ Idempotent: roles are created-if-missing then password-synced; databases use the
 SELECT ... \gexec guard (CREATE DATABASE cannot run inside a transaction/DO block);
 extensions use CREATE EXTENSION IF NOT EXISTS.
 
-Renders only when bootstrap is enabled AND the RDS host + admin password are known,
+Renders only when bootstrap is enabled (or in-cluster) AND the host + admin password are known,
 so `helm template`/`lint` stay clean before the opentofu overlay populates them.
 */}}
-{{- if and .Values.postgresBootstrap.enabled .Values.postgres.host .Values.credentials.postgresAdminPassword }}
+{{- $c := dict }}{{- $_ := include "platform.credentials" (list . $c) }}
+{{- $inCluster := and .Values.postgresql.enabled (printf "%s-postgresql.%s.svc.cluster.local" .Release.Name .Release.Namespace) }}
+{{- $pgHost := include "platform.postgresHost" . | default $inCluster }}
+{{- if and (or .Values.postgresBootstrap.enabled (((.Values.global | default dict).cloud | default dict).postgres | default dict).host .Values.postgresql.enabled) $pgHost $c.postgresAdminPassword }}
+{{- /* notification-service's role password is mandatory whenever the role is
+       managed here. An empty value would otherwise reach
+       `ALTER ROLE notification WITH PASSWORD ''`, which Postgres treats as
+       clearing the password — the Job succeeds and NS can never log in.
+       Clusters that do not run NS on this Postgres set
+       postgresBootstrap.notificationRole.enabled=false AND drop the
+       `notification` entry from postgresBootstrap.databases (its owner role
+       would not exist). */}}
+{{- if .Values.postgresBootstrap.notificationRole.enabled }}
+{{- $_ := required "credentials.notificationPassword is required while postgresBootstrap.notificationRole.enabled=true (run deploy/generate_secrets.sh to fill secrets.yaml, or disable postgresBootstrap.notificationRole and drop the notification database entry)" $c.notificationPassword }}
+{{- end }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -43,7 +57,7 @@ spec:
           imagePullPolicy: {{ .Values.postgresBootstrap.image.pullPolicy }}
           env:
             - name: PGHOST
-              value: {{ .Values.postgres.host | quote }}
+              value: {{ $pgHost | quote }}
             - name: PGPORT
               value: {{ .Values.postgres.port | quote }}
             - name: PGUSER
@@ -81,10 +95,23 @@ spec:
                   name: data-postgres
                   key: aggregator-export-ro-password
                   optional: true
+            {{- if .Values.postgresBootstrap.notificationRole.enabled }}
+            - name: NOTIFICATION_PW
+              valueFrom:
+                secretKeyRef:
+                  name: data-postgres
+                  key: notification-password
+            {{- end }}
           command:
             - sh
             - -ec
             - |
+              set -e
+              {{- if .Values.postgresBootstrap.notificationRole.enabled }}
+              # Belt-and-braces for the render-time `required` above: an empty
+              # password would make ALTER ROLE clear it rather than fail.
+              : "${NOTIFICATION_PW:?NOTIFICATION_PW is empty — data-postgres has no notification-password}"
+              {{- end }}
               echo "waiting for postgres at $PGHOST:$PGPORT"
               i=0
               until pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres >/dev/null 2>&1; do
@@ -94,7 +121,7 @@ spec:
               echo "postgres ready; creating roles + databases"
               # Roles + databases on the default `postgres` db. Passwords passed as
               # psql variables (:'var') so they are safely quoted, never interpolated.
-              psql -v ON_ERROR_STOP=1 -d postgres -v agg_pw="$AGG_PW" -v dpg_pw="$DPG_PW" -v kc_pw="${KC_PW:-}" -v cm_signals_ro_pw="${CM_SIGNALS_RO_PW:-}" -v agg_export_ro_password="${AGG_EXPORT_RO_PASSWORD:-}" <<-'EOSQL'
+              psql -v ON_ERROR_STOP=1 -d postgres -v agg_pw="$AGG_PW" -v dpg_pw="$DPG_PW" -v kc_pw="${KC_PW:-}" -v cm_signals_ro_pw="${CM_SIGNALS_RO_PW:-}" -v agg_export_ro_password="${AGG_EXPORT_RO_PASSWORD:-}" -v notification_pw="${NOTIFICATION_PW:-}" <<-'EOSQL'
                 SELECT 'CREATE ROLE aggregator LOGIN'
                   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='aggregator')\gexec
                 SELECT 'CREATE ROLE dpg LOGIN'
@@ -127,6 +154,11 @@ spec:
                   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{{ .Values.postgresBootstrap.aggregatorExportRole.name }}')\gexec
                 ALTER ROLE {{ .Values.postgresBootstrap.aggregatorExportRole.name }} WITH PASSWORD :'agg_export_ro_password';
                 ALTER ROLE {{ .Values.postgresBootstrap.aggregatorExportRole.name }} SET default_transaction_read_only = on;
+                {{- end }}
+                {{- if .Values.postgresBootstrap.notificationRole.enabled }}
+                SELECT 'CREATE ROLE {{ .Values.postgresBootstrap.notificationRole.name }} LOGIN'
+                  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{{ .Values.postgresBootstrap.notificationRole.name }}')\gexec
+                ALTER ROLE {{ .Values.postgresBootstrap.notificationRole.name }} WITH PASSWORD :'notification_pw';
                 {{- end }}
                 -- On RDS the master is not a true superuser: to CREATE DATABASE owned
                 -- by a role it must be a member of that role (PG16+ "must be able to
@@ -227,6 +259,18 @@ spec:
               EOSQL
               {{- end }}
               psql -v ON_ERROR_STOP=1 -d postgres -c 'DROP ROLE IF EXISTS signals_export_ro'
+              {{- if .Values.postgresBootstrap.notificationRole.enabled }}
+              echo "installing pg_partman on {{ .Values.postgresBootstrap.notificationRole.database }}"
+              psql -v ON_ERROR_STOP=1 -d {{ .Values.postgresBootstrap.notificationRole.database }} <<-'EOSQL'
+                CREATE SCHEMA IF NOT EXISTS partman;
+                CREATE EXTENSION IF NOT EXISTS pg_partman SCHEMA partman;
+                GRANT USAGE, CREATE ON SCHEMA partman TO {{ .Values.postgresBootstrap.notificationRole.name }};
+                GRANT ALL ON ALL TABLES IN SCHEMA partman TO {{ .Values.postgresBootstrap.notificationRole.name }};
+                GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA partman TO {{ .Values.postgresBootstrap.notificationRole.name }};
+                GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA partman TO {{ .Values.postgresBootstrap.notificationRole.name }};
+                GRANT TEMPORARY ON DATABASE {{ .Values.postgresBootstrap.notificationRole.database }} TO {{ .Values.postgresBootstrap.notificationRole.name }};
+              EOSQL
+              {{- end }}
               echo "[common-services] postgres bootstrap complete"
           resources: {{- toYaml .Values.postgresBootstrap.resources | nindent 12 }}
 {{- end }}

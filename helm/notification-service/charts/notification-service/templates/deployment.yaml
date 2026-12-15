@@ -1,0 +1,139 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "dpg-notification-service.fullname" . }}
+  labels:
+    {{- include "dpg-notification-service.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "dpg-notification-service.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if .Values.secrets.create }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if .Values.internalSecrets.create }}
+        checksum/internal-secret: {{ include (print $.Template.BasePath "/internal-secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if .Values.content }}
+        checksum/content: {{ include (print $.Template.BasePath "/configmap-content.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if .Values.pinnacleTemplates }}
+        checksum/pinnacle-templates: {{ include (print $.Template.BasePath "/configmap-pinnacle-templates.yaml") . | sha256sum }}
+        {{- end }}
+        {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+        checksum/catalogue: {{ include (print $.Template.BasePath "/configmap-catalogue.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "dpg-notification-service.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "dpg-notification-service.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "dpg-notification-service.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: notification-service
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.targetPort }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "dpg-notification-service.fullname" . }}
+            - secretRef:
+                name: {{ include "dpg-notification-service.secretName" . }}
+          {{- if or .Values.extraEnv .Values.pinnacleTemplates }}
+          env:
+            {{- if .Values.pinnacleTemplates }}
+            - name: PINNACLE_TEMPLATES_FILE
+              value: /app/pinnacle/pinnacle-templates.json
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: internal-secrets
+              mountPath: {{ .Values.internalSecrets.mountPath }}
+              readOnly: true
+            {{- if .Values.content }}
+            # Directory mount (no subPath) so kubelet pushes ConfigMap edits into the pod.
+            # Deliberately NOT under /app/config: that path is the read-only internal-secrets mount.
+            - name: content
+              mountPath: /app/content
+              readOnly: true
+            {{- end }}
+            {{- if .Values.pinnacleTemplates }}
+            # Read once at boot. Own directory: under /app/config it would hide internal-secrets.
+            - name: pinnacle-templates
+              mountPath: /app/pinnacle
+              readOnly: true
+            {{- end }}
+            {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+            # Read once at boot (seed). Not under /app/config (internal-secrets) or /app/content.
+            - name: catalogue
+              mountPath: /app/seed
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: internal-secrets
+          secret:
+            secretName: {{ include "dpg-notification-service.internalSecretsName" . }}
+            items:
+              - key: {{ .Values.internalSecrets.fileName }}
+                path: {{ .Values.internalSecrets.fileName }}
+        {{- if .Values.content }}
+        - name: content
+          configMap:
+            name: {{ include "dpg-notification-service.fullname" . }}-content
+        {{- end }}
+        {{- if .Values.pinnacleTemplates }}
+        - name: pinnacle-templates
+          configMap:
+            name: {{ include "dpg-notification-service.fullname" . }}-pinnacle-templates
+        {{- end }}
+        {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+        - name: catalogue
+          configMap:
+            name: {{ include "dpg-notification-service.fullname" . }}-catalogue
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
