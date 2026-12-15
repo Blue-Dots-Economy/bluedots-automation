@@ -520,16 +520,11 @@ function deploy_keycloak() {
 function deploy_notification_service() {
     echo -e "\nDeploying notification-service"
     use_app_configs
-    local pinnacle_args=""
-    [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
-    helm upgrade --install "$NOTIF_REL" "$NOTIF_DIR" \
-        -n "$NOTIF_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" \
-        -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" ${OV_NOTIFICATION_SERVICE:+-f "$OV_NOTIFICATION_SERVICE"} \
-        -f "$GLOBAL_CLOUD_VALUES" \
-        -f "$GLOBAL_SECRETS" \
-        $pinnacle_args \
+    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_NOTIFICATION_SERVICE:+-f "$OV_NOTIFICATION_SERVICE"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS")
+    [[ -f "$PINNACLE_TEMPLATES" ]] && args+=(-f "$PINNACLE_TEMPLATES")
+    # A pod in this release pulls a private image: its namespace needs the pull secret.
+    if helm template "$NOTIF_REL" "$NOTIF_DIR" -n "$NOTIF_NS" "${args[@]}" $EXTRA_HELM_ARGS | grep -q '^ *imagePullSecrets:'; then create_image_pull_secret "" "" "$NOTIF_NS"; fi
+    helm upgrade --install "$NOTIF_REL" "$NOTIF_DIR" -n "$NOTIF_NS" --create-namespace "${args[@]}" \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
 }
