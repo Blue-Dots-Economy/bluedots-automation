@@ -131,9 +131,8 @@ prometheus:
       pathType: Prefix
       tls: []
 
-    # No storageClassName pin: deploy_services.sh sets it from STORAGE_CLASS_TYPE, and a
-    # standalone install falls back to the cluster's default class. Do not
-    # re-add "gp3" — it is an AWS-only name.
+    # No storageClassName pin: set per instance in monitoring-overrides.yaml; otherwise the
+    # cluster's default class. Do not re-add "gp3" here — it is an AWS-only name.
     persistence:
       enabled: true
       size: 5Gi

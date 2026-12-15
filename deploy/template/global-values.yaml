@@ -17,7 +17,8 @@ _campaign_manager_redirect_uris: &campaign_manager_redirect_uris ''
 _aggregator_host:      &aggregator_host      "aggregator.domain.com"
 _grafana_host:         &grafana_host         "monitoring.domain.com"
 
-_campaign_manager_instance_id:      &campaign_manager_instance_id      ""   # never change once set
+# Campaign Manager instance id (aggregator dump, platform-sync, s3-export); on/off switches are in campaign-manager- and s3-export-overrides.yaml.
+_campaign_manager_instance_id: &campaign_manager_instance_id ""   # never change once set
 
 # Keycloak's own hostname, used as the token issuer; changing it logs everyone out (deploy keycloak, aggregator, signals together).
 # Needs DNS to the Kong proxy and keycloak.ingress.tls enabled (keycloak-overrides.yaml).
@@ -63,7 +64,7 @@ _aggregator_otp_per_minute: &aggregator_otp_per_minute 20   # login flow ≈ 3 P
 
 
 global:
-  # ── Also read by the infra code (infra/aws/_common): hosts, export expiry, SMTP user ──
+  # ── Also read by the infra code (infra/aws/_common): hosts, export expiry ──
   # Feeds output-file's CORS/network locals (signals_allowed_origins, network).
   signals_public_hosts:   *signals_public_hosts
   signals_host_bindings:  *signals_host_bindings
@@ -76,10 +77,11 @@ global:
   # Days campaign exports are kept: S3 lifecycle expiry for campaign-exports/ and the download link TTL (× 86400).
   campaignExportExpiryDays: 1
 
-  # One mailbox for notification-service, aggregator and keycloak; password is smtp_password.
-  smtp_user: *smtp_user
-
   # ── Charts: read as .Values.global.* by the umbrella charts, not by terragrunt ──
+  # One mailbox for notification-service, aggregator and keycloak; its password is in secrets.yaml.
+  secrets:
+    smtp:
+      user: *smtp_user
   publicHosts: *signals_public_hosts
   orgHierarchyEnabled: true
 
@@ -131,8 +133,8 @@ global:
     port: 5432
     name: campaign_manager
     user: campaign_manager
-    password: ""                 # set by global-secrets.yaml
-  rayaApiKey: ""                 # set by global-secrets.yaml
+    password: ""                 # set by secrets.yaml
+  rayaApiKey: ""                 # set by secrets.yaml
 
 # keycloak release (umbrella): root smtp/postgres go to the umbrella, keycloak.* to its subchart.
 smtp:
@@ -161,7 +163,7 @@ prometheus:
           hosts:
             - *grafana_host
 
-# Non-secret alerting config; the SMTP password and Discord webhooks come from global-secrets.yaml.
+# Non-secret alerting config; the SMTP password and Discord webhooks come from secrets.yaml.
 alerting:
   email:
     # Split host/port so these follow the anchors; the chart joins them.
@@ -238,7 +240,7 @@ s3-export:
       network: *network
       schedule: "0 0,12 * * *"
 
-# ─── App configs (read by install.sh, not by the charts) ─────────────────────
+# ─── App configs (read by deploy_services.sh, not by the charts) ────────────
 # Network schemas, consent, email/SMS copy, college lists, aggregator config. source: local = deploy the
 # saved copy in app-configs/; fetch = download the refs below first (branch, tag or commit; app-configs/SOURCE records it).
 app_configs:

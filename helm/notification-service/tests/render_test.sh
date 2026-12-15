@@ -7,6 +7,24 @@ CHART="../charts/notification-service"
 CAT_DIR="$CHART/files/catalogue"
 BASE=(--namespace bd-notifications --set config.SMTP_AWS_SES=true --set config.EMAIL_FROM_ADDRESS=from@example.test --set postgres.host=pg.test)
 fail() { echo "FAIL: $*" >&2; exit 1; }
+# fill_secrets <secrets.yaml> [path=value ...]: every "" becomes "x", then the given paths are set.
+fill_secrets() {
+  python3 - "$@" <<'PY'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+def walk(n):
+    for k, v in n.items():
+        if isinstance(v, dict): walk(v)
+        elif v == "": n[k] = "x"
+walk(d)
+for a in sys.argv[2:]:
+    p, v = a.split("=", 1); n = d
+    *h, last = p.split(".")
+    for k in h: n = n[k]
+    n[last] = v
+print(yaml.safe_dump(d, sort_keys=False))
+PY
+}
 render() { helm template ns "$CHART" "${BASE[@]}" "$@"; }
 
 backup=""
@@ -53,7 +71,7 @@ grep -q 'EMAIL_FROM_NAME: "Blue Dots"' <<<"$out" || fail "EMAIL_FROM_NAME not re
 # values file layered later can give NS its own From name (e.g. "UP SDM")
 TPL="../../../deploy/template"
 nsrel() {
-  helm template notification-service .. --namespace bd-notifications -f ../../global-resources.yaml \
+  helm template notification-service .. --namespace bd-notifications -f "$TPL/global-resources.yaml" \
     -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/notification-service-overrides.yaml" \
     --set notification-service.postgres.host=ci-smoke.invalid "$@"
 }
@@ -102,17 +120,15 @@ grep -q "path: $FXB/consent.json" <<<"$apiw" || fail "Signals lost brand consent
 grep -q 'messages.properties' <<<"$apiw" && fail "Signals still gets messages.properties"
 grep -q 'sms.properties' <<<"$apiw" && fail "Signals still gets sms.properties"
 signals() {
-  helm template signals ../../signals --namespace signals -f ../../global-resources.yaml \
+  helm template signals ../../signals --namespace signals -f "$TPL/global-resources.yaml" \
     -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/signals-overrides.yaml" \
     --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false "$@"
 }
-# The generated secrets file, placeholders filled, layered the way a deploy
-# layers it; signals_notification_secret gets a value of its own.
-TFPL=../../../infra/aws/modules/output-file/global-secrets.yaml.tfpl
+# The instance secrets.yaml (generated keys filled), layered the way a deploy layers it.
+SECRETS_TPL="$TPL/secrets.yaml"
 secrets_values="$(mktemp)"
-sed -E -e 's/\$\{jsonencode\(signals_notification_secret\)\}/"rt-ns-secret"/g' \
-  -e 's/\$\{jsonencode\(sms_http_secret\)\}/"rt-kc-sign"/g' -e 's/\$\{jsonencode\(ns_admin_secret\)\}/"rt-ns-admin"/g' \
-  -e 's/\$\{jsonencode\([^}]*\)\}/"x"/g' "$TFPL" > "$secrets_values"
+fill_secrets "$SECRETS_TPL" global.secrets.notification.dpgApiClientSecret=rt-ns-secret \
+  global.secrets.notification.keycloakSecret=rt-kc-sign global.secrets.notification.adminSecret=rt-ns-admin > "$secrets_values"
 api="$(signals -f "$secrets_values" --show-only charts/api/templates/secret.yaml --show-only charts/api/templates/configmap.yaml)"
 ns="$(nsrel -f "$secrets_values" --show-only charts/notification-service/templates/internal-secret.yaml)"
 grep -q 'SMS_TEMPLATE_ID' <<<"$api" && fail "Signals still gets SMS_TEMPLATE_ID"
@@ -139,20 +155,17 @@ jq -e '.keycloak == {"secret": "rt-kc-sign"}' <<<"$ns_json" >/dev/null \
   || fail "NS keycloak entry is not the sms_http_secret send key: $ns_json"
 jq -e 'has("dpg-api-client")' <<<"$ns_json" >/dev/null || fail "NS lost dpg-api-client: $ns_json"
 # Source values carry no SMS_TEMPLATE_ID, and keep the HMAC pair until Part B
-for f in ../../signals/values.yaml ../../signals/charts/api/values.yaml "$TPL/global-values.yaml" "$TFPL"; do
+for f in ../../signals/values.yaml ../../signals/charts/api/values.yaml "$TPL/global-values.yaml" "$SECRETS_TPL"; do
   if grep -n 'SMS_TEMPLATE_ID' "$f"; then fail "$f still carries SMS_TEMPLATE_ID"; fi
 done
 grep -q 'NOTIFICATION_SERVICE_KEY_ID: "dpg-api-client"' ../../signals/charts/api/values.yaml || fail "api HMAC key id must stay until Part B"
 grep -q 'NOTIFICATION_SERVICE_SECRET: ""' ../../signals/charts/api/values.yaml || fail "api HMAC secret must stay until Part B"
 grep -q 'notificationKeyId: dpg-api-client' ../../signals/charts/api/values.yaml || fail "api notificationKeyId must stay until Part B"
-grep -q 'dpgApiClientSecret: ${jsonencode(signals_notification_secret)}' "$TFPL" || fail "tfpl dpgApiClientSecret must stay until Part B"
+grep -q 'dpgApiClientSecret: ""' "$SECRETS_TPL" || fail "secrets.yaml dpgApiClientSecret must stay until Part B"
 # msg91_template_id -> SMS_LOGIN_OTP_TEMPLATE_ID: NS publishes login_otp from it
 # once and never re-reads it, so the placeholder must never reach the ConfigMap.
-grep -q 'templateId: ${jsonencode(msg91_template_id)}' "$TFPL" || fail "tfpl no longer feeds msg91.templateId (NS SMS_LOGIN_OTP_TEMPLATE_ID) from msg91_template_id"
-grep -Eq 'msg91_template_id_raw += try\(local\.manual_secrets\.msg91_template_id, ""\)' ../../../infra/aws/_common/output-file.hcl \
-  || fail "output-file msg91_template_id must default to \"\""
-grep -q 'msg91_template_id_raw == "UPDATE_THIS_VALUE" ? ""' ../../../infra/aws/_common/output-file.hcl \
-  || fail "output-file must render a leftover UPDATE_THIS_VALUE msg91_template_id as \"\""
+grep -Eq '^ +templateId: ""' "$SECRETS_TPL" || fail "secrets.yaml msg91.templateId must default to \"\""
+grep -q 'msg91.templateId' ../../../deploy/generate_secrets.sh && fail "generate_secrets.sh must not fill msg91.templateId"
 out="$(render --set config.SMS_LOGIN_OTP_TEMPLATE_ID=UPDATE_THIS_VALUE)"
 grep -q 'SMS_LOGIN_OTP_TEMPLATE_ID' <<<"$out" && fail "placeholder SMS_LOGIN_OTP_TEMPLATE_ID reached the ConfigMap"
 out="$(render --set config.SMS_LOGIN_OTP_TEMPLATE_ID=)"
@@ -162,8 +175,8 @@ grep -q 'SMS_LOGIN_OTP_TEMPLATE_ID: "flow-123"' <<<"$out" || fail "a real SMS_LO
 # Part A keeps dpg-api-client so old Signals pods keep delivering mid-rollout (F4-1)
 ns="$(nsrel --show-only charts/notification-service/templates/internal-secret.yaml)"
 grep -q 'dpg-api-client' <<<"$ns" || fail "Part A must keep dpg-api-client in internal-secrets"
-grep -q 'dpgApiClientSecret:' ../../../infra/aws/modules/output-file/global-secrets.yaml.tfpl \
-  || fail "Part A must keep dpg-api-client in the generated internal-secrets"
+grep -q 'global.secrets.notification.dpgApiClientSecret' ../../../deploy/generate_secrets.sh \
+  || fail "Part A must keep generating the dpg-api-client secret"
 # Pinnacle event templates: nothing without rows; ConfigMap + env + mount with them.
 ex="../../../deploy/template/pinnacle-templates.example.yaml"
 out="$(render)"

@@ -198,7 +198,7 @@ redis:
 # DATABASE_PASSWORD secret. NS migrates its own schema on boot.
 postgres:
   enabled: true
-  host: ""
+  host: common-services-postgresql.common-services.svc.cluster.local  # global.cloud.postgres.host wins when set
   port: 5432
   database: notification
   user: notification
