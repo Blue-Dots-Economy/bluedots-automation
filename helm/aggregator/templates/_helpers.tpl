@@ -215,7 +215,7 @@ hostAliases:
 {{/* secrets (list ctx out): .Values.secrets with global.secrets taking precedence. */}}
 {{- define "aggregator.secrets" -}}
 {{- $ctx := index . 0 -}}
-{{- $_ := include "aggregator.globalSecrets" (list (index . 1) $ctx.Values.secrets $ctx.Values.global (dict "postgresPassword" "postgres.aggregatorPassword" "redisPassword" "redis.password" "keycloakAdminClientSecret" "keycloak.adminClientSecret" "oidcClientSecret" "keycloak.oidcClientSecret" "approvalTokenSecret" "aggregator.approvalTokenSecret" "sessionKey" "aggregator.sessionKey" "smtpUser" "smtp.user" "smtpPassword" "smtp.password" "signalstackAdminKey" "apiKeys.signalstackAdmin" "rayaApiKey" "raya.apiKey")) -}}
+{{- $_ := include "aggregator.globalSecrets" (list (index . 1) $ctx.Values.secrets $ctx.Values.global (dict "postgresPassword" "postgres.aggregatorPassword" "redisPassword" "redis.password" "keycloakAdminClientSecret" "keycloak.adminClientSecret" "oidcClientSecret" "keycloak.oidcClientSecret" "approvalTokenSecret" "aggregator.approvalTokenSecret" "sessionKey" "aggregator.sessionKey" "smtpUser" "smtp.user" "smtpPassword" "smtp.password" "signalstackAdminKey" "apiKeys.signalstackAdmin" "rayaApiKey" "raya.apiKey" "awsAccessKeyId" "aws.accessKeyId" "awsSecretAccessKey" "aws.secretAccessKey")) -}}
 {{- end -}}
 
 {{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}

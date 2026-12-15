@@ -62,7 +62,7 @@ The CronJob name uses the instance id with `_` turned into `-`.
 | Key | Where to set it | What it is |
 |---|---|---|
 | `global.s3.bucket`, `.region` | `cloud-values.yaml` | The app bucket. Written by the infra step. The render fails if the bucket is empty. |
-| `global.cloud.iam.appRoleArn` | `cloud-values.yaml` | IAM role the service account assumes. The render fails if the key is present and empty. |
+| `global.cloud.iam.appRoleArn` | `cloud-values.yaml` | IAM role the service account assumes. The render fails if the key is present and empty. This is the only way the job reaches S3; it has no access-key option, so it does not work off AWS. |
 | `global.database.host`, `.port` | `cloud-values.yaml` | Postgres host. Used to build the two database URLs. |
 | `global.publicHost` | `global-values.yaml` | Base of the registration link URLs when `s3-export.export.publicLinkBaseUrl` is empty. |
 | `global.secrets.postgres.campaignManagerSignalsRoPassword` | `secrets.yaml` | Password of the Signals read-only login. |

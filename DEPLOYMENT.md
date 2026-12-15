@@ -120,7 +120,7 @@ Files in `$INSTANCE_DIR` (details in the [services reference](docs/services-refe
 Skip Part 1 and fill in what it would have written:
 
 - `cloud-values.yaml`: `s3.region` and `s3.bucket`; `database.host` (the campaign-manager database); `cloud.postgres.host` for a managed or existing database (leave it out for in-cluster Postgres); the `cloud.signals` keys as their comments say.
-- Not on AWS: remove `cloud.iam.appRoleArn` from `cloud-values.yaml`. That role is how the apps reach S3; without it the aggregator needs `secrets.awsAccessKeyId` and `secrets.awsSecretAccessKey` in `aggregator-overrides.yaml`.
+- Not on AWS: remove `cloud.iam.appRoleArn` from `cloud-values.yaml`. That role is how the apps reach S3; without it the aggregator needs `global.secrets.aws.accessKeyId` and `global.secrets.aws.secretAccessKey` in `secrets.yaml`. `s3-export` supports only the role, so it cannot reach S3 there; leave it undeployed.
 - `infra.yaml`: the deploy checks that `<name>-<environment>-cluster` is part of your kube context name. Set `name` and `environment` to match, run with `ALLOW_CONTEXT_MISMATCH=1`, or delete `infra.yaml` from the instance folder (the check is then skipped).
 - Storage: the cluster needs a default StorageClass, and `_storage_class` in `monitoring-overrides.yaml` must name one that exists (the template says `gp3`).
 - DNS (step 3): if the load balancer reports an IP instead of a hostname, create A records instead of CNAMEs.
