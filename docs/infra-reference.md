@@ -105,6 +105,7 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 |---|---|---|
 | `vpn.enabled` | `true` | `false` skips the VPN host in whole-instance runs. |
 | `vpn.ingress_cidrs` | `["0.0.0.0/0"]` | Sources allowed to reach the VPN port. Each user's certificate is the access control. |
+| `vpn.authorized_keys` | `bastion.authorized_keys` | SSH public keys for the VPN host only. Changing it replaces the VPN host, which loses its Pritunl setup. |
 | `vpn.admin_ingress_cidrs` | `[]` | SSH and admin UI. The VPC is always allowed; add a public CIDR only to bootstrap. |
 
 ## bastion
@@ -112,7 +113,7 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 | Key | Default | Meaning |
 |---|---|---|
 | `bastion.enabled` | `true` | `false` skips the bastion in whole-instance runs. |
-| `bastion.authorized_keys` | `[]` | SSH public keys for the bastion and VPN hosts. Add or remove a line and re-apply to grant or revoke. |
+| `bastion.authorized_keys` | `[]` | SSH public keys for the bastion, and for the VPN host unless `vpn.authorized_keys` is set. Add or remove a line and re-apply to grant or revoke. |
 
 ## storage
 

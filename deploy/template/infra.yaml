@@ -88,10 +88,11 @@ vpn:
   enabled: true
   ingress_cidrs: ["0.0.0.0/0"]   # VPN port; each user's certificate is the access control
   admin_ingress_cidrs: []        # SSH + admin UI; the VPC is always allowed, add a public CIDR only to bootstrap
+  # authorized_keys: []            # SSH keys for the VPN host only; default is bastion.authorized_keys
 
 bastion:
   enabled: true
-  # SSH keys for bastion + VPN hosts; add/remove a line and re-apply to grant/revoke.
+  # SSH keys for the bastion (and the VPN host unless vpn.authorized_keys is set); add/remove a line and re-apply to grant/revoke.
   authorized_keys:
     - "ssh-ed25519 AAAA... alice@laptop"
     - "ssh-ed25519 AAAA... bob@laptop"
