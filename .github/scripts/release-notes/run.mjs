@@ -79,9 +79,6 @@ function appendSummary(text) {
   if (f) fs.appendFileSync(f, text.endsWith('\n') ? text : `${text}\n`);
 }
 
-const commitDate = (repo, ref) =>
-  gh(['api', `repos/${repo}/commits/${ref}`, '--jq', '.commit.committer.date']);
-
 /**
  * Walks closed PRs into `base`, most recently updated first, a page at a time, until
  * `done(pr)` says no later page can matter. --paginate would fetch every page.
@@ -132,7 +129,10 @@ function assemble() {
     const rangeShas = new Set(
       lines(gh(['api', '--paginate', `repos/${repository}/compare/${previousTag}...${sha}`, '--jq', '.commits[].sha'])),
     );
-    const cutoff = Date.parse(commitDate(repository, previousTag)) - CUTOFF_MARGIN_MS;
+    // The walk stops at the merge base, not the previous tag: a previous tag cut later on
+    // another branch (diverged history) would otherwise end the walk before PRs in range.
+    const mergeBaseDate = gh(['api', `repos/${repository}/compare/${previousTag}...${sha}`, '--jq', '.merge_base_commit.commit.committer.date']);
+    const cutoff = Date.parse(mergeBaseDate) - CUTOFF_MARGIN_MS;
     const merged = walkMergedPrs(repository, base, (p) => Date.parse(p.updated_at) < cutoff);
     prs = selectSourcePrs(merged, rangeShas, base);
   } else {
