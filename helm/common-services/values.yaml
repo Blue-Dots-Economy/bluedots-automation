@@ -480,9 +480,7 @@ dbExtensions:
     - postgis
 
 postgresql:
-  # DISABLED — Postgres migrated to AWS RDS (managed). Block kept for reference /
-  # rollback; the bootstrap Job (above) now owns role/database/extension creation.
-  enabled: false
+  enabled: true  # in-cluster Postgres; an instance on a managed database (RDS) sets false in common-services-overrides.yaml
   image:
     registry: docker.io
     repository: bitnamilegacy/postgresql

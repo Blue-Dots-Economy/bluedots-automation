@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Builds global-secrets.yaml / global-cloud-values.yaml from the opentofu templates with a unique marker per value,
+# Builds secrets.yaml / cloud-values.yaml from the deploy templates (cloud values via the output-file patch script) with a unique marker per value,
 # renders the charts with them, and fails if a marker never reaches a rendered manifest (a mis-mapped or dropped key).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 T=deploy/template; [[ -d $T ]] || T=opentofu/aws/template
 R=helm/global-resources.yaml; [[ -f $R ]] || R=$T/global-resources.yaml
 secrets_tfpl=$(find . -name global-secrets.yaml.tfpl -not -path './node_modules/*' | head -1)
-cloud_tfpl=$(find . -name '*cloud-values.yaml.tfpl' -not -path './node_modules/*' | head -1)
+cloud_setter=infra/aws/modules/output-file/set-yaml-values.py
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-python3 - "$secrets_tfpl" "$tmp" "$cloud_tfpl" "$T/secrets.yaml" <<'PY'
+python3 - "$secrets_tfpl" "$tmp" "$T/cloud-values.yaml" "$T/secrets.yaml" <<'PY'
 import re, sys
 src, out, cloud, tmpl = sys.argv[1:5]
 def fill(text):
     text = re.sub(r"^%\{.*\}\s*$\n?", "", text, flags=re.M)
     text = text.replace("${jsonencode(signals_public_hosts[0])}", '"ci.example.org"')
     return re.sub(r"\$\{jsonencode\((\w+)\)\}", lambda m: '"MARK_%s_%s"' % (m.group(1), "x" * 36), text)
-open(f"{out}/cloud.yaml", "w").write(fill(open(cloud).read()))
+import shutil; shutil.copyfile(cloud, f"{out}/cloud.yaml")  # patched below with the module's own script
 if src:
     open(f"{out}/secrets.yaml", "w").write(fill(open(src).read()))
 else:  # secrets.yaml is the chart-shaped file itself: every value becomes its own marker
@@ -26,6 +26,14 @@ else:  # secrets.yaml is the chart-shaped file itself: every value becomes its o
         return "MARK_%s_%s" % (path.strip("_").replace("global_secrets_", ""), "x" * 36)
     open(f"{out}/secrets.yaml", "w").write(yaml.safe_dump(mark(yaml.safe_load(open(tmpl)))))
 PY
+
+VALUES=$(python3 -c '
+import json, sys
+m = lambda n: "MARK_%s_%s" % (n, "x" * 36)
+print(json.dumps({"global.s3.region": m("cloud_storage_region"), "global.s3.bucket": m("storage_bucket_public"), "global.database.host": m("campaign_manager_db_host"),
+  "global.cloud.iam.appRoleArn": m("app_sa_role_arn"), "global.cloud.postgres.host": m("postgres_host"), "global.cloud.signals.publicHost": "ci.example.org",
+  "global.cloud.signals.hostBindings": m("signals_host_bindings"), "global.cloud.signals.allowedOrigins": m("signals_allowed_origins"), "global.cloud.signals.network": m("signals_network")}))') \
+  python3 "$cloud_setter" "$tmp/cloud.yaml"
 
 base=(-f "$R" -f "$T/global-images.yaml" -f "$T/global-values.yaml" -f "$tmp/cloud.yaml" -f "$tmp/secrets.yaml")
 render() { helm template "$1" "helm/$1" "${base[@]}" "${@:2}" > "$tmp/$1.out"; }

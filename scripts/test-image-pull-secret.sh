@@ -18,6 +18,8 @@ case "$*" in
   *"get secret "*) [[ " $FAKE_SECRETS " == *" $ns/$4 "* ]] || [[ " $FAKE_SECRETS " == *" $ns/$5 "* ]];;
   "create secret "*) { echo "CREATE ns=$ns name=$4"; for a in "$@"; do [[ "$a" == --docker-username=* || "$a" == --docker-password=* ]] && echo "ARG $a"; done; } >> "$FAKE_LOG"; echo yaml;;
   "apply -f -") cat > /dev/null;;
+  "apply -n "*" -f -") body=$(cat); n=$(sed -n 's/^  name: //p' <<<"$body"); j=$(sed -n 's/^  .dockerconfigjson: //p' <<<"$body" | base64 -d)
+     { echo "CREATE ns=$3 name=$n"; echo "ARG --docker-password=$(sed -E 's/.*"password":"([^"]*)".*/\1/' <<<"$j")"; } >> "$FAKE_LOG";;
 esac
 FAKE
 chmod +x "$tmp/bin/kubectl"

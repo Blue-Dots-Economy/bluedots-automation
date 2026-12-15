@@ -1,5 +1,5 @@
-# Cloud values for this instance. deploy/provision_infra.sh writes this file when we create the infra;
-# when the infra already exists (provisioned by someone else), fill it in by hand.
+# Cloud values for this instance. deploy/provision_infra.sh aws sets the keys below in your copy of this file (comments and other keys stay);
+# when the infra already exists (provisioned by someone else), fill it in by hand. Destroying the infra leaves the file in place.
 global:
   s3:
     region: ""          # region of the app bucket
