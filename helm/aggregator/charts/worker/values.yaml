@@ -1,6 +1,6 @@
 replicaCount: 1
 image:
-  repository: aggregator-dpg/worker
+  repository: ghcr.io/blue-dots-economy/aggregator-dpg/worker
   tag: ""
   pullPolicy: IfNotPresent
 healthPort: 8080
@@ -41,3 +41,6 @@ securityContext:
   capabilities:
     drop:
       - ALL
+
+# Raya API base URL; empty = the app default (the key is omitted, "" would fail the worker's URL check).
+rayaBaseUrl: ''
