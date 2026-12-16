@@ -22,7 +22,7 @@ PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$INSTANCE_DIR/pinnacle-templates.yaml}
 # App configs (schemas, consent, email/SMS copy, college lists, aggregator config): the saved copy; settings are app_configs in global-values.yaml.
 APP_CONFIGS_DIR="$INSTANCE_DIR/app-configs"
 # Per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml, passed right after global-values.yaml; required when deploy/template has one.
-for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc; do
+for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc external-secrets openbao exchange; do
     _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
     if [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$INSTANCE_DIR/$_rel-overrides.yaml"
     elif [[ -f "$REPO_ROOT/deploy/template/$_rel-overrides.yaml" ]]; then
@@ -509,7 +509,7 @@ function deploy_external_secrets() {
         -n "$ESO_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_EXTERNAL_SECRETS:+-f "$OV_EXTERNAL_SECRETS"} \
         $EXTRA_HELM_ARGS \
         --wait --timeout 5m
 }
@@ -610,7 +610,7 @@ function deploy_openbao() {
         -n "$BAO_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_OPENBAO:+-f "$OV_OPENBAO"} \
         $EXTRA_HELM_ARGS \
         --timeout 5m
     echo "waiting for $BAO_NS/$OPENBAO_POD to be Running"
@@ -687,13 +687,10 @@ function configure_exchange_vault() {
 # role come from common-services' bootstrap Job.
 function deploy_exchange() {
     echo -e "\nDeploying exchange"
-    helm upgrade --install "$EX_REL" "$EX_DIR" \
-        -n "$EX_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" \
-        -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
-        -f "$CLOUD_VALUES" \
-        -f "$GLOBAL_SECRETS" \
+    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_EXCHANGE:+-f "$OV_EXCHANGE"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS")
+    # A pod in this release pulls a private image: its namespace needs the pull secret.
+    if helm template "$EX_REL" "$EX_DIR" -n "$EX_NS" "${args[@]}" $EXTRA_HELM_ARGS | grep -q '^ *imagePullSecrets:'; then create_image_pull_secret "" "" "$EX_NS"; fi
+    helm upgrade --install "$EX_REL" "$EX_DIR" -n "$EX_NS" --create-namespace "${args[@]}" \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
 }
@@ -975,12 +972,12 @@ function dry_run() {
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SUNBIRD_RC:+-f "$OV_SUNBIRD_RC"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
     if _exchange_enabled; then
         helm upgrade --install "$ESO_REL" "$ESO_DIR" -n "$ESO_NS" --create-namespace \
-            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" $EXTRA_HELM_ARGS --dry-run --hide-secret
+            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_EXTERNAL_SECRETS:+-f "$OV_EXTERNAL_SECRETS"} $EXTRA_HELM_ARGS --dry-run --hide-secret
         # Server-side checks need the ClusterSecretStore CRD, i.e. external-secrets installed.
         helm upgrade --install "$BAO_REL" "$BAO_DIR" -n "$BAO_NS" --create-namespace \
-            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" $EXTRA_HELM_ARGS --dry-run --hide-secret
+            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_OPENBAO:+-f "$OV_OPENBAO"} $EXTRA_HELM_ARGS --dry-run --hide-secret
         helm upgrade --install "$EX_REL" "$EX_DIR" -n "$EX_NS" --create-namespace \
-            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
+            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_EXCHANGE:+-f "$OV_EXCHANGE"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
     fi
 }
 
