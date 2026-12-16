@@ -306,6 +306,9 @@ secrets:
     # table on every install/upgrade; updating this value and re-running
     # `helm upgrade` rotates the key in place.
     RAYA_VOICE_BOT_API_KEY: ""
+    # Raw apikey the exchange adapter sends to signals-search. Optional: empty
+    # skips the exchange-adapter service user. Min 32 chars when set.
+    EXCHANGE_ADAPTER_API_KEY: ""
     # `signals-api` client secret; must equal the keycloak release's secrets.signalsApiSecret.
     KEYCLOAK_API_CLIENT_SECRET: ""
   authSecret: ""

@@ -22,6 +22,7 @@ global.secrets.postgres.notificationPassword hex:32
 global.secrets.postgres.campaignManagerPassword hex:16
 global.secrets.postgres.aggregatorExportRoPassword hex:16
 global.secrets.postgres.campaignManagerSignalsRoPassword hex:16
+global.secrets.postgres.registryPassword hex:24
 global.secrets.redis.password hex:16
 global.secrets.keycloak.bootstrapAdminPassword hex:16
 global.secrets.keycloak.adminClientSecret hex:32
@@ -38,6 +39,7 @@ global.secrets.notification.recipientHashKey hex:32
 global.secrets.apiKeys.signalstackAdmin alnum:48
 global.secrets.apiKeys.signalsSearch alnum:48
 global.secrets.apiKeys.rayaVoiceBot alnum:48
+global.secrets.apiKeys.exchangeAdapter alnum:48
 global.secrets.signals.authSecret hex:32
 global.secrets.signals.piiKey base64:32
 global.secrets.signals.verificationHashKey base64:32
