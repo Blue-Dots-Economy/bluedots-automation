@@ -94,7 +94,7 @@ jobs:
 
       - name: helm lint (all charts)
         run: |
-          for chart in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc; do
+          for chart in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc external-secrets openbao exchange; do
             echo "::group::helm lint $chart"
             # The aggregator chart guards its mandatory secrets (renders fail on
             # `change-me`/empty defaults); skip that block for the static check
@@ -111,6 +111,14 @@ jobs:
                   --set global.existingSecret=ci-smoke \
                   --set global.keycloakRealm=ci-smoke
                 ;;
+              exchange)
+                # Same guard: the registry's Postgres password is generated. The exchange id and the
+                # toolbox image tag are per instance, with no chart default.
+                helm lint "helm/$chart" --set global.existingSecret=ci-smoke \
+                  -f deploy/template/global-images.yaml \
+                  --set global.exchange.exchangeId=ci-smoke.invalid \
+                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke
+                ;;
               *)
                 helm lint "helm/$chart"
                 ;;
@@ -124,7 +132,7 @@ jobs:
           # schema files that deploy_services.sh fetches at deploy time
           # (fetch_signals_configs) and are not committed, so a bare `helm
           # template` fails on the missing files. `helm lint` above still covers it.
-          for chart in monitoring common-services keycloak notification-service search aggregator campaign-manager s3-export sunbird-rc; do
+          for chart in monitoring common-services keycloak notification-service search aggregator campaign-manager s3-export sunbird-rc external-secrets openbao exchange; do
             echo "::group::helm template $chart"
             # aggregator: bypass the mandatory-secret guard + the fetched-config
             # requirement (see helm lint step). web.reference.enabled=false does
@@ -189,6 +197,13 @@ jobs:
                   --set global.sunbirdRc.didHost=did.ci-smoke.invalid \
                   --set global.secrets.postgres.adminPassword=ci-smoke >/dev/null
                 ;;
+              exchange)
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  --set global.existingSecret=ci-smoke \
+                  --set global.exchange.exchangeId=ci-smoke.invalid \
+                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke >/dev/null
+                ;;
               *)
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml >/dev/null
                 ;;
@@ -229,7 +244,7 @@ jobs:
         run: |
           set -euo pipefail
           : > /tmp/all-rendered.yaml
-          for chart in monitoring common-services keycloak notification-service signals search aggregator; do
+          for chart in monitoring common-services keycloak notification-service signals search aggregator external-secrets openbao exchange; do
             echo "::group::render $chart"
             case "$chart" in
               common-services)
@@ -314,6 +329,16 @@ jobs:
                   -f deploy/template/monitoring-overrides.yaml \
                   >> /tmp/all-rendered.yaml
                 ;;
+              external-secrets|openbao|exchange)
+                # With the instance values, like the real deploy: the vendored openbao chart reads
+                # global.enabled as its master switch, so chart defaults alone would check other images.
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  --set global.existingSecret=ci-smoke \
+                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke \
+                  >> /tmp/all-rendered.yaml
+                ;;
               *)
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   >> /tmp/all-rendered.yaml
@@ -395,8 +420,9 @@ jobs:
       # So: every rendered image must be either on the mirror, explicitly
       # exempted with a reason in .github/dhi-exempt-images.txt, or one of our
       # OWN app images (signals/aggregator/keycloak's own `image:` values, and
-      # opa-envoy, built on a DHI base from dockerfiles/opa-envoy here) —
-      # those are already built from a DHI base in their own repo's CI, a
+      # opa-envoy, built on a DHI base from dockerfiles/opa-envoy here; the
+      # exchange-adapter is ours too, on a Chainguard wolfi base) —
+      # those are already built from a hardened base in their own repo's CI, a
       # separate provenance chain this check has no visibility into and isn't
       # meant to police. What this check actually guards against is a VENDORED
       # SUBCHART quietly adding a new third-party container, which is a
@@ -414,7 +440,7 @@ jobs:
           grep -vE '^[[:space:]]*(#|$)' .github/dhi-exempt-images.txt \
             | tr -d '[:blank:]' | sort -u > /tmp/exempt.txt
 
-          own_app_images='^ghcr\.io/blue-dots-economy/(signals-dpg/|signals-search|notification-service|tei-bge-m3|aggregator-dpg/|keycloak-server|opa-envoy)'
+          own_app_images='^ghcr\.io/blue-dots-economy/(signals-dpg/|signals-search|notification-service|tei-bge-m3|aggregator-dpg/|keycloak-server|opa-envoy|exchange-adapter|exchange-toolbox)'
 
           # Anything neither mirrored, exempted, nor one of our own app images.
           unexpected=$(grep -v '^ghcr\.io/blue-dots-economy/dhi/' /tmp/all-images.txt \
