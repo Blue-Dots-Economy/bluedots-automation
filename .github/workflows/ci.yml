@@ -200,6 +200,7 @@ jobs:
               exchange)
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
+                  -f deploy/template/exchange-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
                   --set global.exchange.exchangeId=ci-smoke.invalid \
                   --set exchange-frontdoor.toolbox.image.tag=ci-smoke >/dev/null
@@ -335,6 +336,7 @@ jobs:
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
+                  -f "deploy/template/$chart-overrides.yaml" \
                   --set global.existingSecret=ci-smoke \
                   --set exchange-frontdoor.toolbox.image.tag=ci-smoke \
                   >> /tmp/all-rendered.yaml

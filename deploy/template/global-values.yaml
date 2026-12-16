@@ -158,10 +158,7 @@ global:
     network:      *network
     signalsSearchUrl: "http://search.bd-discover.svc.cluster.local:3100"
     signalsApiUrl:    "http://signals-api.signals.svc.cluster.local:2742"
-    crawler:
-      refreshSeconds: 900
-      pageSize: 100
-      refreshPerExchange: {}   # <exchangeId>: seconds
+    # crawler settings: exchange-overrides.yaml
 
 # keycloak release (umbrella): root smtp/postgres go to the umbrella, keycloak.* to its subchart.
 smtp:

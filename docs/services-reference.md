@@ -153,6 +153,9 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | `campaign-manager` | `campaign-manager-overrides.yaml` | Master switch (off by default), ingress host, the two sync jobs | [helm/campaign-manager](../helm/campaign-manager/README.md) |
 | `s3-export` | `s3-export-overrides.yaml` | `s3-export.enabled` (off by default) | [helm/s3-export](../helm/s3-export/README.md) |
 | `sunbird-rc` | `sunbird-rc-overrides.yaml` | `vault.enabled` and `identity-service.enabled` (off by default) | [helm/sunbird-rc](../helm/sunbird-rc/README.md) |
+| `external-secrets` | `external-secrets-overrides.yaml` | Nothing instance-specific today (exchange layer only) | [helm/external-secrets](../helm/external-secrets/values.yaml) |
+| `openbao` | `openbao-overrides.yaml` | Data and audit volume sizes and StorageClass (exchange layer only) | [helm/openbao](../helm/openbao/values.yaml) |
+| `exchange` | `exchange-overrides.yaml` | Sync interval and page size (`global.exchange.crawler`), front door TLS, schema mappings served to peers | [helm/exchange](../helm/exchange/README.md) |
 
 `deploy_services.sh` stops with an error if the template has an overrides file for a release and the instance does not.
 
