@@ -1,0 +1,87 @@
+{{- if include "sunbird-rc.dbInitEnabled" . }}
+{{- $name := include "sunbird-rc.identityName" . }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-dbinit
+  labels:
+    app.kubernetes.io/name: identity-dbinit
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: identity-dbinit
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: dbinit
+          image: "{{ .Values.identityDbInit.image.repository }}:{{ .Values.identityDbInit.image.tag }}"
+          imagePullPolicy: {{ .Values.identityDbInit.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: PGHOST
+              value: {{ include "sunbird-rc.dbHost" . | quote }}
+            - name: PGPORT
+              value: {{ .Values.global.db.port | quote }}
+            - name: PGUSER
+              value: {{ .Values.identityDbInit.adminUser | quote }}
+            - name: ID_DB
+              value: {{ .Values.global.db.database | quote }}
+            - name: ID_ROLE
+              value: {{ .Values.global.db.username | quote }}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $name }}-dbinit
+                  key: DB_ADMIN_PASSWORD
+            - name: ROLE_PW
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $name }}
+                  key: DB_PASSWORD
+          command:
+            - sh
+            - -ec
+            - |
+              echo "waiting for postgres at $PGHOST:$PGPORT"
+              i=0
+              until pg_isready -h "$PGHOST" -p "$PGPORT" >/dev/null 2>&1; do
+                i=$((i+1)); [ "$i" -gt 60 ] && { echo "postgres not reachable" >&2; exit 1; }
+                sleep 3
+              done
+              echo "creating login $ID_ROLE and database $ID_DB if missing"
+              psql -v ON_ERROR_STOP=1 -d postgres -v db="$ID_DB" -v role="$ID_ROLE" -v pw="$ROLE_PW" <<'EOSQL'
+                SELECT format('CREATE ROLE %I LOGIN', :'role')
+                  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role')\gexec
+                SELECT format('ALTER ROLE %I WITH PASSWORD %L', :'role', :'pw')\gexec
+                GRANT :"role" TO CURRENT_USER;
+                SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'role')
+                  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db')\gexec
+                SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC', :'db')\gexec
+              EOSQL
+              psql -v ON_ERROR_STOP=1 -d "$ID_DB" -v role="$ID_ROLE" <<'EOSQL'
+                ALTER SCHEMA public OWNER TO :"role";
+                REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+              EOSQL
+              echo "database ready"
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 256Mi }
+{{- end }}

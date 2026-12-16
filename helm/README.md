@@ -13,12 +13,13 @@ One chart per release. They are installed by `deploy/deploy_services.sh`, which 
 | [aggregator](aggregator/README.md) | `aggregator-dpg` | `aggregator` | `aggregator` | Aggregator web, api, worker |
 | [campaign-manager](campaign-manager/README.md) | `campaign-manager` | `campaign-manager` | `campaign-manager` | Campaign Manager app |
 | [s3-export](s3-export/README.md) | `s3-export` | `s3-export` | `s3-export` | S3 exporter |
+| [sunbird-rc](sunbird-rc/README.md) | `sunbird-rc` | `sunbird-rc` | `sunbird-rc` | Identity service and Vault for profile verification |
 
 The directory, chart name, release and namespace are not always the same: `helm list` showing `dpg` means Signals. Release names and namespaces can be overridden with the `*_REL` and `*_NS` environment variables in `deploy_services.sh`.
 
 ## Order
 
-`deploy_all_services` creates the namespaces and image pull secrets, then installs: monitoring, common-services, keycloak, notification-service, signals, search, aggregator, campaign-manager. `s3-export` is deployed on its own with `deploy_s3_exporter`.
+`deploy_all_services` creates the namespaces and image pull secrets, then installs: monitoring, common-services, keycloak, notification-service, signals, search, aggregator, campaign-manager, sunbird-rc. `s3-export` is deployed on its own with `deploy_s3_exporter`.
 
 ## Values files
 

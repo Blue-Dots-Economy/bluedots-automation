@@ -100,6 +100,7 @@ Release name matches the directory name. Namespace usually does too; the excepti
 | `helm/aggregator/` | `aggregator-dpg` | `aggregator` | `aggregator` | Aggregator portal (web/BFF, api, worker) |
 | `helm/campaign-manager/` | `campaign-manager` | `campaign-manager` | `campaign-manager` | Campaign Manager (app, raya-sync, platform-sync); **off by default** (`global.enabled` in `campaign-manager-overrides.yaml`) |
 | `helm/s3-export/` | `s3-export` | `s3-export` | `s3-export` | Scheduled export to S3; **off by default** |
+| `helm/sunbird-rc/` | `sunbird-rc` | `sunbird-rc` | `sunbird-rc` | Sunbird RC identity service and Vault for profile verification; **off by default** (`sunbird-rc-overrides.yaml`) |
 
 Namespaces, release names and file paths are overridable with environment variables (`CS_NS`, `NOTIF_NS`, `SEARCH_NS`, `CS_REL`, `GLOBAL_VALUES`, ...); the full list is at the top of `deploy/deploy_services.sh` and in [DEPLOYMENT.md](DEPLOYMENT.md#overridable-variables).
 
@@ -117,6 +118,7 @@ Namespaces, release names and file paths are overridable with environment variab
 6. **`search`**: calls Signals and Keycloak.
 7. **`aggregator`**: same shared databases; needs the `actingOrgId` manual step after signals (see `helm/CLAUDE.md`).
 8. **`campaign-manager`**: renders nothing unless enabled.
+9. **`sunbird-rc`**: renders nothing unless enabled; never deletes its namespace, which holds Vault's unseal keys.
 
 `s3-export` is not in `deploy_all_services`; deploy it with `deploy_s3_exporter`. Each `deploy_*` runs `helm upgrade --install ... --wait`, so it blocks on its own pods but does **not** verify cross-namespace dependencies: confirm common-services Postgres/Redis are Ready before deploying the app releases.
 
@@ -147,7 +149,7 @@ A part you name explicitly runs even when its `enabled` switch in `infra.yaml` i
 ```bash
 # private images: set <image>.imagePullSecret.private: true in global-images.yaml and ghcr_username/ghcr_pat in secrets.yaml
 bash deploy_services.sh deploy_all_services      # preflight, namespaces and pull secret, all releases, fix_acme_issuer_uri
-bash deploy_services.sh deploy_<release>         # monitoring | common_services | keycloak | notification_service | signals | search | aggregator | campaign_manager | s3_exporter
+bash deploy_services.sh deploy_<release>         # monitoring | common_services | keycloak | notification_service | signals | search | aggregator | campaign_manager | sunbird_rc | s3_exporter
 bash deploy_services.sh create_namespaces_and_secrets
 bash deploy_services.sh create_image_pull_secret [<user> <pat> <namespace> <secret-name>]
 bash deploy_services.sh fetch_app_configs        # fetch schemas, consent and copy into app-configs/ without deploying

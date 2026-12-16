@@ -47,6 +47,8 @@ Point each hostname at the Kong load balancer once the services are deployed.
 | `_keycloak_realm` | Realm name shared by Keycloak, aggregator and signals. Changing it on a live instance logs everyone out. |
 | `_network` | Network name, e.g. `blue_dot`. |
 | `_brand` | Brand within the network; empty uses the network default. |
+| `_sunbird_rc_url` | In-cluster address of the Sunbird RC identity service, used by the aggregator to create DIDs and sign verifications. Empty when profile verification is off. |
+| `_verification_did_host` | Host built into every organisation's DID, shared by the aggregator and Signals. Choose it before the first DID is created; changing it later invalidates every DID and verification. |
 | `_college_dataset` | Region of the college list served to both UIs (one region per instance). |
 | `_geo_country` | ISO country code the geocoder and address search are limited to. Empty removes the limit. |
 | `_phone_countries` | Allowed phone countries as `CODE:+dial`, e.g. `IN:+91`. |
@@ -117,7 +119,7 @@ The network, brand, consent text, email and SMS copy and the aggregator config a
 1. In `global-values.yaml` set `_network`, `_brand` (empty for the standard skin), `_signals_served_domains` (for example `<network>/provider,<network>/seeker`) and `_college_dataset`.
 2. In `signals-overrides.yaml` set `schemas.consentBrand` to the same value as `_brand` when the brand has its own consent file.
 3. In `global-images.yaml` set the `keycloak.themesInit` tag to the theme built for that network and brand.
-4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json` and the notification catalogue `ns-catalogue.json`, and that `aggregator_config_*` points at that network's aggregator config.
+4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogue `ns-catalogue.json` and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off), and that `aggregator_config_*` points at that network's aggregator config.
 5. Deploy `signals`, `notification-service` and `aggregator`. Signals pods restart on a config change; `deploy_aggregator` restarts the aggregator pods itself, because they read the config once at start.
 
 ## global-images.yaml
@@ -147,6 +149,7 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | `aggregator` | `aggregator-overrides.yaml` | Ingress and timeouts, owner self-add mode, RBAC mode, mail provider | [helm/aggregator](../helm/aggregator/README.md) |
 | `campaign-manager` | `campaign-manager-overrides.yaml` | Master switch (off by default), ingress host, the two sync jobs | [helm/campaign-manager](../helm/campaign-manager/README.md) |
 | `s3-export` | `s3-export-overrides.yaml` | `s3-export.enabled` (off by default) | [helm/s3-export](../helm/s3-export/README.md) |
+| `sunbird-rc` | `sunbird-rc-overrides.yaml` | `vault.enabled` and `identity-service.enabled` (off by default) | [helm/sunbird-rc](../helm/sunbird-rc/README.md) |
 
 `deploy_services.sh` stops with an error if the template has an overrides file for a release and the instance does not.
 

@@ -42,6 +42,28 @@ try_fetch() {
   return 1
 }
 
+# fetch_optional <dest> <url>: like try_fetch for one URL, but a 404 returns 1 instead of failing the run.
+fetch_optional() {
+  local dest="$1" url="$2" fetch_url="$2" code tmp auth=()
+  if [ -n "$GH_TOKEN" ]; then
+    auth=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github.raw")
+    case "$url" in "https://raw.githubusercontent.com/$REPO/$REF/"*)
+      fetch_url="https://api.github.com/repos/$REPO/contents/${url#"https://raw.githubusercontent.com/$REPO/$REF/"}?ref=$REF" ;;
+    esac
+  fi
+  tmp="$(mktemp "${dest}.XXXXXX")"
+  code=$(curl -sSL "${CURL_OPTS[@]}" ${auth[@]+"${auth[@]}"} -o "$tmp" -w '%{http_code}' "$fetch_url" 2>/dev/null || true)
+  if [ "$code" = 200 ] && [ -s "$tmp" ]; then
+    mv -f "$tmp" "$dest"
+    echo "  <- ${url}"
+    return 0
+  fi
+  rm -f "$tmp"
+  [ "$code" = 404 ] && return 1
+  echo "ERROR: ${url} returned ${code:-no response}" >&2
+  exit 1
+}
+
 # fetch_colleges <dir>: the one region in _college_dataset (a ConfigMap can't hold more).
 fetch_colleges() {
   local file="$1/colleges-${COLLEGE_DATASET}.json"
@@ -143,6 +165,13 @@ case "$TARGET" in
     try_fetch "$tmp" "${cands[@]}"
     sed -E 's/("instance_url"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"__PUBLIC_API_URL__"/' "$tmp" > "$FILES/networks/${NETWORK}.json"
     echo "  network -> $FILES/networks/${NETWORK}.json"
+
+    mkdir -p "$FILES/config"
+    if fetch_optional "$FILES/config/${NETWORK}.json" "${cands[0]%/network.json}/config.json"; then
+      echo "  feature config -> $FILES/config/${NETWORK}.json"
+    else
+      echo "  feature config: none beside network.json on ${REF}, every feature stays off"
+    fi
 
     try_fetch "$FILES/consent/${NETWORK}.json" "${RAW}/${NETWORK}/consent.json"
     normalize_support_email "$FILES/consent/${NETWORK}.json"

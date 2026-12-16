@@ -1,0 +1,44 @@
+global:
+  sunbird:
+    enable_auth: false
+    jwks_uri: ""
+    signing_algo: Ed25519Signature2020
+  sunbirdRc:
+    didHost: ""
+  secrets:
+    postgres:
+      adminPassword: ""
+  vault:
+    address: "http://vault:8200"
+    base_url: "http://vault:8200/v1"
+    root_path: "http://vault:8200/v1/kv"
+    vault_timeout: 5000
+    vault_proxy: false
+  database:
+    host: ""
+  db:
+    host: ""
+    port: 5432
+    username: identity
+    database: identity
+    password: ""
+
+identityDbInit:
+  adminUser: postgres
+  image:
+    repository: postgres
+    tag: "17-alpine"
+    pullPolicy: IfNotPresent
+
+networkPolicy:
+  enabled: true
+  allowedFromNamespaces:
+    - aggregator
+    - signals
+  port: 3332
+
+vault:
+  enabled: false
+
+identity-service:
+  enabled: false
