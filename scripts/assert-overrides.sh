@@ -40,4 +40,10 @@ on s3-export
 helm template s3 helm/s3-export -f "$T/global-images.yaml" -f "$T/global-values.yaml" -f "$tmp/s3-export-on.yaml" --set 's3-export.instances[0].id=x' \
   --set global.s3.bucket=b --set s3-export.databaseUrl=postgresql://x --set s3-export.aggDatabaseUrl=postgresql://x > "$tmp/s3-on.yaml"
 grep -q '^kind: CronJob' "$tmp/s3-on.yaml" || fail "s3-export switched on does not render its CronJob"
+helm template sb helm/sunbird-rc "${base[@]}" -f "$T/cloud-values.yaml" -f "$T/sunbird-rc-overrides.yaml" > "$tmp/sb-off.yaml"
+! grep -q '^kind:' "$tmp/sb-off.yaml" || fail "sunbird-rc renders objects while switched off"
+on sunbird-rc
+helm template sb helm/sunbird-rc "${base[@]}" -f "$T/cloud-values.yaml" -f "$tmp/sunbird-rc-on.yaml" \
+  --set global.sunbirdRc.didHost=did.example.org --set global.secrets.postgres.adminPassword=x > "$tmp/sb-on.yaml"
+for k in StatefulSet Deployment Job; do grep -q "^kind: $k" "$tmp/sb-on.yaml" || fail "sunbird-rc switched on does not render a $k"; done
 echo "overrides: ALL PASSED"

@@ -4,7 +4,7 @@ Guidance for the Helm half of the repo. Read the root `CLAUDE.md` first (the cri
 
 ## The charts
 
-Nine parent charts live under `helm/`, each with its own `README.md` for values. Release names and namespaces are in the root `CLAUDE.md` table; `deploy_all_services` order is in `deploy/deploy_services.sh`.
+Ten parent charts live under `helm/`, each with its own `README.md` for values. Release names and namespaces are in the root `CLAUDE.md` table; `deploy_all_services` order is in `deploy/deploy_services.sh`.
 
 - **`monitoring/`** (chart `monitoring`) — `kube-prometheus-stack` (Prometheus Operator + Prometheus + Alertmanager + node-exporter + kube-state-metrics, **and the monitoring CRDs** others depend on), `loki`, `alloy` (DaemonSet log shipper, replaced Promtail), `jaeger`, Grafana (`_grafana_host`). The stock kube-prometheus ruleset is **disabled** (`defaultRules.create: false`) — alerting is a curated `additionalPrometheusRulesMap`. See `helm/monitoring/README.md`.
 - **`common-services/`** (chart `platform`) — Kong ingress, cert-manager + `letsencrypt-prod` issuer, shared Postgres (disabled by default when RDS is used), Redis, metrics-server. The `data-postgres`/`data-redis` Secrets in the `common-services` namespace are rendered from `global.secrets.postgres.*` / `global.secrets.redis.password` in `secrets.yaml`. The Bitnami `postgresql` subchart runs the org **portable-pgvector** image (`ghcr.io/blue-dots-economy/postgres-pgvector`, #93) — a Postgres + pgvector + PostGIS + pg_partman build, with pgvector compiled without AVX-512 so it doesn't SIGILL on non-AVX-512 nodes; it needs the `image.*` override plus `allowInsecureImages`, since the Bitnami chart otherwise refuses a non-Bitnami image.
@@ -13,6 +13,7 @@ Nine parent charts live under `helm/`, each with its own `README.md` for values.
 - **`signals/`** (chart `dpg`) — api and ui only. Connects to the shared DBs in `common-services`. The `match-score` subchart (the external dpg-scoring service) was removed in #89 — match-score now calls signals-search `POST /v1/relevance`.
 - **`search/`** (chart `search`) — search api, worker and `search-embeddings`, its own release in the **`bd-discover`** namespace; the Service is `search`, which the signals api calls. Deploys after signals because the worker needs the `item_search` table the signals migrate Job creates.
 - **`aggregator/`** (chart `aggregator-dpg`) — web (BFF), api, worker. Vendored `ingress-nginx`/`cert-manager` subcharts are **disabled** (`platform` owns them). Keycloak is no longer here. The worker liveness probe is an `httpGet` on `/healthz` (aggregator-dpg#675), not an `exec` — the DHI-based image has no shell.
+- **`sunbird-rc/`** (chart `sunbird-rc`) — Sunbird RC identity service and Vault for profile verification, its own release in the `sunbird-rc` namespace; off by default (`sunbird-rc-overrides.yaml`). See *Sunbird RC* below.
 - **`campaign-manager/`** and **`s3-export/`** — off by default (`global.enabled` in `campaign-manager-overrides.yaml`). `s3-export` is not part of `deploy_all_services`; it is deployed with `deploy_s3_exporter`. See their READMEs.
 
 Resource requests/limits (Kong `replicaCount: 2`, cert-manager, Redis, `postgresBootstrap`, metrics-server, app replicas/HPA/PDB) live in the instance's `global-resources.yaml` (copied from `deploy/template/`), not per-chart values. Per-release settings sit in `<release>-overrides.yaml` in the instance folder.
@@ -279,6 +280,16 @@ switch `lokiAlerts.aggregator.enabled`) are LogQL rules in a ConfigMap labelled
 same Alertmanager. They match log text: the voice bot alert keys on the aggregator's
 `"finding":"voice_bots_dropped"` and the load alert on `network-config.load` with
 `"status":"failure"`. Renaming either silently stops them; promtool does not cover them.
+
+## Sunbird RC (identity service + Vault)
+
+`helm/sunbird-rc/` vendors two subcharts from the Sunbird RC team (`charts/vault`, `charts/identity-service`), changed only by removing comment lines, rendering the identity chart's database Secret only when `global.db.password` is set, building `WEB_DID_BASE_URL` from `global.sunbirdRc.didHost`, and removing the identity Ingress (the service runs with auth off, so it must never be public); our additions live in the umbrella `templates/`. Three things that are easy to get wrong:
+
+- **`deploy_sunbird_rc` must not use `--wait`.** Vault's setup Job is a post-install hook that writes the `vault-token` Secret; the identity service is not Ready until then. With `--wait` Helm waits for Ready before running hooks, so the release deadlocks (the same shape as the Keycloak note above). The function installs, then runs `rollout status`.
+- **Never delete the `sunbird-rc` namespace.** The setup Job creates `vault-keys` (unseal keys + root token) with kubectl, not Helm, so it survives `helm uninstall` but not a namespace delete, and without it Vault's data can never be unsealed. `destroy_sunbird_rc` is uninstall-only, like `destroy_keycloak`.
+- **The DID host is one setting, `global.sunbirdRc.didHost` (`<host>[:port]`, no scheme or path).** `global-values.yaml` sets it from the same anchor the aggregator and Signals trust checks read, so they cannot disagree; if they did, Signals would reject every record. A path would make every DID `did:web:<host>:<path>:<org>`, which they reject, so the umbrella template fails the render on any other form.
+
+The release creates its own `identity` role and database, the campaign-manager way: a pre-install/pre-upgrade hook Secret holds a password generated on first install (read back with `lookup` on later runs), and a hook Job logs in with `global.secrets.postgres.adminPassword` from `secrets.yaml` and creates the role and database, or re-syncs the role's password. No new secret is generated; the host is `global.db.host`, falling back to `global.database.host` from `cloud-values.yaml`.
 
 ## Cluster Autoscaler (#1.6)
 

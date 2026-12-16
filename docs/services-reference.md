@@ -149,6 +149,7 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | `aggregator` | `aggregator-overrides.yaml` | Ingress and timeouts, owner self-add mode, RBAC mode, mail provider | [helm/aggregator](../helm/aggregator/README.md) |
 | `campaign-manager` | `campaign-manager-overrides.yaml` | Master switch (off by default), ingress host, the two sync jobs | [helm/campaign-manager](../helm/campaign-manager/README.md) |
 | `s3-export` | `s3-export-overrides.yaml` | `s3-export.enabled` (off by default) | [helm/s3-export](../helm/s3-export/README.md) |
+| `sunbird-rc` | `sunbird-rc-overrides.yaml` | `vault.enabled` and `identity-service.enabled` (off by default) | [helm/sunbird-rc](../helm/sunbird-rc/README.md) |
 
 `deploy_services.sh` stops with an error if the template has an overrides file for a release and the instance does not.
 

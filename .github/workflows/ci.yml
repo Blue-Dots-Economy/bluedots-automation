@@ -94,7 +94,7 @@ jobs:
 
       - name: helm lint (all charts)
         run: |
-          for chart in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc; do
             echo "::group::helm lint $chart"
             # The aggregator chart guards its mandatory secrets (renders fail on
             # `change-me`/empty defaults); skip that block for the static check
@@ -124,7 +124,7 @@ jobs:
           # schema files that deploy_services.sh fetches at deploy time
           # (fetch_signals_configs) and are not committed, so a bare `helm
           # template` fails on the missing files. `helm lint` above still covers it.
-          for chart in monitoring common-services keycloak notification-service search aggregator campaign-manager s3-export; do
+          for chart in monitoring common-services keycloak notification-service search aggregator campaign-manager s3-export sunbird-rc; do
             echo "::group::helm template $chart"
             # aggregator: bypass the mandatory-secret guard + the fetched-config
             # requirement (see helm lint step). web.reference.enabled=false does
@@ -179,6 +179,15 @@ jobs:
                   --set global.s3.bucket=ci-smoke \
                   --set s3-export.databaseUrl=postgresql://ci-smoke \
                   --set s3-export.aggDatabaseUrl=postgresql://ci-smoke >/dev/null
+                ;;
+              sunbird-rc)
+                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                  -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
+                  -f deploy/template/cloud-values.yaml \
+                  --set vault.enabled=true --set identity-service.enabled=true \
+                  --set global.sunbirdRc.didHost=did.ci-smoke.invalid \
+                  --set global.secrets.postgres.adminPassword=ci-smoke >/dev/null
                 ;;
               *)
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml >/dev/null

@@ -22,7 +22,7 @@ PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$INSTANCE_DIR/pinnacle-templates.yaml}
 # App configs (schemas, consent, email/SMS copy, college lists, aggregator config): the saved copy; settings are app_configs in global-values.yaml.
 APP_CONFIGS_DIR="$INSTANCE_DIR/app-configs"
 # Per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml, passed right after global-values.yaml; required when deploy/template has one.
-for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export; do
+for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc; do
     _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
     if [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$INSTANCE_DIR/$_rel-overrides.yaml"
     elif [[ -f "$REPO_ROOT/deploy/template/$_rel-overrides.yaml" ]]; then
@@ -45,6 +45,7 @@ AGG_NS="${AGG_NS:-aggregator}"
 MON_NS="${MON_NS:-monitoring}"
 CM_NS="${CM_NS:-campaign-manager}"
 S3E_NS="${S3E_NS:-s3-export}"
+SB_NS="${SB_NS:-sunbird-rc}"
 # Keycloak is a shared common service: its own RELEASE, but it lives in the
 # common-services NAMESPACE (deliberate exception to the dir==ns convention).
 KC_NS="${KC_NS:-$CS_NS}"
@@ -59,6 +60,7 @@ MON_REL="${MON_REL:-monitoring}"
 KC_REL="${KC_REL:-keycloak}"
 CM_REL="${CM_REL:-campaign-manager}"
 S3E_REL="${S3E_REL:-s3-export}"
+SB_REL="${SB_REL:-sunbird-rc}"
 
 # Chart directories.
 CS_DIR="$REPO_ROOT/helm/common-services"
@@ -70,6 +72,7 @@ MON_DIR="$REPO_ROOT/helm/monitoring"
 KC_DIR="$REPO_ROOT/helm/keycloak"
 CM_DIR="$REPO_ROOT/helm/campaign-manager"
 S3E_DIR="$REPO_ROOT/helm/s3-export"
+SB_DIR="$REPO_ROOT/helm/sunbird-rc"
 
 # Replicas, HPA, PDB and container resources for this instance.
 GLOBAL_RESOURCES="${GLOBAL_RESOURCES:-$INSTANCE_DIR/global-resources.yaml}"
@@ -455,9 +458,22 @@ function deploy_s3_exporter() {
         --wait --timeout 5m
 }
 
+function deploy_sunbird_rc() {
+    echo -e "\nDeploying sunbird-rc"
+    # No --wait: identity is Ready only after Vault's post-install setup hook has run.
+    helm upgrade --install "$SB_REL" "$SB_DIR" -n "$SB_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SUNBIRD_RC:+-f "$OV_SUNBIRD_RC"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" \
+        $EXTRA_HELM_ARGS \
+        --timeout 10m
+    if kubectl -n "$SB_NS" get deploy "$SB_REL-identity-service" >/dev/null 2>&1; then
+        kubectl -n "$SB_NS" rollout status statefulset/vault --timeout=10m
+        kubectl -n "$SB_NS" rollout status "deploy/$SB_REL-identity-service" --timeout=10m
+    fi
+}
+
 # ═══ helm: deploy everything ══════════════════════════════════════════════════
 # 3) Full stack, in dependency order: namespaces+secrets → common-services →
-#    keycloak → notification-service → signals → search → aggregator → campaign-manager.
+#    keycloak → notification-service → signals → search → aggregator → campaign-manager → sunbird-rc.
 function deploy_all_services() {
     preflight
     create_namespaces_and_secrets
@@ -469,8 +485,9 @@ function deploy_all_services() {
     deploy_search
     deploy_aggregator
     deploy_campaign_manager
+    deploy_sunbird_rc
     fix_acme_issuer_uri
-    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, notification-service, signals, search, aggregator, campaign-manager"
+    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, notification-service, signals, search, aggregator, campaign-manager, sunbird-rc"
 }
 
 # Works around cert-manager#7846 (v1.20.2 never stores the ClusterIssuer's ACME account URI, so orders fail):
@@ -571,6 +588,12 @@ function destroy_notification_service() {
     kubectl delete namespace "$NOTIF_NS" --wait=true --timeout=120s || true
 }
 
+# Never deletes the namespace: that deletes vault-keys, and Vault's data can then never be unsealed.
+function destroy_sunbird_rc() {
+    echo -e "\nDestroying sunbird-rc (release only — namespace $SB_NS, its Secrets and PVCs are left intact)"
+    helm uninstall "$SB_REL" -n "$SB_NS" || true
+}
+
 function destroy_signals() {
     echo -e "\nDestroying signals"
     helm uninstall "$SIGNALS_REL" -n "$SIGNALS_NS" || true
@@ -580,6 +603,7 @@ function destroy_signals() {
 # ═══ helm: cleanup everything ═════════════════════════════════════════════════
 # 5) Tear down everything in reverse dependency order.
 function cleanup_all_services() {
+    destroy_sunbird_rc
     destroy_aggregator
     destroy_search
     destroy_signals
@@ -643,6 +667,7 @@ function lint() {
         --set app.database.admin.password=lint-only \
         --set app.secrets.SESSION_SECRET=lint-only --set app.secrets.CRON_SECRET=lint-only
     helm lint "$S3E_DIR"
+    helm lint "$SB_DIR"
 }
 
 # helm --dry-run every chart against the current cluster (renders + server-side checks,
@@ -670,6 +695,8 @@ function dry_run() {
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_CAMPAIGN_MANAGER:+-f "$OV_CAMPAIGN_MANAGER"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
     helm upgrade --install "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" --create-namespace \
         -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
+    helm upgrade --install "$SB_REL" "$SB_DIR" -n "$SB_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SUNBIRD_RC:+-f "$OV_SUNBIRD_RC"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
 }
 
 # helm --dry-run of signals alone, with the deploy's file layering: CI can't render signals (needs fetched
