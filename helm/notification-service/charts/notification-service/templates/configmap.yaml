@@ -15,10 +15,8 @@ metadata:
     {{- include "dpg-notification-service.labels" . | nindent 4 }}
 data:
   {{- range $key, $val := $config }}
-  {{- /* SMS_LOGIN_OTP_TEMPLATE_ID: NS publishes its login_otp row from this on
-         first boot and never re-reads it, so the house placeholder from an
-         older generated global-secrets.yaml must not reach it — unset instead. */}}
-  {{- if not (or (eq ($val | toString) "") (and (eq $key "SMS_LOGIN_OTP_TEMPLATE_ID") (eq ($val | toString) "UPDATE_THIS_VALUE"))) }}
+  {{- /* NS saves its login_otp row from these on first boot and never re-reads them: the placeholder must not reach them. */}}
+  {{- if not (or (eq ($val | toString) "") (and (has $key (list "SMS_LOGIN_OTP_TEMPLATE_ID" "PINNACLE_LOGIN_OTP_TEMPLATE_ID" "SMS_LOGIN_OTP_BODY")) (eq ($val | toString) "UPDATE_THIS_VALUE"))) }}
   {{ $key }}: {{ $val | quote }}
   {{- end }}
   {{- end }}
