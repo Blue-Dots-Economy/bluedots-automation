@@ -52,7 +52,7 @@ fetch_optional() {
     esac
   fi
   tmp="$(mktemp "${dest}.XXXXXX")"
-  code=$(curl -sSL "${CURL_OPTS[@]}" "${auth[@]}" -o "$tmp" -w '%{http_code}' "$fetch_url" 2>/dev/null || true)
+  code=$(curl -sSL "${CURL_OPTS[@]}" ${auth[@]+"${auth[@]}"} -o "$tmp" -w '%{http_code}' "$fetch_url" 2>/dev/null || true)
   if [ "$code" = 200 ] && [ -s "$tmp" ]; then
     mv -f "$tmp" "$dest"
     echo "  <- ${url}"
