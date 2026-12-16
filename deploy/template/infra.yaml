@@ -6,7 +6,7 @@ environment: "dev"      # 1-9 lowercase letters/digits
 region: "ap-south-1"
 
 network:
-  create: true                # false = join an existing shared VPC: set vpc_id, and subnet_config holds only this cluster's private subnets
+  create: true                # false = join an existing shared VPC: set vpc_id; subnet_config holds only this cluster's private subnets (at least one)
   # vpc_id: ""
   cidr: "10.0.0.0/16"         # /16 to /22
   nat_gateway: true

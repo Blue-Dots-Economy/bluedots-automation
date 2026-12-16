@@ -21,7 +21,7 @@ Every resource is named `<name>-<environment>-...`. The cluster is `<name>-<envi
 | Key | Default | Meaning |
 |---|---|---|
 | `network.create` | `true` | `false` joins the existing VPC in `vpc_id` instead of creating one, see [Share one VPC between clusters](#share-one-vpc-between-clusters). |
-| `network.vpc_id` | `""` | Existing VPC. Required with `create: false`. |
+| `network.vpc_id` | `""` | Existing VPC. Required with `create: false`, which also needs at least one private subnet in `subnet_config`. |
 | `network.cidr` | `10.0.0.0/16` | VPC range, between /16 and /22. |
 | `network.nat_gateway` | `false` (template `true`) | NAT gateways, one per public subnet. Needed when private subnets must reach the internet. With `create: false` it routes this cluster's private subnets through the VPC's existing NAT gateways. |
 | `network.ingress_cidrs` | `["0.0.0.0/0"]` | Sources allowed to reach HTTP and HTTPS. |
@@ -38,6 +38,8 @@ Three ways to use `network`:
 | Own VPC | `create: true` with the full `subnet_config` (the template) | A cluster that needs its own network, such as prod |
 | Shared VPC stack | `create: true`, `subnet_config` with only the two public subnets, `nat_gateway: true`; run `bash provision_infra.sh aws shared_vpc [plan\|apply\|destroy]`, which applies `network` then the VPN host | The one network several clusters share |
 | Join a shared VPC | `create: false`, `vpc_id: <shared vpc>`, `nat_gateway: true`, `subnet_config` with only this cluster's private subnets, `vpn.enabled: false` | Each cluster in the shared VPC |
+
+Keep the RDS security group limited to each cluster's own security group; opening it to the VPC range would let every cluster in the shared VPC reach every database.
 
 A joining cluster creates its own `private-eks-*` (and optional RDS) subnets inside the shared VPC, with their route tables pointing at the shared NAT gateway in the same zone (the first one if its zone has none), and its own security group. It adds `kubernetes.io/cluster/<name>-cluster` to the shared public subnets so load balancers find them, and removes it on destroy. `cidr_netnum` indexes blocks of the VPC's range, and AWS rejects a block that overlaps another subnet in the VPC, so give each cluster its own blocks. `cidr` is ignored; the VPC's own range is used.
 

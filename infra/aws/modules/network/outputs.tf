@@ -41,18 +41,18 @@ output "public_subnet_ids" {
 }
 
 output "private_subnet_ids" {
-  description = "IDs of all private subnets (new VPC) or fetched from existing VPC"
-  value = local.manage_subnets ? [
+  description = "IDs of this instance's private subnets (never other clusters' subnets in a shared VPC)"
+  value = [
     for k, s in aws_subnet.this : s.id if var.subnet_config[k].type == "private"
-  ] : data.aws_subnets.existing_private[0].ids
+  ]
 }
 
 output "private_eks_subnet_ids" {
   description = "IDs of private subnets whose logical name starts with 'private-eks' — sized for EKS nodes, distinct from RDS /28 subnets"
-  value = local.manage_subnets ? [
+  value = [
     for k, s in aws_subnet.this : s.id
     if var.subnet_config[k].type == "private" && can(regex("^private-eks", k))
-  ] : []
+  ]
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
