@@ -27,7 +27,8 @@ It is installed by `deploy_services.sh deploy_exchange_layer`, after `deploy_sea
    BAO_TOKEN=<root token> bash deploy_services.sh configure_exchange_vault
    ```
    This creates the Secrets `exchange-adapter-vault` and `exchange-keygen-vault` in the `exchange` namespace. Later runs, CI included, find them and need no token.
-7. **Images**: `exchange-adapter` and `exchange-frontdoor.toolbox` tags in `global-images.yaml`. Both are published by exchange-adapter's tag-push CI.
+7. **Images**: `exchange-adapter` and `exchange-frontdoor.toolbox` tags in `global-images.yaml`. Both are published by exchange-adapter's tag-push CI. Set `imagePullSecret.private: true` on any that is private.
+8. **Overrides**: copy `external-secrets-overrides.yaml`, `openbao-overrides.yaml` and `exchange-overrides.yaml` from `deploy/template/` into the instance folder (`deploy_services.sh` stops without them).
 
 Then `bash deploy_services.sh deploy_exchange_layer`.
 
@@ -62,9 +63,9 @@ curl -sS -X POST localhost:8081/crawl/sync -d '{"exchangeId":"<peer>"}'
 
 ## Public surface
 
-Only `https://<exchange id>/.well-known/*`, `/schemas/*`, `/mappings/*` and `/discover` (Kong, force-SSL with 308, HSTS, `rl-exchange` at 600/min). The adapter's `/exchange/v1/caller/` and `/crawl/`, the registry and OpenBao are cluster-only. Mapping files are values: `exchange-frontdoor.mappings.<peerId>.<file>`.
+Only `https://<exchange id>/.well-known/*`, `/schemas/*`, `/mappings/*` and `/discover` (Kong, force-SSL with 308, HSTS, `rl-exchange` at 600/min). The adapter's `/exchange/v1/caller/` and `/crawl/`, the registry and OpenBao are cluster-only. Mapping files are values: `exchange-frontdoor.mappings.<peerId>.<file>`, set in the instance's `exchange-overrides.yaml`.
 
-The exchange id may be a host another release already serves, such as a Signals host: only those four paths move to the front door. Then set `exchange-frontdoor.ingress.tls: false`, so Kong serves the certificate that host already has instead of a second one for the same name.
+The exchange id may be a host another release already serves, such as a Signals host: only those four paths move to the front door. Then set `exchange-frontdoor.ingress.tls: false` in `exchange-overrides.yaml`, so Kong serves the certificate that host already has instead of a second one for the same name.
 
 ## Removing it
 
