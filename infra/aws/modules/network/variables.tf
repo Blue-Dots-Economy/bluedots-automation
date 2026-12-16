@@ -75,6 +75,11 @@ variable "subnet_config" {
   }
 
   validation {
+    condition     = var.create_network || anytrue([for k, v in var.subnet_config : v.type == "private"])
+    error_message = "With create_network = false (joining an existing VPC) subnet_config needs at least one private subnet for this cluster."
+  }
+
+  validation {
     condition     = var.create_network || alltrue([for k, v in var.subnet_config : v.type == "private"])
     error_message = "With create_network = false (joining an existing VPC) subnet_config may hold only private subnets; the public subnets belong to the VPC's own stack."
   }
@@ -121,16 +126,4 @@ variable "vpc_id" {
     condition     = var.create_network || var.vpc_id != ""
     error_message = "vpc_id is required when create_network is false."
   }
-}
-
-variable "private_subnet_ids" {
-  description = "Existing private subnet IDs (required if create_network is false)"
-  type        = list(string)
-  default     = []
-}
-
-variable "public_subnet_ids" {
-  description = "Existing public subnet IDs (required if create_network is false)"
-  type        = list(string)
-  default     = []
 }

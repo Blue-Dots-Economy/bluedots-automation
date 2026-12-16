@@ -17,9 +17,7 @@ inputs = {
   create_network = local.create_network
 
   # Optional: join an existing VPC (create_network = false); subnet_config then holds only this cluster's own private subnets
-  vpc_id             = try(local.infra.network.vpc_id, "")
-  private_subnet_ids = try(local.infra.network.private_subnet_ids, [])
-  public_subnet_ids  = try(local.infra.network.public_subnet_ids, [])
+  vpc_id = try(local.infra.network.vpc_id, "")
 
   # VPC CIDR (optional override; ignored when joining an existing VPC)
   vpc_cidr = try(local.infra.network.cidr, "10.0.0.0/16")

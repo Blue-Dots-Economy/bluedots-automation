@@ -309,17 +309,6 @@ data "aws_subnets" "existing_public" {
   tags = { Tier = "Public" }
 }
 
-data "aws_subnets" "existing_private" {
-  count = var.create_network ? 0 : 1
-
-  filter {
-    name   = "vpc-id"
-    values = [var.vpc_id]
-  }
-
-  tags = { Tier = "Private" }
-}
-
 # ---------------------------------------------------------------------------------------------------------------------
 # Join mode — shared NAT gateways and the public subnets of the existing VPC
 # ---------------------------------------------------------------------------------------------------------------------
