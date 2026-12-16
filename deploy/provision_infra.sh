@@ -133,12 +133,26 @@ aws_piece() {
     esac
 }
 
+# Refuses when the shared VPC holds subnets this instance did not create (joined clusters); destroying would cut their NAT first.
+aws_shared_vpc_check_empty() {
+    local name env region vpc foreign
+    name="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)"; env="$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)"
+    region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
+    vpc="$(aws ec2 describe-vpcs --region "$region" --filters "Name=tag:Name,Values=$name-$env-vpc" --query 'Vpcs[0].VpcId' --output text)" || return 1
+    [[ -n "$vpc" && "$vpc" != None ]] || return 0
+    foreign="$(aws ec2 describe-subnets --region "$region" --filters "Name=vpc-id,Values=$vpc" \
+        --query "Subnets[].[SubnetId, Tags[?Key=='BuildingBlock']|[0].Value]" --output text | awk -v n="$name" '$2 != n {print $1}')" || return 1
+    [[ -z "$foreign" ]] || { echo "ERROR: VPC $vpc still has subnets from other clusters; destroy those clusters first:" >&2; echo "$foreign" >&2; return 1; }
+}
+
 # Shared VPC instance: network, then pritunl (reverse on destroy); pritunl is skipped when vpn.enabled is false.
 aws_shared_vpc() {
     local action="${1:-apply}" vpn=true
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" vpn.enabled)" != "false" ]] || vpn=false
     [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
     if [[ "$action" == destroy ]]; then
+        aws_env
+        aws_shared_vpc_check_empty
         [[ "$vpn" == false ]] || aws_piece pritunl destroy
         aws_piece network destroy
     else
