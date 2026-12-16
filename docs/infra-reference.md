@@ -20,15 +20,38 @@ Every resource is named `<name>-<environment>-...`. The cluster is `<name>-<envi
 
 | Key | Default | Meaning |
 |---|---|---|
-| `network.create` | `true` | `false` uses an existing network: set `vpc_id`, `private_subnet_ids` and `public_subnet_ids`. |
-| `network.vpc_id` | `""` | Existing VPC (only with `create: false`). |
-| `network.private_subnet_ids` / `public_subnet_ids` | `[]` | Existing subnets (only with `create: false`). |
+| `network.create` | `true` | `false` joins the existing VPC in `vpc_id` instead of creating one, see [Share one VPC between clusters](#share-one-vpc-between-clusters). |
+| `network.vpc_id` | `""` | Existing VPC. Required with `create: false`, which also needs at least one private subnet in `subnet_config`. |
 | `network.cidr` | `10.0.0.0/16` | VPC range, between /16 and /22. |
-| `network.nat_gateway` | `false` (template `true`) | NAT gateways, one per public subnet. Needed when private subnets must reach the internet. |
+| `network.nat_gateway` | `false` (template `true`) | NAT gateways, one per public subnet. Needed when private subnets must reach the internet. With `create: false` it routes this cluster's private subnets through the VPC's existing NAT gateways. |
 | `network.ingress_cidrs` | `["0.0.0.0/0"]` | Sources allowed to reach HTTP and HTTPS. |
-| `network.subnet_config` | two public subnets | Map of subnets, see below. |
+| `network.subnet_config` | two public subnets (`{}` with `create: false`) | Map of subnets, see below. |
 
 Each entry of `subnet_config` has `type` (`public` or `private`), `availability_zone` (`a`, `b`, ...), `cidr_netnum` and optional `prefix_length`. A subnet is /24 unless `prefix_length` is set; `cidr_netnum` is its block index inside the VPC range. The template defines `public-a`, `public-b`, `private-a`, `private-b` (the two database subnets, /28) and `private-eks-a`, `private-eks-b` (node subnets, /24).
+
+### Share one VPC between clusters
+
+Three ways to use `network`:
+
+| Mode | `infra.yaml` | Use for |
+|---|---|---|
+| Own VPC | `create: true` with the full `subnet_config` (the template) | A cluster that needs its own network, such as prod |
+| Shared VPC stack | `create: true`, `subnet_config` with only the two public subnets, `nat_gateway: true`; run `bash provision_infra.sh aws shared_vpc [plan\|apply\|destroy]`, which applies `network` then the VPN host | The one network several clusters share |
+| Join a shared VPC | `create: false`, `vpc_id: <shared vpc>`, `nat_gateway: true`, `subnet_config` with only this cluster's private subnets, `vpn.enabled: false` | Each cluster in the shared VPC |
+
+Keep the RDS security group limited to each cluster's own security group; opening it to the VPC range would let every cluster in the shared VPC reach every database.
+
+A joining cluster creates its own `private-eks-*` (and optional RDS) subnets inside the shared VPC, with their route tables pointing at the shared NAT gateway in the same zone (the first one if its zone has none), and its own security group. It adds `kubernetes.io/cluster/<name>-cluster` to the shared public subnets so load balancers find them, and removes it on destroy. `cidr_netnum` indexes blocks of the VPC's range, and AWS rejects a block that overlaps another subnet in the VPC, so give each cluster its own blocks. `cidr` is ignored; the VPC's own range is used.
+
+```yaml
+network:
+  create: false
+  vpc_id: "vpc-0123456789abcdef0"
+  nat_gateway: true
+  subnet_config:
+    private-eks-a: {type: private, availability_zone: "a", cidr_netnum: 16, prefix_length: 22}
+    private-eks-b: {type: private, availability_zone: "b", cidr_netnum: 17, prefix_length: 22}
+```
 
 ## cluster
 
@@ -58,6 +81,7 @@ With a private endpoint only, run `kubectl` and `helm` from the VPN or the basti
 | `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. |
 | `database.skip_final_snapshot` | `false` | `true` skips the snapshot kept on destroy. |
 | `database.force_ssl` | `false` | Require TLS for connections. |
+| `database.subnet_keys` | `[]` | `subnet_config` keys the DB subnet group is built from. Empty uses every private subnet. Set it only on a new database: changing it on a live one fails if the instance sits in a subnet being removed. |
 | `database.admin_username` | `postgres` | Admin user. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |
 
 ## backup
@@ -83,6 +107,7 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 |---|---|---|
 | `vpn.enabled` | `true` | `false` skips the VPN host in whole-instance runs. |
 | `vpn.ingress_cidrs` | `["0.0.0.0/0"]` | Sources allowed to reach the VPN port. Each user's certificate is the access control. |
+| `vpn.authorized_keys` | `bastion.authorized_keys` | SSH public keys for the VPN host only. Written at first boot; later edits do not reach the running host (edit its authorized_keys by hand). |
 | `vpn.admin_ingress_cidrs` | `[]` | SSH and admin UI. The VPC is always allowed; add a public CIDR only to bootstrap. |
 
 ## bastion
@@ -90,7 +115,7 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 | Key | Default | Meaning |
 |---|---|---|
 | `bastion.enabled` | `true` | `false` skips the bastion in whole-instance runs. |
-| `bastion.authorized_keys` | `[]` | SSH public keys for the bastion and VPN hosts. Add or remove a line and re-apply to grant or revoke. |
+| `bastion.authorized_keys` | `[]` | SSH public keys for the bastion, and for the VPN host unless `vpn.authorized_keys` is set. Written at first boot; later edits do not reach the running host (edit its authorized_keys by hand). |
 
 ## storage
 

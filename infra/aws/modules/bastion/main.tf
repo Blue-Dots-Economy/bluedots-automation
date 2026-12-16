@@ -179,6 +179,11 @@ EOF
   depends_on = [aws_iam_role_policy.eks_describe]
 
   tags = merge(local.common_tags, { Name = "${local.environment_name}-bastion" })
+
+  # A changed first-boot script or a newer AMI must not restart or replace the host.
+  lifecycle {
+    ignore_changes = [ami, user_data]
+  }
 }
 
 # ---------------------------------------------------------------------------------------------------------------------

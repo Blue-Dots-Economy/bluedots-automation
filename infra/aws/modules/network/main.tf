@@ -12,11 +12,19 @@ locals {
     CloudProvider = "AWS"
   }
 
+  # Join mode: create_network = false with a vpc_id. The cluster adds its own private subnets
+  # (subnet_config) inside that existing VPC and routes them through the VPC's shared NAT gateways.
+  join_mode      = !var.create_network && var.vpc_id != ""
+  manage_subnets = var.create_network || local.join_mode
+
+  vpc_id_effective   = var.create_network ? aws_vpc.vpc[0].id : var.vpc_id
+  vpc_cidr_effective = var.create_network ? var.vpc_cidr : data.aws_vpc.existing[0].cidr_block
+
   public_subnets  = { for k, v in var.subnet_config : k => v if v.type == "public" }
   private_subnets = { for k, v in var.subnet_config : k => v if v.type == "private" }
 
   # VPC prefix length (e.g. 22 for 10.0.0.0/22).
-  vpc_prefix = tonumber(split("/", var.vpc_cidr)[1])
+  vpc_prefix = tonumber(split("/", local.vpc_cidr_effective)[1])
 
   # Per-subnet CIDR. Each subnet declares its own prefix_length (default /24); the
   # bits added to the VPC prefix are derived from it, so subnets of different sizes
@@ -27,7 +35,7 @@ locals {
   # overlaps a /24 at index 0. The overlap precondition below guards against this.
   subnet_cidrs = {
     for k, v in var.subnet_config :
-    k => cidrsubnet(var.vpc_cidr, v.prefix_length - local.vpc_prefix, v.cidr_netnum)
+    k => cidrsubnet(local.vpc_cidr_effective, v.prefix_length - local.vpc_prefix, v.cidr_netnum)
   }
 
   # Numeric [start, start+size) range of each subnet block, for overlap detection.
@@ -62,12 +70,10 @@ locals {
     ]
   ])
 
-  # NAT Gateway is created only when private subnets exist, nat_gateway_enabled is true,
-  # and at least one public subnet exists to host it.
+  # NAT Gateways are created when nat_gateway_enabled is true and a public subnet exists to host them.
   create_nat_gw = (
     var.create_network &&
     var.nat_gateway_enabled &&
-    length(local.private_subnets) > 0 &&
     length(local.public_subnets) > 0
   )
 
@@ -85,6 +91,25 @@ locals {
   private_subnet_nat_key = {
     for k, v in local.private_subnets :
     k => try(local.az_to_public_subnet[v.availability_zone], local.first_public_subnet_key)
+  }
+
+  # Join mode: the VPC's own NAT gateways, grouped by AZ letter (a private subnet uses the one in its AZ,
+  # else the first by id).
+  shared_nat_ids = local.join_mode && var.nat_gateway_enabled ? sort(tolist(data.aws_nat_gateways.shared[0].ids)) : []
+  shared_nat_by_az = {
+    for id, ngw in data.aws_nat_gateway.shared :
+    replace(data.aws_subnet.shared_nat[id].availability_zone, var.aws_region, "") => id...
+  }
+
+  private_route_via_nat = var.create_network ? local.create_nat_gw : length(local.shared_nat_ids) > 0
+
+  private_nat_id = {
+    for k, v in local.private_subnets : k => (
+      var.create_network
+      ? aws_nat_gateway.nat[local.private_subnet_nat_key[k]].id
+      : try(local.shared_nat_by_az[v.availability_zone][0], local.shared_nat_ids[0])
+    )
+    if local.private_route_via_nat
   }
 }
 
@@ -119,15 +144,16 @@ resource "aws_internet_gateway" "igw" {
 # ---------------------------------------------------------------------------------------------------------------------
 
 resource "aws_subnet" "this" {
-  for_each = var.create_network ? var.subnet_config : {}
+  for_each = local.manage_subnets ? var.subnet_config : {}
 
-  vpc_id                  = aws_vpc.vpc[0].id
+  vpc_id                  = local.vpc_id_effective
   cidr_block              = local.subnet_cidrs[each.key]
   availability_zone       = "${var.aws_region}${each.value.availability_zone}"
   map_public_ip_on_launch = each.value.type == "public"
 
   tags = merge(
     local.common_tags,
+    local.join_mode ? { Cluster = local.environment_name } : {},
     {
       Name = "${local.environment_name}-${each.key}-subnet"
       Tier = each.value.type == "public" ? "Public" : "Private"
@@ -139,6 +165,8 @@ resource "aws_subnet" "this" {
   )
 
   lifecycle {
+    ignore_changes = [tags, tags_all] # joined clusters add their own cluster tags to the shared public subnets
+
     precondition {
       condition     = length(local.subnet_overlaps) == 0
       error_message = "subnet_config has overlapping CIDR blocks: ${join(", ", local.subnet_overlaps)}. Adjust cidr_netnum / prefix_length so the blocks do not intersect."
@@ -172,7 +200,7 @@ resource "aws_route_table_association" "public" {
 
 # ---------------------------------------------------------------------------------------------------------------------
 # NAT Gateway — one per public subnet (one per AZ) for HA
-# Only provisioned when: private subnets exist + nat_gateway_enabled = true + a public subnet exists
+# Only provisioned when: nat_gateway_enabled = true + a public subnet exists
 # One NAT GW per AZ means: if AZ-a fails, nodes in AZ-b still have outbound internet.
 # ---------------------------------------------------------------------------------------------------------------------
 
@@ -201,15 +229,15 @@ resource "aws_nat_gateway" "nat" {
 # ---------------------------------------------------------------------------------------------------------------------
 
 resource "aws_route_table" "private" {
-  for_each = var.create_network && length(local.private_subnets) > 0 ? local.private_subnets : {}
+  for_each = local.manage_subnets ? local.private_subnets : {}
 
-  vpc_id = aws_vpc.vpc[0].id
+  vpc_id = local.vpc_id_effective
 
   dynamic "route" {
-    for_each = local.create_nat_gw ? [1] : []
+    for_each = local.private_route_via_nat ? [1] : []
     content {
       cidr_block     = "0.0.0.0/0"
-      nat_gateway_id = aws_nat_gateway.nat[local.private_subnet_nat_key[each.key]].id
+      nat_gateway_id = local.private_nat_id[each.key]
     }
   }
 
@@ -217,7 +245,7 @@ resource "aws_route_table" "private" {
 }
 
 resource "aws_route_table_association" "private" {
-  for_each = var.create_network ? local.private_subnets : {}
+  for_each = local.manage_subnets ? local.private_subnets : {}
 
   subnet_id      = aws_subnet.this[each.key].id
   route_table_id = aws_route_table.private[each.key].id
@@ -228,11 +256,11 @@ resource "aws_route_table_association" "private" {
 # ---------------------------------------------------------------------------------------------------------------------
 
 resource "aws_security_group" "allow_http_https" {
-  count = var.create_network ? 1 : 0
+  count = local.manage_subnets ? 1 : 0
 
   name        = "${local.environment_name}-allow-http-https"
   description = "Allow HTTP and HTTPS inbound traffic"
-  vpc_id      = aws_vpc.vpc[0].id
+  vpc_id      = local.vpc_id_effective
 
   ingress {
     description = "HTTPS"
@@ -281,13 +309,45 @@ data "aws_subnets" "existing_public" {
   tags = { Tier = "Public" }
 }
 
-data "aws_subnets" "existing_private" {
-  count = var.create_network ? 0 : 1
+# ---------------------------------------------------------------------------------------------------------------------
+# Join mode — shared NAT gateways and the public subnets of the existing VPC
+# ---------------------------------------------------------------------------------------------------------------------
+
+data "aws_nat_gateways" "shared" {
+  count = local.join_mode && var.nat_gateway_enabled ? 1 : 0
+
+  vpc_id = var.vpc_id
 
   filter {
-    name   = "vpc-id"
-    values = [var.vpc_id]
+    name   = "state"
+    values = ["available"]
   }
+}
 
-  tags = { Tier = "Private" }
+data "aws_nat_gateway" "shared" {
+  for_each = toset(local.shared_nat_ids)
+
+  id = each.value
+}
+
+data "aws_subnet" "shared_nat" {
+  for_each = data.aws_nat_gateway.shared
+
+  id = each.value.subnet_id
+}
+
+# Load balancers find a cluster's public subnets by this tag; the public subnets belong to the VPC's own stack.
+resource "aws_ec2_tag" "public_cluster" {
+  for_each = local.join_mode ? toset(data.aws_subnets.existing_public[0].ids) : toset([])
+
+  resource_id = each.value
+  key         = "kubernetes.io/cluster/${local.environment_name}-cluster"
+  value       = "shared"
+}
+
+check "shared_nat_found" {
+  assert {
+    condition     = !(local.join_mode && var.nat_gateway_enabled) || length(local.shared_nat_ids) > 0
+    error_message = "nat_gateway is true but the VPC has no available NAT gateway, so this cluster's private subnets have no internet access."
+  }
 }

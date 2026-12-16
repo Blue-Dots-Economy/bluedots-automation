@@ -6,10 +6,8 @@ environment: "dev"      # 1-9 lowercase letters/digits
 region: "ap-south-1"
 
 network:
-  create: true                # false = use an existing network (set vpc_id + subnet ids)
+  create: true                # false = join an existing shared VPC: set vpc_id; subnet_config holds only this cluster's private subnets (at least one)
   # vpc_id: ""
-  # private_subnet_ids: []
-  # public_subnet_ids: []
   cidr: "10.0.0.0/16"         # /16 to /22
   nat_gateway: true
   # ingress_cidrs: ["0.0.0.0/0"]   # allowed HTTP/HTTPS sources
@@ -68,6 +66,7 @@ database:
   max_storage_gb: 50        # storage autoscaling cap (0 disables)
   multi_az: false           # true for prod HA
   backup_days: 7            # automated backups + point-in-time restore
+  # subnet_keys: [private-a, private-b]   # DB subnet group from these subnet_config keys (default: all private subnets); new databases only
   # deletion_protection: true
   # skip_final_snapshot: false
   # force_ssl: false
@@ -89,10 +88,11 @@ vpn:
   enabled: true
   ingress_cidrs: ["0.0.0.0/0"]   # VPN port; each user's certificate is the access control
   admin_ingress_cidrs: []        # SSH + admin UI; the VPC is always allowed, add a public CIDR only to bootstrap
+  # authorized_keys: []            # SSH keys for the VPN host only; default is bastion.authorized_keys
 
 bastion:
   enabled: true
-  # SSH keys for bastion + VPN hosts; add/remove a line and re-apply to grant/revoke.
+  # SSH keys for the bastion (and the VPN host unless vpn.authorized_keys is set); written at first boot only; later changes are made by hand in the host's authorized_keys.
   authorized_keys:
     - "ssh-ed25519 AAAA... alice@laptop"
     - "ssh-ed25519 AAAA... bob@laptop"

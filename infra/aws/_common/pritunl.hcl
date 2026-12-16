@@ -7,8 +7,8 @@ locals {
   # Shares the deployment's admin key pair (the one created for the bastion) so you can
   # SSH in for the one-time Pritunl setup. null = no SSH access to the Pritunl host.
   key_name = try(local.infra.aws.key_pair_name, null)
-  # Same public-key list as the bastion — lets the same developers SSH in for setup.
-  authorized_keys = try(local.infra.bastion.authorized_keys, [])
+  # vpn.authorized_keys, else the bastion's list.
+  authorized_keys = try(local.infra.vpn.authorized_keys, try(local.infra.bastion.authorized_keys, []))
   # Two lists, because 1194 and 22/443 are different risks — see modules/pritunl/variables.tf.
   # 1194 is open by default: Pritunl authenticates each connection with a per-user certificate,
   # so a source-IP gate there only locks out home/mobile users whose ISP lease moved.

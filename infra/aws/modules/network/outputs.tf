@@ -41,18 +41,18 @@ output "public_subnet_ids" {
 }
 
 output "private_subnet_ids" {
-  description = "IDs of all private subnets (new VPC) or fetched from existing VPC"
-  value = var.create_network ? [
+  description = "IDs of this instance's private subnets (never other clusters' subnets in a shared VPC)"
+  value = [
     for k, s in aws_subnet.this : s.id if var.subnet_config[k].type == "private"
-  ] : data.aws_subnets.existing_private[0].ids
+  ]
 }
 
 output "private_eks_subnet_ids" {
   description = "IDs of private subnets whose logical name starts with 'private-eks' — sized for EKS nodes, distinct from RDS /28 subnets"
-  value = var.create_network ? [
+  value = [
     for k, s in aws_subnet.this : s.id
     if var.subnet_config[k].type == "private" && can(regex("^private-eks", k))
-  ] : []
+  ]
 }
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -94,6 +94,6 @@ output "private_route_table_id" {
 # ---------------------------------------------------------------------------------------------------------------------
 
 output "security_group_id" {
-  description = "Security group ID for HTTP/HTTPS traffic (null if create_network = false)"
+  description = "Security group ID for HTTP/HTTPS traffic (null when no VPC resources are managed)"
   value       = length(aws_security_group.allow_http_https) > 0 ? aws_security_group.allow_http_https[0].id : null
 }
