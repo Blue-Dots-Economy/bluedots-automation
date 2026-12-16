@@ -39,6 +39,7 @@ global.secrets.apiKeys.signalsSearch alnum:48
 global.secrets.apiKeys.rayaVoiceBot alnum:48
 global.secrets.signals.authSecret hex:32
 global.secrets.signals.piiKey base64:32
+global.secrets.signals.verificationHashKey base64:32
 global.secrets.signals.instanceSharedSecret hex:32
 global.secrets.aggregator.approvalTokenSecret hex:32
 global.secrets.aggregator.sessionKey hex:32

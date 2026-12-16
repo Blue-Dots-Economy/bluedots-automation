@@ -309,7 +309,7 @@ function use_app_configs() {
         return 1
     fi
     h="$REPO_ROOT/helm"
-    rm -f "$h"/signals/charts/api/files/networks/*.json "$h"/signals/charts/api/files/consent/*.json \
+    rm -f "$h"/signals/charts/api/files/networks/*.json "$h"/signals/charts/api/files/consent/*.json "$h"/signals/charts/api/files/config/*.json \
           "$h"/notification-service/charts/notification-service/files/catalogue/ns-catalogue.json \
           "$h"/signals/charts/ui/files/reference/*.json "$h"/aggregator/charts/web/files/reference/*.json \
           "$h"/aggregator/files/consent/consent.json "$h"/aggregator/files/network-config/aggregator.config.yaml
