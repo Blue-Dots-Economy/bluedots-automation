@@ -165,6 +165,8 @@ resource "aws_subnet" "this" {
   )
 
   lifecycle {
+    ignore_changes = [tags, tags_all] # joined clusters add their own cluster tags to the shared public subnets
+
     precondition {
       condition     = length(local.subnet_overlaps) == 0
       error_message = "subnet_config has overlapping CIDR blocks: ${join(", ", local.subnet_overlaps)}. Adjust cidr_netnum / prefix_length so the blocks do not intersect."
