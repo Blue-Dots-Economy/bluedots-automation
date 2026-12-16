@@ -92,7 +92,7 @@ vpn:
 
 bastion:
   enabled: true
-  # SSH keys for the bastion (and the VPN host unless vpn.authorized_keys is set); add/remove a line and re-apply to grant/revoke.
+  # SSH keys for the bastion (and the VPN host unless vpn.authorized_keys is set); written at first boot only; later changes are made by hand in the host's authorized_keys.
   authorized_keys:
     - "ssh-ed25519 AAAA... alice@laptop"
     - "ssh-ed25519 AAAA... bob@laptop"
