@@ -53,6 +53,7 @@ spec:
         checksum/config: {{ printf "%s%s" (include "frontdoor.nginxConf" .) (toJson ($fd.mappings | default dict)) | sha256sum }}
     spec:
       automountServiceAccountToken: false
+      {{- include "exchange.imagePullSecrets" (list $fd.nginx.imagePullSecret (ternary $fd.toolbox.imagePullSecret dict (eq (toString $fd.toolbox.enabled) "true"))) | nindent 6 }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 101

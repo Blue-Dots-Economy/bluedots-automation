@@ -138,9 +138,15 @@ imagePullSecrets block, rendered only when image.pullSecrets is non-empty.
 Usage: {{ include "common.imagePullSecrets" . | nindent 6 }}
 */}}
 {{- define "common.imagePullSecrets" -}}
-{{- with .Values.image.pullSecrets }}
+{{- $names := .Values.image.pullSecrets | default list }}
+{{- /* Blue Dots: imagePullSecret {private, name} from global-images.yaml adds the instance's pull Secret. */}}
+{{- $ps := .Values.imagePullSecret | default dict }}
+{{- if eq (toString $ps.private) "true" }}
+{{- $names = append $names (required "imagePullSecret.name is required when imagePullSecret.private is true" $ps.name) }}
+{{- end }}
+{{- with $names }}
 imagePullSecrets:
-{{- range . }}
+{{- range . | uniq }}
   - name: {{ . }}
 {{- end }}
 {{- end }}

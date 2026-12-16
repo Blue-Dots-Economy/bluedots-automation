@@ -39,6 +39,7 @@ spec:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
+      {{- include "exchange.imagePullSecrets" (list $adapter.imagePullSecret) | nindent 6 }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532

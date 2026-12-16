@@ -71,3 +71,21 @@ server {
     location / { return 404; }
 }
 {{- end }}
+
+{{/* Pod imagePullSecrets for the umbrella's own pods: the names of every
+imagePullSecret {private, name} passed in (a list) that is private. */}}
+{{- define "exchange.imagePullSecrets" -}}
+{{- $names := list }}
+{{- range . }}
+{{- $ps := . | default dict }}
+{{- if eq (toString $ps.private) "true" }}
+{{- $names = append $names (required "imagePullSecret.name is required when imagePullSecret.private is true" $ps.name) }}
+{{- end }}
+{{- end }}
+{{- with $names }}
+imagePullSecrets:
+{{- range . | uniq }}
+  - name: {{ . }}
+{{- end }}
+{{- end }}
+{{- end }}
