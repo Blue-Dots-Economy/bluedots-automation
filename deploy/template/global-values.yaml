@@ -20,6 +20,14 @@ _grafana_host:         &grafana_host         "monitoring.domain.com"
 # Campaign Manager instance id (aggregator dump, platform-sync, s3-export); on/off switches are in campaign-manager- and s3-export-overrides.yaml.
 _campaign_manager_instance_id: &campaign_manager_instance_id ""   # never change once set
 
+# Exchange layer (helm/external-secrets, helm/openbao, helm/exchange; deploy_exchange_layer). Also makes common-services'
+# bootstrap Job create the registry's Postgres role and database, and turns on the search release's exchange settings.
+_exchange_enabled: &exchange_enabled false
+# The exchange id IS the front door's public host: other exchanges know this one only by it, and it names the signing
+# keys and the registry record. Decide it before the first install; changing it later means new keys and new admits.
+_exchange_id:   &exchange_id   "exchange.domain.com"
+_exchange_name: &exchange_name "Blue Dots"
+
 # Keycloak's own hostname, used as the token issuer; changing it logs everyone out (deploy keycloak, aggregator, signals together).
 # Needs DNS to the Kong proxy and keycloak.ingress.tls enabled (keycloak-overrides.yaml).
 _auth_host: &auth_host ""   # e.g. "<env>-auth.example.com"; empty = share <aggregator_host>/auth
@@ -143,6 +151,18 @@ global:
     password: ""                 # set by secrets.yaml
   rayaApiKey: ""                 # set by secrets.yaml
 
+  # ── exchange release (helm/exchange); read only by that chart ──
+  exchange:
+    exchangeId:   *exchange_id
+    exchangeName: *exchange_name
+    network:      *network
+    signalsSearchUrl: "http://search.bd-discover.svc.cluster.local:3100"
+    signalsApiUrl:    "http://signals-api.signals.svc.cluster.local:2742"
+    crawler:
+      refreshSeconds: 900
+      pageSize: 100
+      refreshPerExchange: {}   # <exchangeId>: seconds
+
 # keycloak release (umbrella): root smtp/postgres go to the umbrella, keycloak.* to its subchart.
 smtp:
   SMTP_HOST: *smtp_host
@@ -208,6 +228,7 @@ api:
     MAP_PROVIDER: *map_provider             # see _map_provider above
     VERIFICATION_DID_HOST: *verification_did_host
     VERIFICATION_DID_FETCH_BASE_URL: ""
+    EXCHANGE_NETWORK_ID: *network
   schemas:
     networks:
       - *network
@@ -221,6 +242,21 @@ ui:
     VITE_COLLEGE_DATASET: *college_dataset
     VITE_GEO_COUNTRY: *geo_country
     VITE_PHONE_COUNTRIES: *phone_countries
+
+# ── search release: exchange settings. With EXCHANGE_ENABLED on, search refuses to start until the signals migrate Job
+# has applied 0021 and provisioned usr_exchange_adapter, so it rides the same switch as the exchange release.
+search:
+  config:
+    EXCHANGE_ENABLED: *exchange_enabled
+    EXCHANGE_ID: *exchange_id
+    EXCHANGE_ADAPTER_USER_ID: "usr_exchange_adapter"
+    EXCHANGE_NETWORK_ID: *network
+    DISCOVER_RESULT_ORDER: "merged"
+
+# common-services: the exchange registry's `registry` role and database, created by the bootstrap Job.
+postgresBootstrap:
+  registryRole:
+    enabled: *exchange_enabled
 
 notification-service:
   # Mail transport, off the same anchors keycloak and the aggregator use. NOTE 587 + STARTTLS, not 465.
