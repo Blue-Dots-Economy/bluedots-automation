@@ -103,3 +103,16 @@ The HMAC keys are `global.secrets.notification.dpgApiClientSecret` (Signals), `.
 | `notification-service.secrets.existingSecret` | values | Use with `secrets.create: false` to supply your own Secret. |
 | `notification-service.replicaCount`, `.autoscaling.*`, `.resources` | `global-resources.yaml` | Replicas and limits. |
 | `notification-service.ingress.enabled` | values | Off by default; callers use the in-cluster service `notification-service` on port 3000. |
+
+### Kubernetes feature fields
+
+Fields that need a recent Kubernetes render only when the cluster is at the version shown. Set a value to its "off" form in `notification-service-overrides.yaml` to remove the field.
+
+| Key | What it is | Default | Off |
+|---|---|---|---|
+| `notification-service.shutdown.preStopSleepSeconds` | preStop sleep on the container (1.34 and later), so it keeps serving while it leaves the Service. | `10` | `0` |
+| `notification-service.shutdown.terminationGracePeriodSeconds` | Pod grace period, rendered only when the sleep is above `0`. Keep it above the sleep. | `40` | — |
+| `notification-service.resizePolicy` | In-place resize policy (1.35 and later). Memory restarts the container, because the Node.js heap is set at start. | CPU `NotRequired`, memory `RestartContainer` | `[]` |
+| `notification-service.podSecurityContext.seccompProfile` | Pod seccomp profile. | `{type: RuntimeDefault}` | `null` |
+
+A map value is turned off with `null`, not `{}`: Helm merges `{}` into the default and keeps it.
