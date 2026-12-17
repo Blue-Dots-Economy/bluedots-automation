@@ -22,6 +22,13 @@ The release creates its own database, the way `helm/campaign-manager` does, so n
 
 Setting `global.db.password` turns this off: the identity chart then builds `DATABASE_URL` itself, and the role and database must already exist.
 
+The database Job has two settings, both on Kubernetes 1.34 or later only:
+
+| Key | What it does | Default | Off |
+|---|---|---|---|
+| `jobs.podReplacementPolicy` | A retry starts only after the failed pod has fully stopped. | `Failed` | `""` |
+| `jobs.podFailurePolicy.enabled` | A pod evicted during a node update does not use up a retry, and an SQL error (psql exit code 3) fails the Job at once instead of retrying. "Database not reachable" still retries. Needs `jobs.podReplacementPolicy: Failed`. | `true` | `false` |
+
 ## Turning it on
 
 1. In the instance's `sunbird-rc-overrides.yaml`, set `vault.enabled` and `identity-service.enabled` to `true`.
