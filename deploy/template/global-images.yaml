@@ -122,7 +122,7 @@ keycloak:
   # Server image built here (dockerfiles/keycloak); the theme image comes from aggregator-dpg.
   image:
     repository: ghcr.io/blue-dots-economy/keycloak-server
-    tag: "202611-s1-rc1"
+    tag: "sha-9d84edd"
     pullPolicy: IfNotPresent
   imagePullSecret:
     private: false
