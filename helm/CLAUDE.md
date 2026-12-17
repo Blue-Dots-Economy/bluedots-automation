@@ -535,6 +535,31 @@ Some defaults used to point at a personal Docker Hub namespace (`vinodbbhorge/*`
 
 **NetworkPolicies.** `networkPolicy.enabled` (umbrella values for both `signals` and `aggregator`; **default OFF**) renders `templates/networkpolicy.yaml` — an **Ingress-only** policy selecting all pods in the namespace, allowing connections only from the same namespace + `networkPolicy.allowedFromNamespaces` (matched on the built-in `kubernetes.io/metadata.name` label). Egress is intentionally unrestricted (keeps cross-namespace DB/Redis/Keycloak/DNS working without a second policy). It's default-off and opt-in because it can only be validated by a live `deploy_services.sh dry_run` (bluedots CI runs no Helm validation) — **validate `allowedFromNamespaces` against your topology before enabling** (e.g. `aggregator` must stay listed for signals, since aggregator-dpg calls the signals API, and so must `bd-discover`, since search geocodes through it; `common-services` must stay listed everywhere, as Kong proxies public traffic from there). Mirrors the existing `common-services` DB-ingress policy pattern.
 
+## Kubernetes feature fields (preStop, resize, seccomp, Job policies, traffic distribution)
+
+First-party charts add these fields from values, with the same names in every chart, so an instance can turn one off per chart in its `<release>-overrides.yaml`:
+
+| Value | Renders | Off |
+|---|---|---|
+| `shutdown.preStopSleepSeconds` | `lifecycle.preStop.sleep.seconds` on the main container | `0` |
+| `shutdown.terminationGracePeriodSeconds` | `terminationGracePeriodSeconds` (default `40`), only when the sleep is above `0` | — |
+| `resizePolicy` | the container `resizePolicy` list | `[]` |
+| `podSecurityContext.seccompProfile` | pod `seccompProfile` (default `{type: RuntimeDefault}`) | `{}` |
+| `jobs.podReplacementPolicy` | Job `podReplacementPolicy` (default `Failed`) | `""` |
+| `jobs.podFailurePolicy.enabled` | Job `podFailurePolicy` (only on Jobs with `restartPolicy: Never`) | `false` |
+| `service.trafficDistribution` | Service `trafficDistribution` (default `PreferSameZone`) | `""` |
+
+**Version guard.** Fields that need a recent Kubernetes render only behind
+`semverCompare ">=1.34-0" .Capabilities.KubeVersion.Version` (`>=1.35-0` for `resizePolicy`). Keep the `-0`: EKS reports versions like `v1.35.2-eks-3cfe0ce`, which semver treats as a pre-release, so `">=1.34"` is false on every EKS cluster and the field silently disappears. Each chart writes the expression inline; charts share no helper library.
+
+**`helm template` uses Helm's default version, not the cluster's.** Always pass `--kube-version` in tests. A Job applied with `helm template | kubectl apply` (the aggregator instance-upgrade Job) gets the default too, so it carries none of these fields.
+
+**Tests.** Each chart that renders these fields has `tests/k8s-features_test.sh`. It renders at `--kube-version v1.33.0-eks-ci` (fields absent), `v1.35.2-eks-3cfe0ce` (fields present) and 1.35 with the values off (fields absent). CI runs every `helm/*/tests/*_test.sh`.
+
+**One pod roll per chart.** Adding any pod-template field restarts each Deployment once. On a single-node instance the new pod needs room next to the old one, or the rollout waits until the Helm `--wait` timeout. Ship all of a chart's pod-template changes together.
+
+**Vendored subcharts are not changed** (Kong, cert-manager, Bitnami Postgres/Redis, sunbird vault and identity-service).
+
 ## Aggregator mandatory-secret guard
 
 `helm/aggregator/templates/secrets.yaml` renders the mandatory credentials (postgres/redis passwords, Keycloak admin + client secrets, `APPROVAL_TOKEN_SECRET`, `SESSION_KEY`) through the `aggregator.requireSecret` helper, which **fails the render** if a value is empty or still a `change-me` placeholder — so the platform can't deploy on a well-known default. Real deploys pass real values from `secrets.yaml` via `-f`, so the guard is transparent there. It fires on **any** render, though — including `helm lint`/`helm template` with chart defaults — so static checks that have no real creds skip the secret block with `--set global.existingSecret=<placeholder>` (this is what `deploy_services.sh lint` does, and what the CI `helm` job passes for the aggregator chart). Setting `global.existingSecret` to a real pre-created Secret also bypasses the guard by design.
