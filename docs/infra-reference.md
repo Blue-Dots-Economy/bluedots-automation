@@ -43,6 +43,8 @@ Each entry of `subnet_config` has `type` (`public` or `private`), `availability_
 | `cluster.private_endpoint` | `false` (template `true`) | Cluster API reachable from inside the VPC. |
 | `cluster.storage_class` | `gp3` | StorageClass made the cluster default by `provision_infra.sh <cloud> default_sc`. `gp3` is created if missing; any other must already exist. |
 
+The same `default_sc` step (also run at the end of `provision_infra.sh aws`) creates two VolumeAttributesClasses from `infra/aws/scripts/gp3-vac.yaml` when they are missing: `gp3-standard` (3000 IOPS, 125 MiB/s) and `gp3-fast` (6000 IOPS, 250 MiB/s). It never updates an existing class, because their parameters cannot be changed; a new setting needs a new class name. If the cluster has no VolumeAttributesClass API, or a create fails, it prints a warning and provisioning continues. No PVC uses them until one is patched; see [ebs-volume-classes.md](runbooks/ebs-volume-classes.md).
+
 With a private endpoint only, run `kubectl` and `helm` from the VPN or the bastion.
 
 ## database
