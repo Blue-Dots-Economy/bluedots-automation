@@ -151,6 +151,26 @@ aws_default_sc() {
         echo "Demoting previous default StorageClass \"$other\""
         kubectl patch storageclass "$other" -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"false"}}}'
     done
+    aws_volume_classes
+}
+
+# Creates the gp3-standard and gp3-fast VolumeAttributesClasses from gp3-vac.yaml when missing; never apply, their parameters cannot change.
+# Never fails: when the cluster has no VolumeAttributesClass API or kubectl errors, it prints a warning and returns 0.
+aws_volume_classes() {
+    local file="$REPO_ROOT/infra/aws/scripts/gp3-vac.yaml" vac resources
+    resources=$(kubectl api-resources --api-group=storage.k8s.io -o name 2>/dev/null || true)
+    if ! grep -q '^volumeattributesclasses' <<<"$resources"; then
+        echo "WARNING: this cluster has no VolumeAttributesClass API; skipping gp3-standard and gp3-fast" >&2
+        return 0
+    fi
+    for vac in gp3-standard gp3-fast; do
+        if kubectl get volumeattributesclass "$vac" >/dev/null 2>&1; then
+            echo "VolumeAttributesClass \"$vac\" already exists"
+        elif ! kubectl create -f "$file" -l "app.kubernetes.io/name=$vac"; then
+            echo "WARNING: could not create VolumeAttributesClass \"$vac\"" >&2
+        fi
+    done
+    return 0
 }
 
 [[ $# -ge 1 ]] || usage

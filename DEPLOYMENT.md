@@ -201,6 +201,9 @@ Then restore the edited file so the next deploy does not reapply the change. Inf
 
 Some releases change data that lives outside the charts and have their own runbook; follow it instead of a plain deploy: [user-id-claim-rollout-runbook.md](docs/user-id-claim-rollout-runbook.md), [unified-keycloak-migration-runbook.md](docs/unified-keycloak-migration-runbook.md).
 
+- Change the IOPS and throughput of a disk without restarting its pod: [ebs-volume-classes.md](docs/runbooks/ebs-volume-classes.md).
+- Raise a running pod's CPU or memory in an emergency, without a deploy: [in-place-resize.md](docs/runbooks/in-place-resize.md).
+
 ## Remove the services
 
 ```bash
@@ -230,4 +233,16 @@ This uninstalls aggregator, search, signals, notification-service, keycloak, com
 
 ## Overridable variables
 
-Set before the script: `SECRETS_FILE`, `CLOUD_VALUES`, `GLOBAL_VALUES`, `GLOBAL_IMAGES`, `GLOBAL_RESOURCES`, `PINNACLE_TEMPLATES`, `EXTRA_HELM_ARGS`; namespaces `CS_NS`, `KC_NS`, `NOTIF_NS`, `SIGNALS_NS`, `SEARCH_NS`, `AGG_NS`, `MON_NS`, `CM_NS`, `S3E_NS`; release names `CS_REL`, `KC_REL`, `NOTIF_REL`, `SIGNALS_REL`, `SEARCH_REL`, `AGG_REL`, `MON_REL`, `CM_REL`, `S3E_REL`.
+Set before the script: `SECRETS_FILE`, `CLOUD_VALUES`, `GLOBAL_VALUES`, `GLOBAL_IMAGES`, `GLOBAL_RESOURCES`, `PINNACLE_TEMPLATES`, `EXTRA_HELM_ARGS`, `POD_SECURITY_ENFORCE`; namespaces `CS_NS`, `KC_NS`, `NOTIF_NS`, `SIGNALS_NS`, `SEARCH_NS`, `AGG_NS`, `MON_NS`, `CM_NS`, `S3E_NS`; release names `CS_REL`, `KC_REL`, `NOTIF_REL`, `SIGNALS_REL`, `SEARCH_REL`, `AGG_REL`, `MON_REL`, `CM_REL`, `S3E_REL`.
+
+### Pod Security labels
+
+Each `deploy_<release>` labels its namespace with the Pod Security `warn` and `audit` levels set to `restricted`. These labels block nothing: `helm` prints a warning for each pod that breaks the `restricted` rules, and the API audit log records it when the `audit` control-plane log type is on. The `monitoring` namespace is not labelled, because node-exporter and Alloy need host access. If labelling fails, the deploy prints a warning and continues.
+
+`POD_SECURITY_ENFORCE` (`privileged`, `baseline` or `restricted`; default empty) also sets the `enforce` label, which rejects pods that break that level. Empty leaves any existing `enforce` label as it is. Set it only after this reports no violations for each namespace:
+
+```bash
+kubectl label --dry-run=server --overwrite ns <namespace> pod-security.kubernetes.io/enforce=<level>
+```
+
+On a single-node instance a node restart recreates every pod, so a level that rejects one pod stops that service. Start `common-services` at `baseline`. To remove enforcement: `kubectl label ns <namespace> pod-security.kubernetes.io/enforce-`.

@@ -1,0 +1,27 @@
+# EBS volume performance classes. A PVC moves between them with
+# `kubectl patch pvc ... volumeAttributesClassName` (docs/runbooks/ebs-volume-classes.md).
+# Parameters of a VolumeAttributesClass cannot be edited. A change needs a new class name.
+# provision_infra.sh creates each class only when it is missing, selected by its app.kubernetes.io/name label.
+apiVersion: storage.k8s.io/v1
+kind: VolumeAttributesClass
+metadata:
+  name: gp3-standard
+  labels:
+    app.kubernetes.io/name: gp3-standard
+driverName: ebs.csi.aws.com
+parameters:
+  type: gp3
+  iops: "3000"
+  throughput: "125"
+---
+apiVersion: storage.k8s.io/v1
+kind: VolumeAttributesClass
+metadata:
+  name: gp3-fast
+  labels:
+    app.kubernetes.io/name: gp3-fast
+driverName: ebs.csi.aws.com
+parameters:
+  type: gp3
+  iops: "6000"
+  throughput: "250"

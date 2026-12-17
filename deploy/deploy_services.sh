@@ -35,6 +35,9 @@ done
 #   EXTRA_HELM_ARGS="--set api.image.tag=sha-abc1234" deploy/deploy_services.sh deploy_signals   (keys are subchart aliases)
 EXTRA_HELM_ARGS="${EXTRA_HELM_ARGS:-}"
 
+# Pod Security enforce level set on the app namespaces: privileged, baseline or restricted. Empty adds or removes no enforce label.
+POD_SECURITY_ENFORCE="${POD_SECURITY_ENFORCE:-}"
+
 
 # Namespaces.
 CS_NS="${CS_NS:-common-services}"
@@ -90,6 +93,24 @@ function create_namespaces() {
     for ns in "$CS_NS" "$NOTIF_NS" "$SIGNALS_NS" "$SEARCH_NS" "$AGG_NS"; do
         kubectl get ns "$ns" >/dev/null 2>&1 || kubectl create ns "$ns"
     done
+}
+
+# Creates namespace $1 if missing and sets the Pod Security warn and audit labels to restricted, plus enforce from POD_SECURITY_ENFORCE.
+# Never fails: a kubectl error prints a warning and returns 0. The monitoring namespace is never labelled (node-exporter and Alloy need host access).
+function label_pod_security() {
+    local ns="${1:-}" labels=(pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted)
+    [[ -n "$ns" ]] || { echo "WARNING: label_pod_security needs a namespace; skipping" >&2; return 0; }
+    case "$POD_SECURITY_ENFORCE" in
+        "") ;;
+        privileged|baseline|restricted) labels+=("pod-security.kubernetes.io/enforce=$POD_SECURITY_ENFORCE") ;;
+        *) echo "WARNING: POD_SECURITY_ENFORCE must be privileged, baseline or restricted (got '$POD_SECURITY_ENFORCE'); not setting enforce on $ns" >&2 ;;
+    esac
+    if ! kubectl get ns "$ns" >/dev/null 2>&1 && ! kubectl create ns "$ns"; then
+        echo "WARNING: could not create namespace $ns; Pod Security labels not set" >&2; return 0
+    fi
+    echo "Pod Security labels on $ns: ${labels[*]}"
+    kubectl label --overwrite ns "$ns" "${labels[@]}" >/dev/null || echo "WARNING: could not set Pod Security labels on $ns" >&2
+    return 0
 }
 
 # Value of a top-level YAML key read from stdin: quotes stripped, a trailing " #" comment and an &anchor dropped.
@@ -195,6 +216,7 @@ function apply_prometheus_crds() {
 # 2a) common-services (Kong + cert-manager + ClusterIssuer + Postgres + Redis)
 # Postgres/Redis PVCs use the cluster default StorageClass, set by `deploy/provision_infra.sh <cloud> default_sc`.
 function deploy_common_services() {
+    label_pod_security "$CS_NS"
     apply_kong_crds
     apply_prometheus_crds   # Kong's ServiceMonitor needs them even without monitoring
     echo -e "\nDeploying common-services"
@@ -329,6 +351,7 @@ function use_app_configs() {
 # Shared Keycloak: its own release in the common-services namespace, after common-services and before signals.
 # Not a common-services subchart: its database comes from a post-install hook, which would deadlock with --wait.
 function deploy_keycloak() {
+    label_pod_security "$KC_NS"
     echo -e "\nDeploying keycloak (shared realm, both DPGs) into $KC_NS"
     helm upgrade --install "$KC_REL" "$KC_DIR" \
         -n "$KC_NS" --create-namespace \
@@ -342,6 +365,7 @@ function deploy_keycloak() {
 }
 
 function deploy_notification_service() {
+    label_pod_security "$NOTIF_NS"
     apply_prometheus_crds   # for its ServiceMonitor and PrometheusRule
     echo -e "\nDeploying notification-service"
     use_app_configs
@@ -355,6 +379,7 @@ function deploy_notification_service() {
 }
 
 function deploy_signals() {
+    label_pod_security "$SIGNALS_NS"
     echo -e "\nDeploying signals"
     use_app_configs
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" \
@@ -370,6 +395,7 @@ function deploy_signals() {
 
 # After signals: the search worker needs the item_search table the signals migrate job creates.
 function deploy_search() {
+    label_pod_security "$SEARCH_NS"
     echo -e "\nDeploying search"
     use_app_configs
     local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SEARCH:+-f "$OV_SEARCH"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS")
@@ -382,6 +408,7 @@ function deploy_search() {
 
 # 2c) aggregator (web, api, worker, keycloak) — uses shared common-services DBs
 function deploy_aggregator() {
+    label_pod_security "$AGG_NS"
     echo -e "\nDeploying aggregator"
     use_app_configs
     local src schemas_repo schemas_ref  # the aggregator pods fetch network.json from the commit saved in app-configs/SOURCE
@@ -437,6 +464,7 @@ function restart_aggregator_config_consumers() {
 
 # Renders nothing unless global.enabled / its sync toggles are on in campaign-manager-overrides.yaml.
 function deploy_campaign_manager() {
+    label_pod_security "$CM_NS"
     echo -e "\nDeploying campaign-manager"
     local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_CAMPAIGN_MANAGER:+-f "$OV_CAMPAIGN_MANAGER"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
     rendered=$(helm template "$CM_REL" "$CM_DIR" -n "$CM_NS" "${args[@]}" $EXTRA_HELM_ARGS)
@@ -448,6 +476,7 @@ function deploy_campaign_manager() {
 }
 
 function deploy_s3_exporter() {
+    label_pod_security "$S3E_NS"
     echo -e "\nDeploying s3-export"
     local args=(-f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS") rendered
     rendered=$(helm template "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" "${args[@]}" $EXTRA_HELM_ARGS)
@@ -459,6 +488,7 @@ function deploy_s3_exporter() {
 }
 
 function deploy_sunbird_rc() {
+    label_pod_security "$SB_NS"
     echo -e "\nDeploying sunbird-rc"
     # No --wait: identity is Ready only after Vault's post-install setup hook has run.
     helm upgrade --install "$SB_REL" "$SB_DIR" -n "$SB_NS" --create-namespace \
