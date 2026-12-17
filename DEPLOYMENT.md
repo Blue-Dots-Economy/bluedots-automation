@@ -201,6 +201,9 @@ Then restore the edited file so the next deploy does not reapply the change. Inf
 
 Some releases change data that lives outside the charts and have their own runbook; follow it instead of a plain deploy: [user-id-claim-rollout-runbook.md](docs/user-id-claim-rollout-runbook.md), [unified-keycloak-migration-runbook.md](docs/unified-keycloak-migration-runbook.md).
 
+- Change the IOPS and throughput of a disk without restarting its pod: [ebs-volume-classes.md](docs/runbooks/ebs-volume-classes.md).
+- Raise a running pod's CPU or memory in an emergency, without a deploy: [in-place-resize.md](docs/runbooks/in-place-resize.md).
+
 ## Remove the services
 
 ```bash
