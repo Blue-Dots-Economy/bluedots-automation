@@ -30,6 +30,24 @@ reranker:
 resources:
   requests: { cpu: "1", memory: 3Gi }
   limits:   { cpu: "2", memory: 8Gi }
+
+# Graceful stop (Kubernetes 1.34 and later). The preStop sleep keeps the pod
+# serving while the Service drops its endpoint; then the container gets SIGTERM.
+# 0 = no hook and no terminationGracePeriodSeconds. Keep the grace
+# period larger than the sleep.
+shutdown:
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 40
+
+# In-place resize policy for the main containers (Kubernetes 1.35 and later).
+# A CPU change applies without a restart; a memory change restarts the
+# container. [] = not rendered.
+resizePolicy:
+  - resourceName: cpu
+    restartPolicy: NotRequired
+  - resourceName: memory
+    restartPolicy: RestartContainer
+
 serviceAccount:
   create: true
 
@@ -41,3 +59,10 @@ securityContext:
   capabilities:
     drop:
       - ALL
+
+# Pod securityContext. Only the seccomp profile is set, so the image keeps its
+# own user. RuntimeDefault = the container runtime's default syscall filter.
+# null = not rendered.
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault

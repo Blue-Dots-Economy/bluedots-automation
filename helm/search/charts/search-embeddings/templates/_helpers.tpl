@@ -22,3 +22,12 @@ imagePullSecrets:
   - name: {{ required "imagePullSecret.name is required when imagePullSecret.private is true" $ps.name }}
 {{- end }}
 {{- end -}}
+
+{{/* Pod securityContext from podSecurityContext. An empty seccompProfile is left out. */}}
+{{- define "search-embeddings.podSecurityContext" -}}
+{{- $ctx := .Values.podSecurityContext | default dict }}
+{{- if not $ctx.seccompProfile }}
+{{- $ctx = omit $ctx "seccompProfile" }}
+{{- end }}
+{{- toYaml $ctx }}
+{{- end -}}

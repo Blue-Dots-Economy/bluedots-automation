@@ -107,6 +107,18 @@ If you set `search.secrets.create: false`, your own Secret must contain `KEYCLOA
 | `search.schemas.crossNetworkUrl` | Signals API address placed in the schemas. `global.cloud.signals.publicHost` overrides it. | `http://signals-api:2742` |
 | `search.networkSchemasConfigMap` | Name of a ConfigMap you supply instead of the chart's own. | `""` |
 
+### Kubernetes feature fields (`search`, `search-embeddings`)
+
+Set in `search-overrides.yaml`. Each field is turned off with the value in the last column. Fields marked 1.34 or 1.35 render only on that Kubernetes version or later. Changing any of them rolls the pods once.
+
+| Key | What it is | Default | Off |
+|---|---|---|---|
+| `search.api.shutdown.preStopSleepSeconds`, `search-embeddings.shutdown.preStopSleepSeconds` | Seconds the container keeps serving after the pod starts to stop, so Kong and the Service drop it first (1.34). | `10` | `0` |
+| `search.worker.shutdown.preStopSleepSeconds` | The same for the worker, which has no Service. | `0` | `0` |
+| `search.<api\|worker>.shutdown.terminationGracePeriodSeconds`, `search-embeddings.shutdown.terminationGracePeriodSeconds` | Pod grace period, rendered only with the sleep. Keep it larger than the sleep. | `40` | — |
+| `search.resizePolicy`, `search-embeddings.resizePolicy` | In-place resize: CPU without a restart, memory with a container restart (1.35). `search.resizePolicy` covers the api and the worker. | cpu `NotRequired`, memory `RestartContainer` | `[]` |
+| `search.podSecurityContext.seccompProfile`, `search-embeddings.podSecurityContext.seccompProfile` | Pod seccomp profile. | `{type: RuntimeDefault}` | `null` |
+
 ### Secrets (`secrets.yaml`, under `global.secrets`)
 
 | Key | What it is |
