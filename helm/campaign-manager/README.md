@@ -101,3 +101,18 @@ To run it once without waiting for the schedule:
 ```bash
 kubectl -n <namespace> create job --from=cronjob/<release-name>-platform-sync platform-sync-manual
 ```
+
+### Shutdown, resize and Job settings
+
+These have working defaults. Set a value to the "Off" entry to remove the field. Fields marked 1.34 or 1.35 render only on a cluster at that Kubernetes version or later.
+
+| Key | What it does | Default | Off |
+|---|---|---|---|
+| `app.shutdown.preStopSleepSeconds` | The app waits this long before it gets the stop signal, so Kong stops sending it requests first (1.34). | `10` | `0` |
+| `app.shutdown.terminationGracePeriodSeconds` | Time the pod gets to stop. Rendered only with the sleep above, and must be larger than it. | `40` | — |
+| `app.resizePolicy` | Whether changing CPU or memory on a running pod restarts the container (1.35). CPU does not; memory does, because the Node.js heap size is set at start. | CPU `NotRequired`, memory `RestartContainer` | `[]` |
+| `app.podSecurityContext.seccompProfile` | System-call filter for the app pod. | `{type: RuntimeDefault}` | `null` (`{}` keeps the default, because Helm merges maps) |
+| `app.jobs.podReplacementPolicy`, `platform-sync.jobs.podReplacementPolicy` | A retry of the database, migrate or schema Job starts only after the failed pod has fully stopped (1.34). | `Failed` | `""` |
+| `app.jobs.podFailurePolicy.enabled`, `platform-sync.jobs.podFailurePolicy.enabled` | A Job pod evicted during a node update does not use up a retry. The database Job also stops at once on an SQL error (psql exit code 3) instead of retrying; "database not reachable" still retries. Needs `podReplacementPolicy: Failed` (1.34). | `true` | `false` |
+
+Changing any of the first three restarts the app pod once. On a single-node cluster the new pod starts next to the old one, so the node needs room for one more app pod.

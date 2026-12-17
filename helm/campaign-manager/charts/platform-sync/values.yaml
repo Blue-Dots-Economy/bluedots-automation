@@ -37,6 +37,14 @@ schemaJob:
   enabled: true
   command: ["python3", "tools/apply_schema.py"]
 
+# Hook Job fields, on Kubernetes 1.34+.
+# podReplacementPolicy "" = not rendered. podFailurePolicy renders only when
+# podReplacementPolicy is "Failed".
+jobs:
+  podReplacementPolicy: Failed
+  podFailurePolicy:
+    enabled: true
+
 resources:
   requests: { cpu: 100m, memory: 256Mi }
   limits: { cpu: 500m, memory: 512Mi }
