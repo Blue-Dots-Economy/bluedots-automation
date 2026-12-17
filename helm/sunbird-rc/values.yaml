@@ -30,6 +30,14 @@ identityDbInit:
     tag: "17-alpine"
     pullPolicy: IfNotPresent
 
+# Fields on the identity database Job, on Kubernetes 1.34+.
+# podReplacementPolicy "" = not rendered. podFailurePolicy renders only when
+# podReplacementPolicy is "Failed".
+jobs:
+  podReplacementPolicy: Failed
+  podFailurePolicy:
+    enabled: true
+
 networkPolicy:
   enabled: true
   allowedFromNamespaces:

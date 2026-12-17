@@ -57,6 +57,33 @@ resources:
   requests: { cpu: 100m, memory: 256Mi }
   limits: { cpu: 500m, memory: 512Mi }
 
+# preStop sleep before SIGTERM, on Kubernetes 1.34+. 0 = no hook and no grace period.
+# terminationGracePeriodSeconds must be larger than the sleep.
+shutdown:
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 40
+
+# Container resizePolicy, on Kubernetes 1.35+. [] = not rendered.
+# Memory restarts the container because the Node.js heap size is set at start.
+resizePolicy:
+  - resourceName: cpu
+    restartPolicy: NotRequired
+  - resourceName: memory
+    restartPolicy: RestartContainer
+
+# Pod seccomp profile. null = not rendered ({} keeps the default, because Helm merges maps).
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
+# Hook Job fields, on Kubernetes 1.34+.
+# podReplacementPolicy "" = not rendered. podFailurePolicy renders only when
+# podReplacementPolicy is "Failed".
+jobs:
+  podReplacementPolicy: Failed
+  podFailurePolicy:
+    enabled: true
+
 probes:                         # UPDATE: confirm the health path once the image exists
   path: /
   readiness: { initialDelaySeconds: 10, periodSeconds: 10 }
