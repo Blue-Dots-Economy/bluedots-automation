@@ -44,6 +44,9 @@ podSecurityContext:
   runAsNonRoot: true
   runAsUser: 65532       # nginx user in the DHI nginx image (was 101 on nginx:alpine)
   fsGroup: 65532
+  # RuntimeDefault = the container runtime's default syscall filter. null = not rendered.
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
   allowPrivilegeEscalation: false
@@ -126,6 +129,23 @@ resources: {}
   # requests:
   #   cpu: 50m
   #   memory: 64Mi
+
+# Graceful stop (Kubernetes 1.34 and later). The preStop sleep keeps the pod
+# serving while Kong and the Service drop its endpoint; then the container gets
+# SIGTERM. 0 = no hook and no terminationGracePeriodSeconds. Keep the grace
+# period larger than the sleep.
+shutdown:
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 40
+
+# In-place resize policy for the main container (Kubernetes 1.35 and later).
+# A CPU change applies without a restart; a memory change restarts the
+# container. [] = not rendered.
+resizePolicy:
+  - resourceName: cpu
+    restartPolicy: NotRequired
+  - resourceName: memory
+    restartPolicy: RestartContainer
 
 livenessProbe:
   httpGet:

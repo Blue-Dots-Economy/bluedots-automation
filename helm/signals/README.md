@@ -94,6 +94,19 @@ kubectl -n signals get pods,svc,ingress
 
 Only one college list can ship per release: a ConfigMap is capped at 1 MiB, and the two lists together exceed it. The render fails with the byte count if a list outgrows `ui.reference.maxBytes`. To serve larger lists, host them elsewhere and set `ui.runtimeConfig.VITE_REFERENCE_BASE_URL` (that host must allow CORS).
 
+### Kubernetes feature fields (`api`, `ui`)
+
+Each field is set per subchart (`api.*` or `ui.*`) and is turned off with the value in the last column. Fields marked 1.34 or 1.35 render only on that Kubernetes version or later. Changing any of them rolls the pods once.
+
+| Key | Where to set it | What it is | Default | Off |
+|---|---|---|---|---|
+| `<sub>.shutdown.preStopSleepSeconds` | `signals-overrides.yaml` | Seconds the container keeps serving after the pod starts to stop, so Kong and the Service drop it first (1.34). | `10` | `0` |
+| `<sub>.shutdown.terminationGracePeriodSeconds` | `signals-overrides.yaml` | Pod grace period, rendered only with the sleep. Keep it larger than the sleep. | `40` | — |
+| `<sub>.resizePolicy` | `signals-overrides.yaml` | In-place resize: CPU without a restart, memory with a container restart (1.35). | cpu `NotRequired`, memory `RestartContainer` | `[]` |
+| `<sub>.podSecurityContext.seccompProfile` | `signals-overrides.yaml` | Pod seccomp profile. Also applies to the api migrate Job. | `{type: RuntimeDefault}` | `null` |
+| `api.jobs.podReplacementPolicy` | `signals-overrides.yaml` | The migrate Job starts a new pod only after the old one has fully stopped (1.34). | `Failed` | `""` |
+| `api.service.trafficDistribution` | `signals-overrides.yaml` | Prefer api pods in the caller's zone. No effect on a single-zone instance (1.34). | `PreferSameZone` | `""` |
+
 ### Secrets (`secrets.yaml`)
 
 These are read from `global.secrets.*`. If the Postgres or Redis password is empty, the shared Secrets `dpg-postgres` and `dpg-redis` are skipped.

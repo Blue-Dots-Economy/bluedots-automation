@@ -6,6 +6,9 @@ metadata:
     {{- include "api.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
+  {{- if and .Values.service.trafficDistribution (semverCompare ">=1.34-0" .Capabilities.KubeVersion.Version) }}
+  trafficDistribution: {{ .Values.service.trafficDistribution }}
+  {{- end }}
   ports:
     - port: {{ .Values.service.port }}
       targetPort: http

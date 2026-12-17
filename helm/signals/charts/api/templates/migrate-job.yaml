@@ -33,6 +33,9 @@ metadata:
 spec:
   backoffLimit: {{ .Values.migrate.backoffLimit | default 3 }}
   ttlSecondsAfterFinished: {{ .Values.migrate.ttlSecondsAfterFinished | default 300 }}
+  {{- if and .Values.jobs.podReplacementPolicy (semverCompare ">=1.34-0" .Capabilities.KubeVersion.Version) }}
+  podReplacementPolicy: {{ .Values.jobs.podReplacementPolicy }}
+  {{- end }}
   template:
     metadata:
       labels:
@@ -48,7 +51,7 @@ spec:
       # imagePullSecrets below, not from the SA.
       {{- include "dpg-api.imagePullSecrets" . | nindent 6 }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "dpg-api.podSecurityContext" . | nindent 8 }}
       initContainers:
         # Applies the schema from the api image (migrate.mjs over one Drizzle ledger),
         # same image+tag as the api Deployment → deployed schema matches the build.

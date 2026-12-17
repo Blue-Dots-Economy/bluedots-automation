@@ -31,6 +31,9 @@ podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1000
   fsGroup: 1000
+  # RuntimeDefault = the container runtime's default syscall filter. null = not rendered.
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
   allowPrivilegeEscalation: false
@@ -44,6 +47,9 @@ service:
   port: 2742
   targetPort: 2742
   annotations: {}
+  # Prefer endpoints in the caller's zone (Kubernetes 1.34 and later). No effect
+  # on a single-zone instance. "" = not rendered.
+  trafficDistribution: PreferSameZone
 
 # Template-driven ingress (templates/ingress.yaml). Path /api + strip-path are
 # fixed in the template; only these scalars vary per environment. Host comes
@@ -175,6 +181,23 @@ otpRateLimit:
     port: 6379
 
 resources: {}
+
+# Graceful stop (Kubernetes 1.34 and later). The preStop sleep keeps the pod
+# serving while Kong and the Service drop its endpoint; then the container gets
+# SIGTERM. 0 = no hook and no terminationGracePeriodSeconds. Keep the grace
+# period larger than the sleep.
+shutdown:
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 40
+
+# In-place resize policy for the main container (Kubernetes 1.35 and later).
+# A CPU change applies without a restart; a memory change restarts the
+# container. [] = not rendered.
+resizePolicy:
+  - resourceName: cpu
+    restartPolicy: NotRequired
+  - resourceName: memory
+    restartPolicy: RestartContainer
 
 livenessProbe:
   httpGet:
@@ -323,6 +346,11 @@ migrate:
   backoffLimit: 3
   ttlSecondsAfterFinished: 300
   resources: {}
+
+# Hook Job pod settings (Kubernetes 1.34 and later). Failed = a replacement pod
+# starts only after the old one has fully stopped. "" = not rendered.
+jobs:
+  podReplacementPolicy: Failed
 
 # In-cluster Postgres wiring. Set enabled=true to inject host/port from
 # the bundled dpg-postgres release (same namespace).

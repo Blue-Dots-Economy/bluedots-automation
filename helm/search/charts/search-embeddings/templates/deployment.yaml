@@ -21,6 +21,14 @@ spec:
     spec:
       serviceAccountName: {{ include "search-embeddings.serviceAccountName" . }}
       {{- include "search-embeddings.imagePullSecrets" . | nindent 6 }}
+      {{- $podSecurityContext := include "search-embeddings.podSecurityContext" . }}
+      {{- if ne $podSecurityContext "{}" }}
+      securityContext:
+        {{- $podSecurityContext | nindent 8 }}
+      {{- end }}
+      {{- if and .Values.shutdown.preStopSleepSeconds (semverCompare ">=1.34-0" .Capabilities.KubeVersion.Version) }}
+      terminationGracePeriodSeconds: {{ .Values.shutdown.terminationGracePeriodSeconds }}
+      {{- end }}
       containers:
         - name: tei-embeddings
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -47,6 +55,16 @@ spec:
             httpGet: { path: /health, port: embed }
             initialDelaySeconds: 20
             periodSeconds: 10
+          {{- if and .Values.shutdown.preStopSleepSeconds (semverCompare ">=1.34-0" .Capabilities.KubeVersion.Version) }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.shutdown.preStopSleepSeconds }}
+          {{- end }}
+          {{- if and .Values.resizePolicy (semverCompare ">=1.35-0" .Capabilities.KubeVersion.Version) }}
+          resizePolicy:
+            {{- toYaml .Values.resizePolicy | nindent 12 }}
+          {{- end }}
           resources: {{- toYaml .Values.resources | nindent 12 }}
         {{- if .Values.reranker.enabled }}
         - name: tei-reranker
@@ -62,5 +80,15 @@ spec:
             httpGet: { path: /health, port: rerank }
             initialDelaySeconds: 20
             periodSeconds: 10
+          {{- if and .Values.shutdown.preStopSleepSeconds (semverCompare ">=1.34-0" .Capabilities.KubeVersion.Version) }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.shutdown.preStopSleepSeconds }}
+          {{- end }}
+          {{- if and .Values.resizePolicy (semverCompare ">=1.35-0" .Capabilities.KubeVersion.Version) }}
+          resizePolicy:
+            {{- toYaml .Values.resizePolicy | nindent 12 }}
+          {{- end }}
           resources: {{- toYaml .Values.resources | nindent 12 }}
         {{- end }}

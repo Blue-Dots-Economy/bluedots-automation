@@ -101,3 +101,12 @@ imagePullSecrets:
 {{- $gv := get $grp (last (splitList "." $p)) }}{{ if and $gv (ne (toString $gv) "UPDATE_THIS_VALUE") }}{{ $_ := set $out $k $gv }}{{ end }}
 {{- end -}}
 {{- end -}}
+
+{{/* Pod securityContext from podSecurityContext. An empty seccompProfile is left out. */}}
+{{- define "web.podSecurityContext" -}}
+{{- $ctx := .Values.podSecurityContext | default dict }}
+{{- if not $ctx.seccompProfile }}
+{{- $ctx = omit $ctx "seccompProfile" }}
+{{- end }}
+{{- toYaml $ctx }}
+{{- end -}}
