@@ -106,7 +106,7 @@ These are read from `global.secrets.*`. If the Postgres or Redis password is emp
 | `global.secrets.signals.verificationHashKey` | Key for the hashes that tell whether a verified profile was edited. Never change it: every Verified profile would go back to Pending. |
 | `global.secrets.apiKeys.signalstackAdmin`, `.signalsSearch`, `.rayaVoiceBot` | Service API keys. Only their hashes reach the database. |
 | `global.secrets.keycloak.signalsApiClientSecret` | The api's Keycloak client secret. It must be the same value the `keycloak` release uses. |
-| `global.secrets.signals.googleMapsApiKey`, `.googleGeocodingApiKey`; `global.secrets.mappls.*` | Map keys, only for the chosen provider. |
+| `global.secrets.signals.googleMapsApiKey`, `.googleGeocodingApiKey`; `global.secrets.mappls.*` | Map keys, only for the chosen provider, as `VITE_MAP_PROVIDER_API_KEY` (ui) and `MAP_PROVIDER_API_KEY` (api). |
 
 After pulling a change that adds a service API key, regenerate `secrets.yaml` before deploying, or the migrate Job fails.
 
