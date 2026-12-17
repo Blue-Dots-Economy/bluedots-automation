@@ -544,7 +544,7 @@ First-party charts add these fields from values, with the same names in every ch
 | `shutdown.preStopSleepSeconds` | `lifecycle.preStop.sleep.seconds` on the main container | `0` |
 | `shutdown.terminationGracePeriodSeconds` | `terminationGracePeriodSeconds` (default `40`), only when the sleep is above `0` | — |
 | `resizePolicy` | the container `resizePolicy` list | `[]` |
-| `podSecurityContext.seccompProfile` | pod `seccompProfile` (default `{type: RuntimeDefault}`) | `{}` |
+| `podSecurityContext.seccompProfile` | pod `seccompProfile` (default `{type: RuntimeDefault}`) | `null` (Helm merges maps, so `{}` keeps the default) |
 | `jobs.podReplacementPolicy` | Job `podReplacementPolicy` (default `Failed`) | `""` |
 | `jobs.podFailurePolicy.enabled` | Job `podFailurePolicy` (only on Jobs with `restartPolicy: Never`) | `false` |
 | `service.trafficDistribution` | Service `trafficDistribution` (default `PreferSameZone`) | `""` |
