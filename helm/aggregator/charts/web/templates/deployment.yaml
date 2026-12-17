@@ -38,7 +38,10 @@ spec:
       {{- include "web.imagePullSecrets" . | nindent 6 }}
       {{- include "web.hostAliases" . | nindent 6 }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "web.podSecurityContext" . | nindent 8 }}
+      {{- if and .Values.shutdown.preStopSleepSeconds (semverCompare ">=1.34-0" .Capabilities.KubeVersion.Version) }}
+      terminationGracePeriodSeconds: {{ .Values.shutdown.terminationGracePeriodSeconds }}
+      {{- end }}
       containers:
         - name: web
           image: {{ include "web.image" . }}
@@ -84,6 +87,16 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 5
+          {{- if and .Values.shutdown.preStopSleepSeconds (semverCompare ">=1.34-0" .Capabilities.KubeVersion.Version) }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.shutdown.preStopSleepSeconds }}
+          {{- end }}
+          {{- if and .Values.resizePolicy (semverCompare ">=1.35-0" .Capabilities.KubeVersion.Version) }}
+          resizePolicy:
+            {{- toYaml .Values.resizePolicy | nindent 12 }}
+          {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}

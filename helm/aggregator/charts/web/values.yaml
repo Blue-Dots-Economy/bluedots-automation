@@ -51,6 +51,22 @@ service:
 resources:
   requests: { cpu: 100m, memory: 256Mi }
   limits:   { cpu: 1,    memory: 1Gi   }
+# Graceful stop (Kubernetes 1.34 and later). The preStop sleep keeps the pod
+# serving while Kong and the Service drop its endpoint; then the container gets
+# SIGTERM. 0 = no hook and no terminationGracePeriodSeconds. Keep the grace
+# period larger than the sleep.
+shutdown:
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 40
+
+# In-place resize policy for the main container (Kubernetes 1.35 and later).
+# A CPU change applies without a restart; a memory change restarts the
+# container, because Node.js sets its heap size at start. [] = not rendered.
+resizePolicy:
+  - resourceName: cpu
+    restartPolicy: NotRequired
+  - resourceName: memory
+    restartPolicy: RestartContainer
 session:
   cookieName: sid
   cookieSecure: "true"
@@ -140,6 +156,9 @@ podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1000
   fsGroup: 1000
+  # RuntimeDefault = the container runtime's default syscall filter. null = not rendered.
+  seccompProfile:
+    type: RuntimeDefault
 securityContext:
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: false

@@ -74,3 +74,12 @@ imagePullSecrets:
 {{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
 {{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}
+
+{{/* Pod securityContext from podSecurityContext. An empty seccompProfile is left out. */}}
+{{- define "worker.podSecurityContext" -}}
+{{- $ctx := .Values.podSecurityContext | default dict }}
+{{- if not $ctx.seccompProfile }}
+{{- $ctx = omit $ctx "seccompProfile" }}
+{{- end }}
+{{- toYaml $ctx }}
+{{- end -}}

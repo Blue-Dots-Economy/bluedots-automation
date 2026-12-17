@@ -98,6 +98,18 @@ Browsers and the web app must see the same issuer URL. Set `global.hostAliases` 
 | `web.geoCountry` | `global-values.yaml` (`_geo_country`) | Country for address search. Empty means no restriction. | `""` |
 | `web.mapProvider` | `global-values.yaml` (`_map_provider`) | `leaflet`, `google-maps` or `mappls`. | `""` |
 
+### Kubernetes feature fields (`aggregator-api`, `web`, `worker`)
+
+Each field is set per subchart (`aggregator-api.*`, `web.*` or `worker.*`) in `aggregator-overrides.yaml`, and is turned off with the value in the last column. Fields marked 1.34 or 1.35 render only on that Kubernetes version or later. Changing any of them rolls the pods once.
+
+| Key | What it is | Default | Off |
+|---|---|---|---|
+| `<sub>.shutdown.preStopSleepSeconds` | Seconds the container keeps serving after the pod starts to stop, so Kong and the Service drop it first (1.34). With `rbac.mode` `log` or `enforce` the hook is on the api container, and the Envoy and OPA sidecars stop after it. | `10` (api, web), `0` (worker, which has no Service) | `0` |
+| `<sub>.shutdown.terminationGracePeriodSeconds` | Pod grace period, rendered only with the sleep. Keep it larger than the sleep. | `40` | — |
+| `<sub>.resizePolicy` | In-place resize of the main container: CPU without a restart, memory with a container restart (1.35). The sidecars get none. | cpu `NotRequired`, memory `RestartContainer` | `[]` |
+| `<sub>.podSecurityContext.seccompProfile` | Pod seccomp profile. It covers the sidecars and the instance-upgrade Job too. | `{type: RuntimeDefault}` | `null` |
+| `aggregator-api.service.trafficDistribution` | Prefer api pods in the caller's zone, for example web to api calls. No effect on a single-zone instance (1.34). | `PreferSameZone` | `""` |
+
 ### Mail (`mail`)
 
 The aggregator only sends through an external relay. There is no in-cluster mail.

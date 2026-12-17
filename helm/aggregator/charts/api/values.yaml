@@ -81,9 +81,30 @@ imagePullSecret:
   name: ghcr-pull
 service:
   port: 4000
+  # Prefer endpoints in the caller's zone (Kubernetes 1.34 and later). No effect
+  # on a single-zone instance. "" = not rendered.
+  trafficDistribution: PreferSameZone
 resources:
   requests: { cpu: 200m, memory: 512Mi }
   limits:   { cpu: 2,    memory: 1Gi   }
+# Graceful stop (Kubernetes 1.34 and later). The preStop sleep keeps the pod
+# serving while Kong and the Service drop its endpoint; then the container gets
+# SIGTERM. 0 = no hook and no terminationGracePeriodSeconds. Keep the grace
+# period larger than the sleep.
+# With rbac.mode log or enforce the hook is on the api container; the Envoy and
+# OPA sidecars keep running until the api has stopped.
+shutdown:
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 40
+
+# In-place resize policy for the main container (Kubernetes 1.35 and later).
+# A CPU change applies without a restart; a memory change restarts the
+# container, because Node.js sets its heap size at start. [] = not rendered.
+resizePolicy:
+  - resourceName: cpu
+    restartPolicy: NotRequired
+  - resourceName: memory
+    restartPolicy: RestartContainer
 runMigrationsOnBoot: true
 bulk:
   uploadUrlTtlSeconds: 900
@@ -118,6 +139,9 @@ podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1000
   fsGroup: 1000
+  # RuntimeDefault = the container runtime's default syscall filter. null = not rendered.
+  seccompProfile:
+    type: RuntimeDefault
 securityContext:
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: false
