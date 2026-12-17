@@ -27,7 +27,7 @@ A VolumeAttributesClass sets the IOPS and throughput of an EBS volume. A PVC can
      -o jsonpath='{range .spec.template.spec.containers[?(@.name=="csi-resizer")]}{.image}{"\n"}{.args}{"\n"}{end}'
    ```
 
-   The arguments must not contain `VolumeAttributesClass=false`. On a resizer image older than v2.0, they must contain `--feature-gates=VolumeAttributesClass=true`.
+   The arguments must not contain `VolumeAttributesClass=false`. If a test move on a dev volume does not complete, check the `csi-resizer` version against the EBS CSI driver release notes before using the classes on other instances.
 
 3. Check that the classes exist:
 
