@@ -22,7 +22,7 @@ PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$INSTANCE_DIR/pinnacle-templates.yaml}
 # App configs (schemas, consent, email/SMS copy, college lists, aggregator config): the saved copy; settings are app_configs in global-values.yaml.
 APP_CONFIGS_DIR="$INSTANCE_DIR/app-configs"
 # Per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml, passed right after global-values.yaml; required when deploy/template has one.
-for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc; do
+for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc external-secrets openbao exchange; do
     _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
     if [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$INSTANCE_DIR/$_rel-overrides.yaml"
     elif [[ -f "$REPO_ROOT/deploy/template/$_rel-overrides.yaml" ]]; then
@@ -46,6 +46,10 @@ MON_NS="${MON_NS:-monitoring}"
 CM_NS="${CM_NS:-campaign-manager}"
 S3E_NS="${S3E_NS:-s3-export}"
 SB_NS="${SB_NS:-sunbird-rc}"
+# Exchange layer (on only when _exchange_enabled is true in global-values.yaml).
+ESO_NS="${ESO_NS:-external-secrets}"
+BAO_NS="${BAO_NS:-openbao}"
+EX_NS="${EX_NS:-exchange}"
 # Keycloak is a shared common service: its own RELEASE, but it lives in the
 # common-services NAMESPACE (deliberate exception to the dir==ns convention).
 KC_NS="${KC_NS:-$CS_NS}"
@@ -61,6 +65,9 @@ KC_REL="${KC_REL:-keycloak}"
 CM_REL="${CM_REL:-campaign-manager}"
 S3E_REL="${S3E_REL:-s3-export}"
 SB_REL="${SB_REL:-sunbird-rc}"
+ESO_REL="${ESO_REL:-external-secrets}"
+BAO_REL="${BAO_REL:-openbao}"
+EX_REL="${EX_REL:-exchange}"
 
 # Chart directories.
 CS_DIR="$REPO_ROOT/helm/common-services"
@@ -73,6 +80,19 @@ KC_DIR="$REPO_ROOT/helm/keycloak"
 CM_DIR="$REPO_ROOT/helm/campaign-manager"
 S3E_DIR="$REPO_ROOT/helm/s3-export"
 SB_DIR="$REPO_ROOT/helm/sunbird-rc"
+ESO_DIR="$REPO_ROOT/helm/external-secrets"
+BAO_DIR="$REPO_ROOT/helm/openbao"
+EX_DIR="$REPO_ROOT/helm/exchange"
+
+# OpenBao bring-up (scripts/openbao/). The pod name is pinned by the openbao chart (fullnameOverride). OPENBAO_ENV names
+# its policies and roles; it is the instance folder name. The unseal key and the init output (root token + recovery keys)
+# are written OFF the cluster, under $HOME: move both into the password manager -- lose the unseal key and the store
+# cannot be opened again.
+OPENBAO_SCRIPTS="$REPO_ROOT/scripts/openbao"
+OPENBAO_POD="${OPENBAO_POD:-openbao-0}"
+OPENBAO_ENV="${OPENBAO_ENV:-$(basename "$INSTANCE_DIR")}"
+OPENBAO_UNSEAL_KEY_FILE="${OPENBAO_UNSEAL_KEY_FILE:-$HOME/openbao-${OPENBAO_ENV}-unseal.key}"
+OPENBAO_INIT_OUT="${OPENBAO_INIT_OUT:-$HOME/openbao-${OPENBAO_ENV}-init.json}"
 
 # Replicas, HPA, PDB and container resources for this instance.
 GLOBAL_RESOURCES="${GLOBAL_RESOURCES:-$INSTANCE_DIR/global-resources.yaml}"
@@ -471,9 +491,226 @@ function deploy_sunbird_rc() {
     fi
 }
 
+# ═══ helm: exchange layer ═════════════════════════════════════════════════════
+# external-secrets → openbao → (CA + AppRole credentials) → exchange, after search (the adapter syncs into it).
+# Deployed only when _exchange_enabled is true in global-values.yaml; the same switch makes common-services'
+# bootstrap Job create the registry's Postgres role + database, so deploy_common_services must have run with it on first.
+
+# Reads the anchor itself: global-values.yaml is the only place the switch lives.
+function _exchange_enabled() {
+    grep -Eq '^_exchange_enabled:[[:space:]]*&exchange_enabled[[:space:]]+true([[:space:]]|$)' "$GLOBAL_VALUES"
+}
+
+# External Secrets Operator + its CRDs. Before openbao: that release creates a
+# ClusterSecretStore, a kind whose CRD this one installs.
+function deploy_external_secrets() {
+    echo -e "\nDeploying external-secrets"
+    helm upgrade --install "$ESO_REL" "$ESO_DIR" \
+        -n "$ESO_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" \
+        -f "$GLOBAL_IMAGES" \
+        -f "$GLOBAL_VALUES" ${OV_EXTERNAL_SECRETS:+-f "$OV_EXTERNAL_SECRETS"} \
+        $EXTRA_HELM_ARGS \
+        --wait --timeout 5m
+}
+
+# `bao status` needs no token and prints JSON even while sealed or uninitialised
+# (it exits non-zero then), so the JSON is read, not the exit code.
+function _bao_status() {
+    kubectl -n "$BAO_NS" exec "$OPENBAO_POD" -c openbao -- bao status -format=json 2>/dev/null || true
+}
+
+# The unseal key Secret, created here and never by the chart: it must not be in
+# git, and it must outlive the cluster. Reuses the key file when one exists, and
+# refuses to invent a new key over a store that already holds data -- a new key
+# would not open it, and the pod would just come up sealed.
+function create_openbao_unseal_key() {
+    kubectl get ns "$BAO_NS" >/dev/null 2>&1 || kubectl create ns "$BAO_NS"
+    if kubectl -n "$BAO_NS" get secret openbao-unseal-key >/dev/null 2>&1; then
+        echo "✔ unseal key Secret exists"
+        return 0
+    fi
+    if [[ -f "$OPENBAO_UNSEAL_KEY_FILE" ]]; then
+        echo "reusing the unseal key in $OPENBAO_UNSEAL_KEY_FILE"
+    elif kubectl -n "$BAO_NS" get pvc "data-$OPENBAO_POD" >/dev/null 2>&1; then
+        echo "ERROR: OpenBao already has data (PVC data-$OPENBAO_POD) but Secret openbao-unseal-key" >&2
+        echo "       is gone and $OPENBAO_UNSEAL_KEY_FILE does not exist. A new key would not open" >&2
+        echo "       that store. Restore the original key file from the password manager and re-run." >&2
+        exit 1
+    elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+        echo "ERROR: no OpenBao unseal key yet. The first bring-up must run by hand from a machine" >&2
+        echo "       with cluster access (bash deploy_services.sh deploy_openbao): a key generated on a" >&2
+        echo "       CI runner is lost when the job ends." >&2
+        exit 1
+    else
+        echo "generating the unseal key -> $OPENBAO_UNSEAL_KEY_FILE"
+        (umask 077; openssl rand -out "$OPENBAO_UNSEAL_KEY_FILE" 32)
+    fi
+    kubectl -n "$BAO_NS" create secret generic openbao-unseal-key \
+        --from-file=unseal.key="$OPENBAO_UNSEAL_KEY_FILE"
+    echo "⚠ move $OPENBAO_UNSEAL_KEY_FILE into the password manager. It is the only way to"
+    echo "  open this OpenBao if the Secret is ever lost."
+}
+
+# Initialise + configure (scripts/openbao/openbao-configure.sh) unless it already
+# is: once the operator login works there is nothing to do and the root token is
+# not read. Initialised but no working login needs the root token, from BAO_TOKEN
+# or $OPENBAO_INIT_OUT.
+function configure_openbao() {
+    local initialized="" i
+    for i in $(seq 1 30); do
+        initialized="$(_bao_status | jq -r .initialized 2>/dev/null || true)"
+        [[ "$initialized" == true || "$initialized" == false ]] && break
+        sleep 2
+    done
+    if [[ "$initialized" != true && "$initialized" != false ]]; then
+        echo "ERROR: could not reach OpenBao in $BAO_NS/$OPENBAO_POD" >&2
+        exit 1
+    fi
+    if [[ "$initialized" == true ]] &&
+       "$OPENBAO_SCRIPTS/openbao-login.sh" --env "$OPENBAO_ENV" \
+           --namespace "$BAO_NS" --pod "$OPENBAO_POD" >/dev/null 2>&1; then
+        echo "✔ OpenBao is initialised and configured"
+        return 0
+    fi
+    if [[ "$initialized" == false && "${GITHUB_ACTIONS:-}" == true ]]; then
+        echo "ERROR: OpenBao is not initialised. Initialise it by hand from a machine with cluster" >&2
+        echo "       access (bash deploy_services.sh deploy_openbao): on a CI runner the root token and" >&2
+        echo "       recovery keys would be lost when the job ends." >&2
+        exit 1
+    fi
+    if [[ "$initialized" == true && -z "${BAO_TOKEN:-}" && ! -f "$OPENBAO_INIT_OUT" ]]; then
+        echo "ERROR: OpenBao is initialised but the operator login fails, and there is no root" >&2
+        echo "       token to configure it with (no BAO_TOKEN, no $OPENBAO_INIT_OUT). With it:" >&2
+        echo "         BAO_TOKEN=... bash deploy_services.sh configure_openbao" >&2
+        exit 1
+    fi
+    echo -e "\nConfiguring OpenBao (scripts/openbao/openbao-configure.sh)"
+    "$OPENBAO_SCRIPTS/openbao-configure.sh" --env "$OPENBAO_ENV" \
+        --namespace "$BAO_NS" --pod "$OPENBAO_POD" \
+        --eso-namespace "$ESO_NS" --init-out "$OPENBAO_INIT_OUT"
+    if [[ "$initialized" == false ]]; then
+        echo "⚠ the root token and recovery keys are in $OPENBAO_INIT_OUT -- move that file"
+        echo "  into the password manager and delete it."
+    fi
+}
+
+# OpenBao, its TLS certificate and the ClusterSecretStore. NO --wait: the pod is
+# not Ready until the store is initialised, which configure_openbao does once the
+# pod is Running. The StatefulSet uses OnDelete, so a values change reaches the
+# pod only when it is deleted by hand.
+function deploy_openbao() {
+    local cmd phase="" i
+    for cmd in jq openssl; do
+        command -v "$cmd" >/dev/null || { echo "ERROR: $cmd not installed (needed for the OpenBao bring-up)" >&2; exit 1; }
+    done
+    create_openbao_unseal_key
+    echo -e "\nDeploying openbao"
+    helm upgrade --install "$BAO_REL" "$BAO_DIR" \
+        -n "$BAO_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" \
+        -f "$GLOBAL_IMAGES" \
+        -f "$GLOBAL_VALUES" ${OV_OPENBAO:+-f "$OV_OPENBAO"} \
+        $EXTRA_HELM_ARGS \
+        --timeout 5m
+    echo "waiting for $BAO_NS/$OPENBAO_POD to be Running"
+    for i in $(seq 1 120); do
+        phase="$(kubectl -n "$BAO_NS" get pod "$OPENBAO_POD" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+        [[ "$phase" == Running ]] && break
+        sleep 5
+    done
+    if [[ "$phase" != Running ]]; then
+        echo "ERROR: $BAO_NS/$OPENBAO_POD is not Running after 10 minutes (phase: ${phase:-absent})." >&2
+        echo "       kubectl -n $BAO_NS describe pod $OPENBAO_POD" >&2
+        exit 1
+    fi
+    configure_openbao
+    kubectl -n "$BAO_NS" wait --for=condition=Ready "pod/$OPENBAO_POD" --timeout=5m
+}
+
+# The exchange id: the _exchange_id anchor in global-values.yaml, read the same
+# way as the switch above.
+function _exchange_id() {
+    sed -nE 's/^_exchange_id:[[:space:]]*&exchange_id[[:space:]]+"([^"]*)".*/\1/p' "$GLOBAL_VALUES" | head -n 1
+}
+
+# What the exchange release needs from OpenBao, in its namespace: the CA that
+# signs OpenBao's certificate (ConfigMap openbao-ca, refreshed every run), and
+# the AppRole credentials the adapter and keygen log in with (Secrets
+# exchange-adapter-vault and exchange-keygen-vault). Creating the credentials
+# takes an admin token once -- BAO_TOKEN, or the root token in $OPENBAO_INIT_OUT;
+# after that a re-run finds them and needs none. Rotate with
+# scripts/openbao/openbao-exchange-approles.sh --rotate.
+function configure_exchange_vault() {
+    local id ca root="" s ok=true
+    id="$(_exchange_id)"
+    if [[ -z "$id" || "$id" == "exchange.domain.com" ]]; then
+        echo "ERROR: set _exchange_id in $GLOBAL_VALUES to this exchange's public host. It names the" >&2
+        echo "       signing keys and the registry record, so it cannot change casually later." >&2
+        exit 1
+    fi
+    kubectl get ns "$EX_NS" >/dev/null 2>&1 || kubectl create ns "$EX_NS"
+    ca="$(kubectl -n "$BAO_NS" get secret openbao-server-tls -o jsonpath='{.data.ca\.crt}' | base64 --decode)"
+    if [[ -z "$ca" ]]; then
+        echo "ERROR: no ca.crt in $BAO_NS/openbao-server-tls -- is cert-manager issuing OpenBao's certificate?" >&2
+        exit 1
+    fi
+    kubectl -n "$EX_NS" create configmap openbao-ca --from-literal=ca.crt="$ca" \
+        --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    echo "✔ OpenBao CA copied to $EX_NS/openbao-ca"
+    for s in exchange-adapter-vault exchange-keygen-vault; do
+        [[ "$(kubectl -n "$EX_NS" get secret "$s" -o jsonpath='{.metadata.annotations.bluedots/exchange-id}' 2>/dev/null || true)" == "$id" ]] || ok=false
+    done
+    if [[ "$ok" == true ]]; then
+        echo "✔ AppRole credentials for $id present"
+        return 0
+    fi
+    if [[ -n "${BAO_TOKEN:-}" ]]; then
+        root="$BAO_TOKEN"
+    elif [[ -f "$OPENBAO_INIT_OUT" ]]; then
+        root="$(jq -r '.root_token // empty' "$OPENBAO_INIT_OUT")"
+    fi
+    if [[ -z "$root" ]]; then
+        echo "ERROR: the exchange's AppRole credentials for $id do not exist yet, and creating them" >&2
+        echo "       takes OpenBao's root token, which is not here (no BAO_TOKEN, no $OPENBAO_INIT_OUT)." >&2
+        if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+            echo "       Run it once by hand from a machine with cluster access:" >&2
+        fi
+        echo "         BAO_TOKEN=<root token> bash deploy_services.sh configure_exchange_vault" >&2
+        exit 1
+    fi
+    BAO_TOKEN="$root" "$OPENBAO_SCRIPTS/openbao-exchange-approles.sh" --exchange-id "$id" \
+        --namespace "$BAO_NS" --pod "$OPENBAO_POD" --exchange-namespace "$EX_NS"
+}
+
+# Registry, adapter, keygen hook Job and front door. The registry's database and
+# role come from common-services' bootstrap Job.
+function deploy_exchange() {
+    echo -e "\nDeploying exchange"
+    local args=(-f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_EXCHANGE:+-f "$OV_EXCHANGE"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS")
+    # A pod in this release pulls a private image: its namespace needs the pull secret.
+    if helm template "$EX_REL" "$EX_DIR" -n "$EX_NS" "${args[@]}" $EXTRA_HELM_ARGS | grep -q '^ *imagePullSecrets:'; then create_image_pull_secret "" "" "$EX_NS"; fi
+    helm upgrade --install "$EX_REL" "$EX_DIR" -n "$EX_NS" --create-namespace "${args[@]}" \
+        $EXTRA_HELM_ARGS \
+        --wait --timeout 10m
+}
+
+# The whole layer, in order. Safe to re-run: every step checks before it acts.
+function deploy_exchange_layer() {
+    if ! _exchange_enabled; then
+        echo "ERROR: _exchange_enabled is not true in $GLOBAL_VALUES. Set it, run generate_secrets.sh for the" >&2
+        echo "       registry password and adapter key, then deploy_common_services, deploy_signals and deploy_search first." >&2
+        exit 1
+    fi
+    deploy_external_secrets
+    deploy_openbao
+    configure_exchange_vault
+    deploy_exchange
+}
+
 # ═══ helm: deploy everything ══════════════════════════════════════════════════
 # 3) Full stack, in dependency order: namespaces+secrets → common-services →
-#    keycloak → notification-service → signals → search → aggregator → campaign-manager → sunbird-rc.
+#    keycloak → notification-service → signals → search → [exchange layer] → aggregator → campaign-manager → sunbird-rc.
 function deploy_all_services() {
     preflight
     create_namespaces_and_secrets
@@ -483,11 +720,14 @@ function deploy_all_services() {
     deploy_notification_service
     deploy_signals
     deploy_search
+    if _exchange_enabled; then
+        deploy_exchange_layer
+    fi
     deploy_aggregator
     deploy_campaign_manager
     deploy_sunbird_rc
     fix_acme_issuer_uri
-    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, notification-service, signals, search, aggregator, campaign-manager, sunbird-rc"
+    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, notification-service, signals, search,$(_exchange_enabled && echo ' external-secrets, openbao, exchange,') aggregator, campaign-manager, sunbird-rc"
 }
 
 # Works around cert-manager#7846 (v1.20.2 never stores the ClusterIssuer's ACME account URI, so orders fail):
@@ -594,6 +834,30 @@ function destroy_sunbird_rc() {
     helm uninstall "$SB_REL" -n "$SB_NS" || true
 }
 
+function destroy_exchange() {
+    echo -e "\nDestroying exchange"
+    helm uninstall "$EX_REL" -n "$EX_NS" || true
+    kubectl delete namespace "$EX_NS" --wait=true --timeout=120s || true
+}
+
+# Release only. The namespace is KEPT on purpose: it holds the data PVC (every
+# key in the store) and the unseal-key Secret, and helm leaves StatefulSet PVCs
+# behind anyway. Wiping the store for good is irreversible and deliberately a
+# separate, manual step:
+#   kubectl delete namespace openbao
+function destroy_openbao() {
+    echo -e "\nDestroying openbao (release only -- namespace $BAO_NS, its PVC and unseal key are kept)"
+    helm uninstall "$BAO_REL" -n "$BAO_NS" || true
+}
+
+# Its CRDs are part of the release, so this also deletes every ExternalSecret and
+# ClusterSecretStore in the cluster. The Secrets they created stay.
+function destroy_external_secrets() {
+    echo -e "\nDestroying external-secrets"
+    helm uninstall "$ESO_REL" -n "$ESO_NS" || true
+    kubectl delete namespace "$ESO_NS" --wait=true --timeout=120s || true
+}
+
 function destroy_signals() {
     echo -e "\nDestroying signals"
     helm uninstall "$SIGNALS_REL" -n "$SIGNALS_NS" || true
@@ -605,6 +869,9 @@ function destroy_signals() {
 function cleanup_all_services() {
     destroy_sunbird_rc
     destroy_aggregator
+    destroy_exchange
+    destroy_openbao
+    destroy_external_secrets
     destroy_search
     destroy_signals
     destroy_notification_service
@@ -668,6 +935,12 @@ function lint() {
         --set app.secrets.SESSION_SECRET=lint-only --set app.secrets.CRON_SECRET=lint-only
     helm lint "$S3E_DIR"
     helm lint "$SB_DIR"
+    helm lint "$ESO_DIR"
+    helm lint "$BAO_DIR"
+    # Same secret guard as the aggregator: no real registry password at lint time.
+    helm lint "$EX_DIR" --set global.existingSecret=lint-only -f "$GLOBAL_IMAGES" \
+        --set global.exchange.exchangeId=lint-only.invalid \
+        --set exchange-frontdoor.toolbox.image.tag=lint-only
 }
 
 # helm --dry-run every chart against the current cluster (renders + server-side checks,
@@ -697,6 +970,15 @@ function dry_run() {
         -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
     helm upgrade --install "$SB_REL" "$SB_DIR" -n "$SB_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SUNBIRD_RC:+-f "$OV_SUNBIRD_RC"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
+    if _exchange_enabled; then
+        helm upgrade --install "$ESO_REL" "$ESO_DIR" -n "$ESO_NS" --create-namespace \
+            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_EXTERNAL_SECRETS:+-f "$OV_EXTERNAL_SECRETS"} $EXTRA_HELM_ARGS --dry-run --hide-secret
+        # Server-side checks need the ClusterSecretStore CRD, i.e. external-secrets installed.
+        helm upgrade --install "$BAO_REL" "$BAO_DIR" -n "$BAO_NS" --create-namespace \
+            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_OPENBAO:+-f "$OV_OPENBAO"} $EXTRA_HELM_ARGS --dry-run --hide-secret
+        helm upgrade --install "$EX_REL" "$EX_DIR" -n "$EX_NS" --create-namespace \
+            -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_EXCHANGE:+-f "$OV_EXCHANGE"} -f "$CLOUD_VALUES" -f "$GLOBAL_SECRETS" $EXTRA_HELM_ARGS --dry-run --hide-secret
+    fi
 }
 
 # helm --dry-run of signals alone, with the deploy's file layering: CI can't render signals (needs fetched
@@ -745,7 +1027,7 @@ function invoke_functions() {
         fi
         declare -F "$func" >/dev/null && [[ "$func" != _* ]] || { echo "ERROR: unknown function '$func'" >&2; exit 2; }
         case "$func" in
-            deploy_*|destroy_*|cleanup_*|dry_run*|preflight|fix_acme_issuer_uri|create_namespaces*|create_image_pull_secret) _check_context ;;
+            deploy_*|destroy_*|cleanup_*|dry_run*|preflight|fix_acme_issuer_uri|create_namespaces*|create_image_pull_secret|create_openbao_unseal_key|configure_openbao|configure_exchange_vault) _check_context ;;
         esac
         case "$func" in destroy_*|cleanup_*) _confirm_destructive "$func" ;; esac
         "$func" ${args[@]+"${args[@]}"}

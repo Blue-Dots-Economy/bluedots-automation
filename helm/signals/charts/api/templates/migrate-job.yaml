@@ -97,6 +97,7 @@ spec:
                 -v aggregator_dpg_api_key="$AGGREGATOR_DPG_API_KEY" \
                 -v signals_search_api_key="$SIGNALS_SEARCH_API_KEY" \
                 -v raya_voice_bot_api_key="$RAYA_VOICE_BOT_API_KEY" \
+                -v exchange_adapter_api_key="${EXCHANGE_ADAPTER_API_KEY:-}" \
                 -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
                 -f /sql/provision_service_users.sql
               echo "service apikeys provisioned"

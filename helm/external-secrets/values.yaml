@@ -1,0 +1,37 @@
+# =============================================================================
+# external-secrets umbrella — defaults
+#
+# Release external-secrets, namespace external-secrets. Resources come from
+# global-resources.yaml (key `external-secrets`).
+# =============================================================================
+
+external-secrets:
+  # Pinned so the ServiceAccount is `external-secrets` whatever the release is
+  # called. scripts/openbao/openbao-configure.sh binds the OpenBao role to
+  # exactly this name and namespace, and the ClusterSecretStore names it.
+  fullnameOverride: external-secrets
+
+  # Helm installs CRDs only on first install; these are rendered as templates
+  # instead, so an upgrade of this release also upgrades them.
+  installCRDs: true
+
+  # Pod-level hardening; the chart's container-level settings are already strict.
+  podSecurityContext:
+    enabled: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
+  # No admission webhook: it only validates our own ExternalSecret and
+  # ClusterSecretStore objects, and its cert-controller needs cluster-wide write
+  # on Secrets and webhook configurations. Without the webhook, CRD conversion
+  # must be off too; everything here is written as v1beta1, so none is needed.
+  webhook:
+    create: false
+  certController:
+    create: false
+  crds:
+    conversion:
+      enabled: false

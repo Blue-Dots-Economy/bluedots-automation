@@ -22,13 +22,15 @@ render search "${common[@]}" --set global.network=ci_smoke --set global.publicHo
 render campaign-manager -f "$R" -f "$tmp/private.yaml" --set global.enabled=true \
   --set raya-sync.enabled=true --set platform-sync.enabled=true --set app.image.tag=x --set raya-sync.image.tag=x \
   --set platform-sync.image.tag=x --set global.database.host=h.invalid --set global.database.password=x --set app.database.admin.password=x
+render exchange "${common[@]}" -f "$T/exchange-overrides.yaml" --set global.existingSecret=x \
+  --set exchange-frontdoor.toolbox.image.tag=x
 render s3-export -f "$tmp/private.yaml" -f "$T/global-values.yaml" --set s3-export.enabled=true --set 's3-export.instances[0].id=x' \
   --set global.s3.bucket=x --set s3-export.databaseUrl=postgresql://x --set s3-export.aggDatabaseUrl=postgresql://x
 
 python3 - "$tmp" <<'PY'
 import sys, yaml
 bad = []
-for chart in ("aggregator", "keycloak", "signals", "notification-service", "search", "campaign-manager", "s3-export"):
+for chart in ("aggregator", "keycloak", "signals", "notification-service", "search", "campaign-manager", "s3-export", "exchange"):
     for d in yaml.safe_load_all(open(f"{sys.argv[1]}/{chart}.out")):
         if not d: continue
         spec = {"CronJob": lambda: d["spec"]["jobTemplate"]["spec"]["template"]["spec"]}.get(d["kind"], lambda: d["spec"]["template"]["spec"] if d["kind"] in ("Deployment", "StatefulSet", "DaemonSet", "Job") else None)()
