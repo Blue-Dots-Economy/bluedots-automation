@@ -75,6 +75,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
       sse_algorithm = "AES256"
     }
     bucket_key_enabled = true
+    # Match the S3 default, which blocks client-supplied keys; unset, the provider plans an unblock on every bucket.
+    blocked_encryption_types = ["SSE-C"]
   }
 }
 
