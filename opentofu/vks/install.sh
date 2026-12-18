@@ -64,13 +64,15 @@ AGGREGATOR_DPG_REF="${AGGREGATOR_DPG_REF:-main}"
 SIGNALS_DPG_REPO="${SIGNALS_DPG_REPO:-Blue-Dots-Economy/bluedots-schemas}"
 
 # ── Image pull credentials ────────────────────────────────────────────────────
-# IMAGES_PUBLIC=true (default)  public images; no ghcr-pull Secret is created and
+# IMAGES_PUBLIC=true            public images; no ghcr-pull Secret is created and
 #   the charts reference none. Two keys are cleared, not one: the Bitnami
 #   postgresql subchart merges its own image.pullSecrets with the global instead
 #   of deferring to it.
-# IMAGES_PUBLIC=false           private images; GHCR_PAT is required and the
+# IMAGES_PUBLIC=false (default) private images; GHCR_PAT is required and the
 #   ghcr-pull Secret is written into each namespace.
-IMAGES_PUBLIC="${IMAGES_PUBLIC:-true}"
+# <env>/env.sh holds IMAGES_PUBLIC, GHCR_SERVER and GHCR_USER; exported values win.
+[[ -f "$ENV_DIR/env.sh" ]] && source "$ENV_DIR/env.sh"
+IMAGES_PUBLIC="${IMAGES_PUBLIC:-false}"
 
 # Namespaces needing the `ghcr-pull` Secret even when IMAGES_PUBLIC=true, for the
 # "one private image in an otherwise-public stack" case (the s3-export CronJob).
@@ -114,9 +116,8 @@ EXTRA_HELM_ARGS="${EXTRA_HELM_ARGS:-}"
 IMAGE_PULL_HELM_ARGS=""
 if [[ "$IMAGES_PUBLIC" == "true" ]]; then
     IMAGE_PULL_HELM_ARGS='--set-json global.imagePullSecrets=[] --set-json postgresql.image.pullSecrets=[]'
-    # Loud, because `true` is the DEFAULT and these --set-json flags beat any
-    # pull-secret value from a -f overlay: exporting GHCR_PAT and expecting private
-    # images to work would otherwise fail as ImagePullBackOff with no clue why.
+    # Loud: these --set-json flags beat any pull-secret value from a -f overlay, so
+    # a PAT with IMAGES_PUBLIC=true would fail as ImagePullBackOff with no clue why.
     if [[ -n "${GHCR_PAT:-}" ]]; then
         echo "WARNING: GHCR_PAT is set but IMAGES_PUBLIC=true — the PAT is IGNORED." >&2
         echo "         No ghcr-pull Secret is created and the charts reference none." >&2
@@ -175,6 +176,17 @@ GLOBAL_RESOURCES="$REPO_ROOT/helm/global-resources.yaml"
 # deployment can pin its own image tags independently.
 # Edit opentofu/vks/<env>-cluster/global-images.yaml to change image tags for this environment.
 GLOBAL_IMAGES="${GLOBAL_IMAGES:-$ENV_DIR/global-images.yaml}"
+# ${IMAGE_REGISTRY} in global-images.yaml is substituted into a temp copy; files without it are used as is.
+if grep -q '\${IMAGE_REGISTRY}' "$GLOBAL_IMAGES" 2>/dev/null; then
+    [[ "${IMAGE_REGISTRY:-}" =~ ^[A-Za-z0-9._:/-]+$ ]] || {
+        echo "ERROR: IMAGE_REGISTRY must be <harbor-host>/<project> (set it in $ENV_DIR/env.sh)." >&2
+        exit 1
+    }
+    GLOBAL_IMAGES_RENDERED="$(mktemp --suffix=.yaml)"
+    trap 'rm -f "$GLOBAL_IMAGES_RENDERED"' EXIT
+    sed "s|\${IMAGE_REGISTRY}|$IMAGE_REGISTRY|g" "$GLOBAL_IMAGES" > "$GLOBAL_IMAGES_RENDERED"
+    GLOBAL_IMAGES="$GLOBAL_IMAGES_RENDERED"
+fi
 
 # ═══ config bootstrap ═════════════════════════════════════════════════════════
 # Fills every random secret into GLOBAL_SECRETS (and re-syncs any hand-entered

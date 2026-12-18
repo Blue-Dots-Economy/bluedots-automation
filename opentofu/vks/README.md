@@ -79,17 +79,24 @@ if this environment doesn't use the monitoring chart and run the individual
 
 ## Private images
 
-Only needed when `global-images.yaml` points at a private registry (e.g.
-Harbor, not GHCR directly — the secret name is `ghcr-pull` either way):
+`IMAGES_PUBLIC` defaults to `false` (private registry, e.g. Harbor; the secret name is `ghcr-pull`
+either way). Set the registry in `<env>/env.sh`, which `install.sh` loads on every run, so a new
+shell needs no exports:
 
 ```bash
-export IMAGES_PUBLIC=false
-export GHCR_SERVER=<registry-host>
-export GHCR_USER=<registry-user>
-export GHCR_PAT=<registry-token>
+export GHCR_SERVER='<registry-host>'   # host only, no scheme or path
+export GHCR_USER='<registry-user>'
 ```
 
-Export these before `create_namespaces_and_secrets` above.
+`env.sh` also sets `IMAGE_REGISTRY` (`<harbor-host>/<project>`), which `install.sh` substitutes for
+`${IMAGE_REGISTRY}` in `global-images.yaml`. Point a new instance at its own registry by changing that one value.
+
+Only `create_namespaces_and_secrets` needs the token, so export it for that one step and keep it
+out of `env.sh`:
+
+```bash
+export GHCR_PAT=<registry-token>
+```
 
 ## Reference
 

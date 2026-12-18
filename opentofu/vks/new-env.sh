@@ -48,6 +48,7 @@ echo "$NAME" > "$SCRIPT_DIR/.active-env"
 echo "Active environment: $NAME ($SCRIPT_DIR/.active-env)"
 echo
 echo "Next (run from opentofu/vks/ — no need to cd into $NAME/):"
+echo "  vim $NAME/env.sh                         # IMAGE_REGISTRY, registry host, Harbor user"
 echo "  vim $NAME/global-images.yaml             # update tags mirrored in Step 2"
 echo "  bash install.sh generate_passwords       # fills global-secrets.yaml"
 echo "  vim $NAME/secrets.yaml                   # hand-entered SMTP/MSG91/... (optional for now)"
