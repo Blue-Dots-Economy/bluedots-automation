@@ -81,7 +81,16 @@ openbao:
             - port: 8201
               protocol: TCP
 
+    # Read-only root file system; the start command copies its config into /tmp.
+    statefulSet:
+      securityContext:
+        container:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+
     volumes:
+      - name: tmp
+        emptyDir: {}
       - name: unseal-key
         secret:
           secretName: openbao-unseal-key
@@ -91,6 +100,8 @@ openbao:
           secretName: openbao-server-tls
           defaultMode: 0440
     volumeMounts:
+      - name: tmp
+        mountPath: /tmp
       - name: unseal-key
         mountPath: /openbao/unseal
         readOnly: true

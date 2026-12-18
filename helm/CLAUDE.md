@@ -545,6 +545,7 @@ Three releases deployed by `deploy_services.sh deploy_exchange_layer` after sear
 - **The keygen Job is a pre-install/pre-upgrade hook**, the opposite of the keycloak deadlock above: `--wait` waits for the adapter before post hooks run.
 - **The adapter is one replica, Recreate, by design** (its sync job schedules in-process); the chart refuses another count.
 - **Everything reads OpenBao over TLS** with the CA copied into `exchange/openbao-ca` on every deploy. The toolbox's `SSL_CERT_FILE` is system roots *plus* that CA: Python trusts only that file once it is set, and peers use public certificates.
+- **External Secrets runs without its admission webhook and cert-controller** (`webhook.create`, `certController.create` and `crds.conversion.enabled` all false): the cert-controller needs cluster-wide write on Secrets and webhook configurations, and everything here is written as `v1beta1`, so no conversion is needed. Turning the webhook back on needs conversion back on too. **OpenBao runs with a read-only root file system**; its start command copies the config into `/tmp`, so the `tmp` emptyDir must stay. The StatefulSet is `OnDelete`: an existing pod picks this up only when deleted.
 - **Only four paths are public**, on the exchange host: `/.well-known/`, `/schemas/`, `/mappings/`, `/discover` (308, because `/discover` is a POST). Don't expose the adapter's caller or `/crawl/`.
 
 ## Pod securityContexts + NetworkPolicies (#1.12)
