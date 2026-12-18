@@ -104,7 +104,7 @@ raya-sync:
 s3-export:
   image:
     repository: ghcr.io/blue-dots-economy/adhoc-scripts/signals-s3-export
-    tag: "sha-5888d4c"
+    tag: "sha-1e8098c"
   imagePullSecret:
     private: true
     name: *image_pull_secret
