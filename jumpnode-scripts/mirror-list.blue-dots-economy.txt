@@ -1,12 +1,12 @@
-adhoc-scripts/signals-s3-export:sha-19e756e
+adhoc-scripts/signals-s3-export:sha-19e756e docker.io/shashank04515/signals-s3-export:sha-19e756e
 aggregator-dpg/api:202609-s1-rc4
+aggregator-dpg/keycloak-theme:sha-126a504
 aggregator-dpg/web:202609-s1-rc4
 aggregator-dpg/worker:202609-s1-rc4
 dhi/redis:7.4.11-compat
-keycloak-init:alpine-3.20
+keycloak-init:alpine-3.20 docker.io/shashank04515/keycloak-init:alpine-3.20
 keycloak-server:202610-s1-rc1
 notification-service:202609-s1-rc7
-postgres-pgvector:sha-5d4f334
 signals-dpg/api:202609-s1-rc7
 signals-dpg/ui:202609-s1-rc7
 signals-search:sha-b31cb0b

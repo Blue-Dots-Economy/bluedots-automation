@@ -12,56 +12,60 @@ set -euo pipefail
 # the durable record; re-scp after any edit.
 #
 # Usage:
-#   ./mirror-image.sh <image>[:<tag>] [<image>[:<tag>] ...]
-#   ./mirror-image.sh -f <file-with-one-image-per-line> [<image>[:<tag>] ...]
-# <image> is either <repo>/<service> (signals-dpg/api) or a bare single-segment
-# GHCR image (keycloak-server, notification-service) — both publish straight
-# under ghcr.io/blue-dots-economy/. A -f file may mix blank lines and #-comments;
-# both sources (file + positional args) combine into one run.
+#   ./mirror-image.sh [--source <registry>] [--dest <registry>] <image>:<tag> [...]
+#   ./mirror-image.sh [--source <registry>] [--dest <registry>] -f <list-file> [<image>:<tag> ...]
+# <image> is <repo>/<service> (signals-dpg/api) or a bare <service> (keycloak-server).
+# It is pulled from <source>/<image> and pushed to <dest>/<image>.
+# --source  default ghcr.io/blue-dots-economy (env GHCR_SOURCE also works)
+# --dest    default the ALIMCO prod Harbor project (env HARBOR_DEST also works)
+# A -f file has one entry per line: "<image>:<tag> [<full-source-reference>]". The optional second
+# column pulls that image from the given reference instead of <source>/<image>. Blank lines and
+# #-comments are ignored; file entries and positional args combine into one run.
 #
 # Example:
-#   ./mirror-image.sh signals-dpg/api:sha-32d870a keycloak-server:202610-s1-rc1
-#   ./mirror-image.sh -f images.txt
+#   ./mirror-image.sh --dest <harbor-host>/<project>/blue-dots-economy -f mirror-list.blue-dots-economy.txt
+#   ./mirror-image.sh --source docker.io --dest <harbor-host>/<project> -f mirror-list.thirdparty.txt
 #
-# One-time prerequisite on this jump node (already done):
-#   docker login ghcr.io                                                      # pull side
-#   docker login vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com  # push side, robot$alimco
+# One-time prerequisite on this jump node:
+#   docker login ghcr.io                          # pull side, only for private images
+#   docker login <harbor-host>                    # push side, Harbor user
 
 GHCR_SOURCE="${GHCR_SOURCE:-ghcr.io/blue-dots-economy}"
 HARBOR_DEST="${HARBOR_DEST:-vcr-blralimcr01-37825-blrcat1sp1.cloudservices.tatacommunications.com/blralimcr01/blue-dots-economy}"
 
-images=()
+entries=()
+add_file() {
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]] && continue
+    entries+=("$line")
+  done < "$1"
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -f|--file)
-      file="$2"
-      shift 2
-      while IFS= read -r line || [[ -n "$line" ]]; do
-        [[ -z "$line" || "$line" == \#* ]] && continue
-        images+=("$line")
-      done < "$file"
-      ;;
-    *)
-      images+=("$1")
-      shift
-      ;;
+    --source) GHCR_SOURCE="$2"; shift 2 ;;
+    --dest)   HARBOR_DEST="$2"; shift 2 ;;
+    -f|--file) add_file "$2"; shift 2 ;;
+    *) entries+=("$1"); shift ;;
   esac
 done
 
-if [[ ${#images[@]} -eq 0 ]]; then
-  echo "Usage: $0 <image>[:<tag>] [<image>[:<tag>] ...]" >&2
-  echo "       $0 -f <file-with-one-image-per-line> [<image>[:<tag>] ...]" >&2
-  echo "Example: $0 signals-dpg/api:sha-32d870a keycloak-server:202610-s1-rc1" >&2
+if [[ ${#entries[@]} -eq 0 ]]; then
+  echo "Usage: $0 [--source <registry>] [--dest <registry>] <image>:<tag> [...]" >&2
+  echo "       $0 [--source <registry>] [--dest <registry>] -f <list-file> [<image>:<tag> ...]" >&2
+  echo "Example: $0 --dest <harbor-host>/<project>/blue-dots-economy signals-dpg/api:sha-32d870a" >&2
   exit 1
 fi
 
-for image in "${images[@]}"; do
-  if [[ ! "$image" =~ ^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)?:[a-zA-Z0-9_.-]+$ ]]; then
-    echo "Skipping '$image' — expected <repo>/<service>:<tag> or <service>:<tag>, e.g. signals-dpg/api:sha-abc1234 or keycloak-server:sha-abc1234" >&2
+for entry in "${entries[@]}"; do
+  read -r image source_ref extra <<< "$entry"
+  if [[ ! "$image" =~ ^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)?:[a-zA-Z0-9_.-]+$ || -n "${extra:-}" ]]; then
+    echo "Skipping '$entry' — expected <repo>/<service>:<tag> or <service>:<tag>, optionally followed by a full source reference" >&2
     continue
   fi
 
-  src="${GHCR_SOURCE}/${image}"
+  src="${source_ref:-${GHCR_SOURCE}/${image}}"
   dest="${HARBOR_DEST}/${image}"
 
   echo "=== ${image} ==="
