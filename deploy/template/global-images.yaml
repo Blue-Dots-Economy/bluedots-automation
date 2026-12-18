@@ -8,7 +8,7 @@ _image_pull_secret: &image_pull_secret ghcr-pull
 api:
   image:
     repository: ghcr.io/blue-dots-economy/signals-dpg/api
-    tag: "202611-s1-rc1"  # keep in step with ui
+    tag: "202612-s1-rc1"  # keep in step with ui
     pullPolicy: Always
   imagePullSecret:
     private: false
@@ -17,7 +17,7 @@ api:
 ui:
   image:
     repository: ghcr.io/blue-dots-economy/signals-dpg/ui
-    tag: "202611-s1-rc1"
+    tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
     private: false
@@ -26,7 +26,7 @@ ui:
 notification-service:
   image:
     repository: ghcr.io/blue-dots-economy/notification-service
-    tag: "202611-s1-rc1"
+    tag: "202612-s1-rc1"
     pullPolicy: IfNotPresent
   imagePullSecret:
     private: false
@@ -36,7 +36,7 @@ notification-service:
 search:
   image:
     repository: ghcr.io/blue-dots-economy/signals-search
-    tag: "202609-s1-rc3"
+    tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
     private: false
@@ -57,7 +57,7 @@ search-embeddings:
 aggregator-api:
   image:
     repository: ghcr.io/blue-dots-economy/aggregator-dpg/api
-    tag: "202611-s1-rc1"
+    tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
     private: false
@@ -66,7 +66,7 @@ aggregator-api:
 web:
   image:
     repository: ghcr.io/blue-dots-economy/aggregator-dpg/web
-    tag: "202611-s1-rc1"
+    tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
     private: false
@@ -75,7 +75,7 @@ web:
 worker:
   image:
     repository: ghcr.io/blue-dots-economy/aggregator-dpg/worker
-    tag: "202611-s1-rc1"
+    tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
     private: false
@@ -104,7 +104,7 @@ raya-sync:
 s3-export:
   image:
     repository: ghcr.io/blue-dots-economy/adhoc-scripts/signals-s3-export
-    tag: "sha-5888d4c"
+    tag: "sha-1e8098c"
   imagePullSecret:
     private: true
     name: *image_pull_secret
@@ -122,7 +122,7 @@ keycloak:
   # Server image built here (dockerfiles/keycloak); the theme image comes from aggregator-dpg.
   image:
     repository: ghcr.io/blue-dots-economy/keycloak-server
-    tag: "202611-s1-rc1"
+    tag: "sha-9d84edd"
     pullPolicy: IfNotPresent
   imagePullSecret:
     private: false
@@ -138,7 +138,7 @@ postgresql:
   image:
     registry:  ghcr.io
     repository: blue-dots-economy/postgres-pgvector
-    tag: "sha-5d4f334"
+    tag: "sha-803199d"
     pullPolicy: IfNotPresent
 
 redis:

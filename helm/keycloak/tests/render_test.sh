@@ -37,7 +37,7 @@ render() {
     --show-only charts/keycloak/templates/configmap.yaml \
     --show-only charts/keycloak/templates/deployment.yaml "$@"
 }
-# The way a cluster renders it: the template env's values (smsProvider: msg91).
+# The way a cluster renders it: the template env's values.
 cluster() {
   render -f "$TPL/global-resources.yaml" -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/keycloak-overrides.yaml" "$@"
 }
@@ -56,7 +56,7 @@ has 'KC_SPI_OTP_EMAIL' && fail "otpEmailProvider=smtp renders an email OTP provi
 
 # email over http on its own: provider env, the full NS block and its secret,
 # while SMS stays on its vendor
-out="$(cluster --set keycloak.otpEmailProvider=http)"
+out="$(cluster --set keycloak.smsProvider=msg91 --set keycloak.otpEmailProvider=http)"
 has 'KC_SPI_OTP_EMAIL__PROVIDER: "http"' || fail "otpEmailProvider=http does not render KC_SPI_OTP_EMAIL__PROVIDER=http"
 has 'KC_SPI_SMS_PROVIDER: "msg91"' || fail "email over http changed the SMS provider"
 has "SMS_HTTP_URL: \"$NS_URL\"" || fail "email over http lacks SMS_HTTP_URL on /v1/notify"

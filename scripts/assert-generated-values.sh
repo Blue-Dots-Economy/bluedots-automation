@@ -36,12 +36,15 @@ print(json.dumps({"global.s3.region": m("cloud_storage_region"), "global.s3.buck
   python3 "$cloud_setter" "$tmp/cloud.yaml"
 
 base=(-f "$R" -f "$T/global-images.yaml" -f "$T/global-values.yaml" -f "$tmp/cloud.yaml" -f "$tmp/secrets.yaml")
-render() { helm template "$1" "helm/$1" "${base[@]}" "${@:2}" > "$tmp/$1.out"; }
+render() { helm template "$1" "helm/$1" "${base[@]}" "${@:2}" > "$tmp/${OUT:-$1}.out"; }
 render common-services
 render monitoring --set alerting.discord.enabled=true
 render keycloak --set global.keycloakRealm=x --set keycloak.smsProvider=http
 render signals --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false --set notification-service.postgres.host=h \
   --set ui.runtimeConfig.VITE_MAP_PROVIDER=mappls --set api.config.MAP_PROVIDER=mappls
+# Map keys render per provider: render signals with google-maps too.
+OUT=signals-google render signals --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false --set notification-service.postgres.host=h \
+  --set ui.runtimeConfig.VITE_MAP_PROVIDER=google-maps --set api.config.MAP_PROVIDER=google-maps
 render aggregator --set global.networkConfigDelivery=false --set web.reference.enabled=false --set web.mapProvider=mappls
 render notification-service --set notification-service.postgres.host=h --set notification-service.config.SMTP_HOST=s \
   --set notification-service.config.EMAIL_FROM_ADDRESS=a@b.c --set notification-service.config.SMS_PROVIDER=pinnacle

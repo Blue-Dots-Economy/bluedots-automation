@@ -9,9 +9,9 @@ Everything in this directory is copied to `/opt/keycloak/providers/` by
 |-----|---------|--------|
 | `keycloak-otp-1.4.0-SNAPSHOT.jar` | 1.4.0-SNAPSHOT | <https://github.com/Blue-Dots-Economy/keycloak-otp-authenticator> |
 
-`sha256:4104fb17d1ce3b2edf4bcb08419930d15704ee4e58bbd5697454d82e9b83cef8`
+`sha256:ea583fd5bbb015588de8c49113072a72dba66f610aa0b2638dc974a6b6d24b40`
 
-Built from `keycloak-otp-authenticator` `main` at `ba6b2db` (merge of PR #12).
+Built from `keycloak-otp-authenticator` `main` at `d0580a8` (merge of PR #9): `/v1/notify` with HMAC v2, and the `http` email OTP transport.
 
 > The hash identifies the **committed file**, not a target to reproduce: a jar
 > is a zip and carries build timestamps, so a fresh `mvn package` of the same
@@ -46,7 +46,7 @@ Plus two SPIs, each selected at runtime by the chart:
   or `http` (notification-service). Selected by `KC_SPI_OTP_EMAIL__PROVIDER`,
   with a double underscore, the current SPI option format. Chart value
   `otpEmailProvider`; the chart renders the env only for `http`. Ships in the
-  jar built from `main` after Plan F3 (the jar committed here predates it).
+  committed jar.
 
 `META-INF/services/org.keycloak.protocol.oidc.grants.OAuth2GrantTypeFactory`
 adds the `urn:otp:email` and `urn:otp:sms` direct grants.
@@ -61,11 +61,9 @@ tag pin → chart values) per vendor. It also collapses the login-OTP template i
 which currently exists twice — `msg91TemplateId` here and
 `SMS_LOGIN_OTP_TEMPLATE_ID` in NS.
 
-The jar built from `main` after Plan F3 posts to **`/v1/notify`** with **HMAC
-v2**, which is what the chart's default `SMS_HTTP_URL` targets. (The
-`1.2.0-SNAPSHOT` jar committed here posts to the legacy `/notify` with HMAC v1;
-replace it before setting either transport to `http` — see "Bumping the
-version".)
+The committed jar posts to **`/v1/notify`** with **HMAC v2**, which is what the
+chart's default `SMS_HTTP_URL` targets. `/v1/notify` refuses v1 signatures, so
+jars built before `d0580a8` get `401 Signature version not accepted`.
 
 Each request carries NS's HMAC v2 envelope: `X-NS-Key`, `X-NS-Timestamp`,
 `X-NS-Nonce` and `X-NS-Signature: v2=<hex>`, an HMAC-SHA256 over
