@@ -34,6 +34,7 @@ global.secrets.keycloak.campaignManagerClientSecret hex:32
 global.secrets.notification.dpgApiClientSecret hex:32
 global.secrets.notification.keycloakSecret hex:32
 global.secrets.notification.adminSecret hex:32
+global.secrets.notification.recipientHashKey hex:32
 global.secrets.apiKeys.signalstackAdmin alnum:48
 global.secrets.apiKeys.signalsSearch alnum:48
 global.secrets.apiKeys.rayaVoiceBot alnum:48
