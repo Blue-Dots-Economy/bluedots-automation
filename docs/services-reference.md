@@ -79,6 +79,7 @@ Point each hostname at the Kong load balancer once the services are deployed.
 | Key | Meaning |
 |---|---|
 | `global.signalstack.actingOrgId` | Aggregator's signal-stack organisation id. Empty until signals is deployed; get it with `bash ../scripts/get-signalstack-org-id.sh` and redeploy the aggregator. |
+| `global.signalstack.authMode` | `bearer` (default): the aggregator signs in to Signals with a Keycloak token for `global.signalstack.clientId` (default `aggregator-dpg`) and `global.secrets.keycloak.signalstackClientSecret`. `apikey`: the shared admin key, kept only to roll back. |
 | `global.voiceBots`, `global.defaultVoiceBots` | Voice-bot numbers for the aggregator's two-option QR link. |
 | `global.orgHierarchyEnabled` | Organisation hierarchy switch for the aggregator web and api. |
 | `global.campaignExportExpiryDays`, `global.campaignDumpPrefix` | Campaign export settings. |

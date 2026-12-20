@@ -124,6 +124,12 @@ global:
   #   - baseUrl + adminKey are wired via secret/configmap elsewhere.
   signalstack:
     actingOrgId: '' # REQUIRED before login; otherwise SIGNALSTACK_ORG_NOT_REGISTERED
+    # How api + worker authenticate to Signals. bearer (default): a Keycloak
+    # client-credentials token for clientId, with global.secrets.keycloak.signalstackClientSecret;
+    # Signals must list clientId in KEYCLOAK_SERVICE_CLIENT_IDS. apikey: the shared
+    # secrets.signalstackAdminKey, kept only as a rollback until Signals retires it.
+    authMode: bearer
+    clientId: aggregator-dpg
 
   oidc:
     clientId: aggregator-portal

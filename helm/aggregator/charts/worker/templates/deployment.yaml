@@ -86,6 +86,12 @@ spec:
                   name: {{ include "worker.secretName" . }}
                   key: SIGNALSTACK_ADMIN_KEY
                   optional: true
+            - name: SIGNALSTACK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "worker.secretName" . }}
+                  key: SIGNALSTACK_CLIENT_SECRET
+                  optional: true
             - name: HEALTH_PORT
               value: {{ .Values.healthPort | quote }}
             - name: SMTP_USER

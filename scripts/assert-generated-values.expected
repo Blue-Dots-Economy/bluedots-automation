@@ -8,6 +8,7 @@ aggregator aws_secretAccessKey 1
 aggregator cloud_storage_region 3
 aggregator keycloak_adminClientSecret 2
 aggregator keycloak_oidcClientSecret 1
+aggregator keycloak_signalstackClientSecret 1
 aggregator mappls_webKey 1
 aggregator postgres_aggregatorPassword 3
 aggregator postgres_host 1
