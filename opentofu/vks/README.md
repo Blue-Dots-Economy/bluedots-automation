@@ -34,6 +34,8 @@ filled-in environment's real secrets and domains out of git.
 
 ## 2. Fill in the config, before anything else
 
+Every key to update, file by file (including `istio/`): [configuration-guide.md](configuration-guide.md).
+
 | File | Edit it for |
 |---|---|
 | `alimco-dev-cluster/global-images.yaml` | Image tags you mirrored to Harbor |
@@ -69,7 +71,7 @@ bash install.sh apply_istio_certificate    # after apply_istio_gateway, or the A
 ```bash
 bash install.sh deploy_keycloak
 bash install.sh deploy_signals
-bash get-signalstack-org-id.sh      # copy the id into global.signalstack.actingOrgId in global-secrets.yaml
+bash get-signalstack-org-id.sh      # copy the id into global.signalstack.actingOrgId in global-values.yaml
 bash install.sh deploy_aggregator
 ```
 

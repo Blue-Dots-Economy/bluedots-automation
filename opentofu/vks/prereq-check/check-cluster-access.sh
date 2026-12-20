@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Read-only check of the VKS cluster prerequisites in vks-prerequsites.md; every check is capped at 15s.
-# Usage: check-cluster.sh [kubeconfig]   (default: $KUBECONFIG, else the first ~/*.conf)
+# Usage: check-cluster-access.sh [kubeconfig]   (default: $KUBECONFIG, else the first ~/*.conf)
 T=15; pass=0; fail=0; warn=0
 ok()  { printf 'PASS  %s\n' "$1"; pass=$((pass+1)); }
 bad() { printf 'FAIL  %s\n' "$1"; fail=$((fail+1)); }

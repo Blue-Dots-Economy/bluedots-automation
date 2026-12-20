@@ -63,7 +63,7 @@ The jump node must be able to access the following hosts from the internet.
 
 ### Check script
 
-Run `prereq-check/check-prereqs.sh` on the jump node to verify the tools and outbound hosts, and `prereq-check/check-cluster.sh [kubeconfig]` to verify the cluster (reachable, can create namespaces, cluster-admin, nodes Ready, Istio installed, pod CIDRs). It prints PASS, FAIL or WARN for each check and gives up on any check that takes more than 15 seconds.
+Run `prereq-check/check-jumpnode.sh` on the jump node to verify the tools, outbound hosts and Harbor (taken from `IMAGE_REGISTRY` in `env.sh`), and `prereq-check/check-cluster-access.sh [kubeconfig]` to verify the cluster (reachable, can create namespaces, cluster-admin, nodes Ready, Istio installed, pod CIDRs). It prints PASS, FAIL or WARN for each check and gives up on any check that takes more than 15 seconds.
 
 ### Permissions
 
@@ -102,6 +102,18 @@ Run `prereq-check/check-prereqs.sh` on the jump node to verify the tools and out
   - the SMS provider API host (OTP SMS)
   - `maps.googleapis.com` (Google Maps)
 - **The cluster's outbound public IP(s)** are shared with us, so the SMS provider, mail server and Google keys can allow them.
+
+### Check script
+
+Run `prereq-check/check-cluster-pull-egress.sh <kubeconfig>` from the jump node after the images are mirrored. It needs `IMAGE_REGISTRY`, `GHCR_SERVER` and `GHCR_USER` in the environment's `env.sh`, and the Harbor password in `GHCR_PAT`:
+
+```bash
+export GHCR_PAT='<harbor-password>'
+PG_HOST=<postgres-host> SMS_URL=https://<sms-api-host>/ PUBLIC_HOST=<public-hostname> \
+  bash prereq-check/check-cluster-pull-egress.sh <kubeconfig>
+```
+
+It creates the namespace `bluedots-prereq-check` (labelled with `NAMESPACE_LABELS` if set) and a pull secret, starts a pod from `<IMAGE_REGISTRY>/curlimages/curl` (listed in `mirror-list.thirdparty.txt`), and waits up to 120 seconds for the pull. From that pod it checks DNS, the outbound hosts above, the SMTP host and port from `global-values.yaml`, and, when set, the SMS URL, the Postgres host on port 5432 and hairpin access to `PUBLIC_HOST`. It deletes the namespace at the end; pass `--keep` to leave it for debugging.
 
 ## 4. Database
 
