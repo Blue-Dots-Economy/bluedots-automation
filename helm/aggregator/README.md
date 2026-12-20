@@ -62,6 +62,8 @@ kubectl -n aggregator get certificate    # READY=True once the certificate is is
 | `global.aggregatorNetwork` | `global-values.yaml` (`_network`) | Active network. Selects the config and theme. | `purple_dot` |
 | `global.aggregatorBrand` | `global-values.yaml` (`_brand`) | Brand skin over the network. Empty means the standard dots. | `''` |
 | `global.signalstack.actingOrgId` | `global-values.yaml`, after Signals is deployed | Id of the `network_service` organisation seeded by Signals. Required before login. | `''` |
+| `global.signalstack.authMode` | `global-values.yaml` | How the api and worker sign in to Signals: `bearer` (a Keycloak service token) or `apikey` (the shared admin key, kept only to roll back). | `bearer` |
+| `global.signalstack.clientId` | `global-values.yaml` | Keycloak client for `bearer`. It must match the Signals service organisation's slug and be listed in the Signals api's `KEYCLOAK_SERVICE_CLIENT_IDS`. | `aggregator-dpg` |
 | `global.s3.bucket`, `.region` | `cloud-values.yaml` | App bucket for bulk uploads and exports. Written by the infra step. | `aggregator-bulk-uploads`, `ap-south-1` |
 | `global.phoneCountries` | `global-values.yaml` (`_phone_countries`) | Phone countries the api and worker accept, such as `IN:+91,GB:+44`. | `''` (India only) |
 | `global.credentialService`, `global.sunbirdRc.url`, `.didHost` | `global-values.yaml` (`_sunbird_rc_url`, `_verification_did_host`) | Credential service for profile verification and its Sunbird RC address and DID host. The api and worker refuse to start when verification is on and these are missing. | `''` |
@@ -119,7 +121,8 @@ These are read from `global.secrets.*`. An empty value or a `change-me` value fa
 | `global.secrets.keycloak.adminClientSecret`, `.oidcClientSecret` | The aggregator's Keycloak client secrets. They must be the same values the `keycloak` release uses. |
 | `global.secrets.aggregator.approvalTokenSecret`, `.sessionKey` | Signing keys for approval links and web sessions. |
 | `global.secrets.smtp.user`, `.password` | Relay login. |
-| `global.secrets.apiKeys.signalstackAdmin` | Admin key for Signals. Empty turns Signals push off. |
+| `global.secrets.keycloak.signalstackClientSecret` | Secret of the `aggregator-dpg` Keycloak client. Required when `global.signalstack.authMode` is `bearer`; the `keycloak` release renders the same value into the realm. |
+| `global.secrets.apiKeys.signalstackAdmin` | Shared admin key for Signals, used only when `global.signalstack.authMode` is `apikey`. |
 | `global.secrets.raya.apiKey` | Raya voice key. Empty or `UPDATE_THIS_VALUE` leaves the key out, so voice jobs fail at dispatch while the worker still starts. |
 
 ### Network policy (`networkPolicy`)

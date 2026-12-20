@@ -18,6 +18,12 @@ data:
   # ─── OIDC / Keycloak ─────────────────────────────────────────────────
   KEYCLOAK_REALM: {{ .Values.global.keycloakRealm | quote }}
   KEYCLOAK_URL: {{ include "aggregator.keycloakUrl" . | quote }}
+
+  # ─── Signals service auth (api + worker) ─────────────────────────────
+  # bearer: a client-credentials token from the realm's `aggregator-dpg` client,
+  # whose id is the Signals service org slug. apikey: the shared SIGNALSTACK_ADMIN_KEY.
+  SIGNALSTACK_AUTH_MODE: {{ include "aggregator.signalstackAuthMode" . | quote }}
+  SIGNALSTACK_CLIENT_ID: {{ (.Values.global.signalstack | default dict).clientId | default "aggregator-dpg" | quote }}
   OIDC_ISSUER: {{ include "aggregator.oidcIssuer" . | quote }}
   OIDC_CLIENT_ID: {{ .Values.global.oidc.clientId | quote }}
   OIDC_SCOPE: {{ .Values.global.oidc.scope | quote }}

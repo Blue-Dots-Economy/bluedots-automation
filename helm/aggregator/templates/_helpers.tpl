@@ -199,6 +199,13 @@ hostAliases:
 {{- $value -}}
 {{- end -}}
 
+{{/* signalstackAuthMode: how api + worker authenticate to Signals: bearer (Keycloak client-credentials token) | apikey (shared key); anything else fails the render. */}}
+{{- define "aggregator.signalstackAuthMode" -}}
+{{- $mode := toString ((.Values.global.signalstack | default dict).authMode | default "bearer") -}}
+{{- if not (has $mode (list "bearer" "apikey")) }}{{ fail (printf "global.signalstack.authMode must be bearer or apikey, got %q" $mode) }}{{ end -}}
+{{- $mode -}}
+{{- end -}}
+
 {{/* globalSecrets (list out src global map): out = src, then each "key: group.name" in map taken from global.secrets.group.name when set. */}}
 {{- define "aggregator.globalSecrets" -}}
 {{- $out := index . 0 -}}
@@ -215,7 +222,7 @@ hostAliases:
 {{/* secrets (list ctx out): .Values.secrets with global.secrets taking precedence. */}}
 {{- define "aggregator.secrets" -}}
 {{- $ctx := index . 0 -}}
-{{- $_ := include "aggregator.globalSecrets" (list (index . 1) $ctx.Values.secrets $ctx.Values.global (dict "postgresPassword" "postgres.aggregatorPassword" "redisPassword" "redis.password" "keycloakAdminClientSecret" "keycloak.adminClientSecret" "oidcClientSecret" "keycloak.oidcClientSecret" "approvalTokenSecret" "aggregator.approvalTokenSecret" "sessionKey" "aggregator.sessionKey" "smtpUser" "smtp.user" "smtpPassword" "smtp.password" "signalstackAdminKey" "apiKeys.signalstackAdmin" "rayaApiKey" "raya.apiKey" "awsAccessKeyId" "aws.accessKeyId" "awsSecretAccessKey" "aws.secretAccessKey")) -}}
+{{- $_ := include "aggregator.globalSecrets" (list (index . 1) $ctx.Values.secrets $ctx.Values.global (dict "postgresPassword" "postgres.aggregatorPassword" "redisPassword" "redis.password" "keycloakAdminClientSecret" "keycloak.adminClientSecret" "oidcClientSecret" "keycloak.oidcClientSecret" "approvalTokenSecret" "aggregator.approvalTokenSecret" "sessionKey" "aggregator.sessionKey" "smtpUser" "smtp.user" "smtpPassword" "smtp.password" "signalstackAdminKey" "apiKeys.signalstackAdmin" "signalstackClientSecret" "keycloak.signalstackClientSecret" "rayaApiKey" "raya.apiKey" "awsAccessKeyId" "aws.accessKeyId" "awsSecretAccessKey" "aws.secretAccessKey")) -}}
 {{- end -}}
 
 {{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}

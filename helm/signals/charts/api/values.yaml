@@ -241,7 +241,7 @@ config:
   # Keep `signals-ui` only: the realm is shared with aggregator.
   KEYCLOAK_ACCEPTED_CLIENT_IDS: "signals-ui"
   # Service clients allowed on the service-auth path; overrides must add to this list, not replace it.
-  KEYCLOAK_SERVICE_CLIENT_IDS: "signals-search-client"
+  KEYCLOAK_SERVICE_CLIENT_IDS: "signals-search-client,aggregator-dpg"
   # Text-address search geocode endpoint (POST /api/v1/geo/resolve).
   GEO_RESOLVE_TIMEOUT_MS: "1500"
   GEO_RESOLVE_DAILY_CAP: "5000"
