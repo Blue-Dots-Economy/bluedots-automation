@@ -10,8 +10,7 @@
 -- creates the account: a `users` row (account_type 'service', no contact), a
 -- keycloak `user_identities` row whose subject is the account id, and the
 -- member. With a member it writes no account rows and only upserts the apikey
--- keyed on member.user_id; that id may still be an old `usr_<uuid>` id until
--- the account backfill (adhoc-scripts) has turned it into its `users` row.
+-- keyed on member.user_id.
 --
 -- Source of truth for each raw key is the api k8s Secret; this file derives the
 -- SHA-256(key) hash that the api's in-process verifier
@@ -66,7 +65,7 @@ DECLARE
   _hashed       text;
   _key_prefix   text := 'sk_signals_';
   _org_id       text;
-  _user_id      text;
+  _user_id      uuid;
   _existing_key text;
   _id_bytes     bytea;
   _actor        text := 'service:provision-service-users';
@@ -118,12 +117,12 @@ BEGIN
         FROM 1 FOR 6);
       _id_bytes := set_byte(_id_bytes, 6, (get_byte(_id_bytes, 6) & 15) | 112);
       _id_bytes := set_byte(_id_bytes, 8, (get_byte(_id_bytes, 8) & 63) | 128);
-      _user_id  := encode(_id_bytes, 'hex')::uuid::text;
+      _user_id  := encode(_id_bytes, 'hex')::uuid;
 
       INSERT INTO "users" (id, account_type, created_by, updated_by)
-      VALUES (_user_id::uuid, 'service', _actor, _actor);
+      VALUES (_user_id, 'service', _actor, _actor);
       INSERT INTO "user_identities" (provider, subject, user_id, created_by)
-      VALUES ('keycloak', _user_id, _user_id::uuid, _actor);
+      VALUES ('keycloak', _user_id::text, _user_id, _actor);
       INSERT INTO "member" (id, user_id, organization_id, role, created_at)
       VALUES ('mem_' || gen_random_uuid(), _user_id, _org_id, 'service', now());
     END IF;
@@ -140,7 +139,7 @@ BEGIN
         'default',
         _svc.org_slug,
         substring(_raw_key from 1 for 6),
-        _user_id,
+        _user_id::text,
         _key_prefix,
         _hashed,
         _user_id,
