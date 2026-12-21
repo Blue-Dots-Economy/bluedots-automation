@@ -80,7 +80,7 @@ kubectl -n signals get pods,svc,ingress
 | `api.config.GEOCODING_COUNTRY`, `.PHONE_COUNTRIES`, `.MAP_PROVIDER` | `global-values.yaml` | Country, phone codes and map provider, from the matching anchors. | `""` |
 | `api.config.VERIFICATION_DID_HOST`, `.VERIFICATION_DID_FETCH_BASE_URL` | `global-values.yaml` | DID host a verification record must carry (`_verification_did_host`), and an optional base URL for fetching `did.json` inside the cluster. | `""` |
 | `api.opa.enabled` | `signals-overrides.yaml` | Runs an OPA sidecar that checks a forwarded coordinator's roles; gives the api `OPA_URL` and `OPA_TIMEOUT_MS`. See [OPA sidecar](#opa-sidecar). | `false` |
-| `api.opa.bundle.serviceUrl`, `.resource` | `signals-overrides.yaml` | Where OPA fetches the Signals bundle: the aggregator api's in-cluster Service and the bundle path. | `http://aggregator-api.aggregator.svc.cluster.local:4000`, `/api/v1/opa/bundles/signals.tar.gz` |
+| `api.opa.bundle.serviceUrl`, `.resource` | `signals-overrides.yaml` | Where OPA fetches the Signals bundle: the aggregator api's in-cluster Service and the bundle path. | `http://aggregator-api.aggregator.svc.cluster.local:4000`, `/v1/opa/bundles/signals.tar.gz` |
 | `api.opa.resources` | `global-resources.yaml` | The sidecar's requests and limits. | `25m`/`48Mi`, `250m`/`128Mi` |
 
 ### `ui`
