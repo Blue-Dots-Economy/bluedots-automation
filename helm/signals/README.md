@@ -81,6 +81,7 @@ kubectl -n signals get pods,svc,ingress
 | `api.config.VERIFICATION_DID_HOST`, `.VERIFICATION_DID_FETCH_BASE_URL` | `global-values.yaml` | DID host a verification record must carry (`_verification_did_host`), and an optional base URL for fetching `did.json` inside the cluster. | `""` |
 | `api.opa.enabled` | `signals-overrides.yaml` | Runs an OPA sidecar that checks a forwarded coordinator's roles; gives the api `OPA_URL` and `OPA_TIMEOUT_MS`. See [OPA sidecar](#opa-sidecar). | `false` |
 | `api.opa.bundle.serviceUrl`, `.resource` | `signals-overrides.yaml` | Where OPA fetches the Signals bundle: the aggregator api's in-cluster Service and the bundle path. | `http://aggregator-api.aggregator.svc.cluster.local:4000`, `/v1/opa/bundles/signals.tar.gz` |
+| `api.opa.tokenUrl` | `signals-overrides.yaml` | Keycloak token endpoint for the sidecar; must be https. Empty uses the public Keycloak host. | `""` |
 | `api.opa.resources` | `global-resources.yaml` | The sidecar's requests and limits. | `25m`/`48Mi`, `250m`/`128Mi` |
 
 ### `ui`
@@ -130,4 +131,6 @@ Deploy in this order:
 2. Signals with `api.opa.enabled: true`.
 3. `api.config.KEYCLOAK_FORWARDED_CLIENTS`. Signals refuses to start with it set and `OPA_URL` empty, so the chart refuses to render it with the sidecar off.
 
-Until the bundle loads, OPA has no answer and Signals refuses forwarded calls with `503`; every other call is served. If the aggregator NetworkPolicy is on, keep `signals` in its `allowedFromNamespaces`.
+Until the bundle loads, OPA has no answer and Signals refuses forwarded calls with `503`; every other call is served. If the aggregator NetworkPolicy is on, keep `signals` in its `allowedFromNamespaces`. `api.opa.bundle.serviceUrl` assumes the aggregator release and namespace are both `aggregator`; change it if they are not.
+
+OPA gets its token from Keycloak's **public** host by default, because OPA accepts only an https token URL and the in-cluster Keycloak address is http. A cluster that cannot reach its own public Keycloak host (some private clusters) must set `api.opa.tokenUrl` to an https token endpoint it can reach. The symptom when it cannot: forwarded calls get `503 PERMISSIONS_UNAVAILABLE` and the `opa` container logs `Bundle load failed` with a token request error.

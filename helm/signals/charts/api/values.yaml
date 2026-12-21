@@ -417,6 +417,11 @@ opa:
   # The api's per-call timeout (OPA_TIMEOUT_MS). An OPA failure is a deny.
   timeoutMs: 500
   logLevel: error
+  # Keycloak token endpoint OPA uses to sign in to the aggregator api. Empty =
+  # the public issuer's (<KEYCLOAK_BASE_URL>/realms/<realm>/protocol/openid-connect/token).
+  # Must be https (OPA refuses anything else). Set it when the cluster cannot
+  # reach its own public Keycloak host.
+  tokenUrl: ""
   bundle:
     # aggregator-dpg api's in-cluster Service (release `aggregator`, namespace
     # `aggregator`, Service `<release>-api`, port 4000). Change it when the
