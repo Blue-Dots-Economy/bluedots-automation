@@ -246,6 +246,8 @@ config:
   GEO_RESOLVE_TIMEOUT_MS: "1500"
   GEO_RESOLVE_DAILY_CAP: "5000"
   GEO_RESOLVE_CLIENT_IDS: "signals-search-client"
+  # Services allowed to move a profile to another custodian (POST /api/v1/item/custodian). Empty refuses every caller.
+  CUSTODIAN_MOVE_CLIENT_IDS: "aggregator-dpg"
   # Consent is read from the NETWORK_CONFIG_LOCAL_FILE directory.
   CONSENT_CONFIG_SOURCE: local
   NOTIFICATION_SERVICE_ENDPOINT: "http://notification-service.bd-notifications.svc.cluster.local:3000"
