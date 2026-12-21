@@ -310,3 +310,4 @@ networkPolicy:
   allowedFromNamespaces:
     - common-services
     - monitoring
+    - signals  # the Signals api's OPA sidecar polls the api's Signals bundle

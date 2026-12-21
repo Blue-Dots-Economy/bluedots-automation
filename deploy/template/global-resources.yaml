@@ -24,6 +24,17 @@ api:
       cpu: 500m
       memory: 1Gi
 
+  # OPA sidecar, in the api pod when opa.enabled is true (signals-overrides.yaml).
+  # Its requests count toward the HPA's CPU utilisation for the pod.
+  opa:
+    resources:
+      requests:
+        cpu: 25m
+        memory: 48Mi
+      limits:
+        cpu: 250m
+        memory: 128Mi
+
 
 ui:
   replicaCount: 1

@@ -556,3 +556,12 @@ Three things make it behave exactly like the running API, and all three are deli
 - **Its pod carries `app.kubernetes.io/component: instance-upgrade`, not `api`** (helpers `api.jobLabels` / `api.jobSelectorLabels`). The api Service selects on `component: api`, so a shared label would route live API traffic to the migration pod mid-run. Keep the component distinct.
 
 Run-once semantics: `backoffLimit: 0`, `restartPolicy: Never`, `ttlSecondsAfterFinished` (default 1 day) so the finished Job cleans itself up. `instanceUpgrade.databaseUrl` is an optional direct-primary `DATABASE_URL` override (the tool's `run` / `data` need a single session, not a pooled connection); blank uses the API's own `DATABASE_URL`. The operator still owns the snapshot, scaling the app to 0, and rolling the new image — the Job does only the migration.
+
+## Signals OPA sidecar (signals-dpg#1022)
+
+`api.opa.enabled` (default `false`) adds an OPA native sidecar to the Signals api pod and sets `OPA_URL` / `OPA_TIMEOUT_MS`. Details and deploy order: `helm/signals/README.md` → *OPA sidecar*. Gotchas:
+
+- **The token URL is Keycloak's public issuer (`KEYCLOAK_BASE_URL`), not the in-cluster one.** OPA's `oauth2` client refuses a non-https `token_url`, and `KEYCLOAK_INTERNAL_BASE_URL` is plain http. Tokens are therefore fetched through the public Keycloak host (hairpin through Kong); `api.opa.tokenUrl` (https only, render fails otherwise) overrides it for clusters that cannot reach their own public host.
+- **Readiness is plain `/health`, not `/health?bundles`.** OPA is a native sidecar, so its readiness counts toward the pod's: `?bundles` would keep the whole Signals api out of its Service until aggregator serves the bundle (signals deploys before aggregator), blocking all traffic. Without a bundle, Signals refuses only forwarded calls (`503 PERMISSIONS_UNAVAILABLE`).
+- **`KEYCLOAK_FORWARDED_CLIENTS` with the sidecar off fails the render**, mirroring the app's startup refusal.
+- Secrets reach OPA through env (`KEYCLOAK_API_CLIENT_SECRET` from the api Secret) and OPA's `${VAR}` substitution in `files/opa-config.yaml`; the ConfigMap holds no secret.

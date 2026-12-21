@@ -15,6 +15,10 @@ api:
     MARKERS_MAX_LIMIT: "25000"              # most map listings per request; keep it above ui VITE_MAP_MARKER_CAP
   schemas:
     consentBrand: ""
+  # OPA sidecar for forwarded coordinator tokens. Turn on after aggregator-dpg serves the
+  # Signals bundle (aggregator-dpg#1270) and before setting config.KEYCLOAK_FORWARDED_CLIENTS.
+  opa:
+    enabled: false
 
 ui:
   ingress:
