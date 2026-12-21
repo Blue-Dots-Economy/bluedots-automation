@@ -1,0 +1,28 @@
+# OPA configuration for the Signals api's sidecar (signals-dpg#1022), rendered
+# by templates/opa-configmap.yaml. One bundle from aggregator-dpg's api: the
+# access policy, the role catalogue and the org tree (aggregator-dpg#1270).
+#
+# ${...} are OPA's own environment substitutions, filled from the api's
+# ConfigMap and Secret (templates/deployment.yaml), so no secret is in this file.
+# Decision logs stay off: the inputs carry the caller's roles.
+#
+# token_url is Keycloak's PUBLIC issuer base (KEYCLOAK_BASE_URL), not the
+# in-cluster one: OPA's oauth2 client refuses a token_url that is not https,
+# and the in-cluster Keycloak address is plain http.
+services:
+  aggregator:
+    url: {{ .Values.opa.bundle.serviceUrl | quote }}
+    credentials:
+      oauth2:
+        grant_type: client_credentials
+        token_url: "${KEYCLOAK_BASE_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/token"
+        client_id: "${KEYCLOAK_API_CLIENT_ID}"
+        client_secret: "${KEYCLOAK_API_CLIENT_SECRET}"
+bundles:
+  signals:
+    service: aggregator
+    resource: {{ .Values.opa.bundle.resource | quote }}
+    persist: false
+    polling:
+      min_delay_seconds: {{ int .Values.opa.bundle.minDelaySeconds }}
+      max_delay_seconds: {{ int .Values.opa.bundle.maxDelaySeconds }}

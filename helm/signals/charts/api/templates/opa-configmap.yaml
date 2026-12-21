@@ -1,0 +1,11 @@
+{{- if .Values.opa.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dpg-api.fullname" . }}-opa
+  labels:
+    {{- include "dpg-api.labels" . | nindent 4 }}
+data:
+  opa-config.yaml: |
+{{ tpl (.Files.Get "files/opa-config.yaml") . | indent 4 }}
+{{- end }}

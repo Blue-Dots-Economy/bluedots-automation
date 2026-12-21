@@ -87,3 +87,15 @@ data:
   {{- if $internalBase }}
   KEYCLOAK_INTERNAL_BASE_URL: {{ $internalBase | quote }}
   {{- end }}
+  {{- /*
+    OPA sidecar (templates/deployment.yaml). 127.0.0.1, not localhost: Node may
+    resolve localhost to ::1, which the sidecar does not listen on. Signals
+    refuses to start with KEYCLOAK_FORWARDED_CLIENTS set and OPA_URL empty, so
+    the render fails first.
+  */}}
+  {{- if .Values.opa.enabled }}
+  OPA_URL: "http://127.0.0.1:{{ .Values.opa.port }}"
+  OPA_TIMEOUT_MS: {{ .Values.opa.timeoutMs | quote }}
+  {{- else if .Values.config.KEYCLOAK_FORWARDED_CLIENTS }}
+  {{- fail "config.KEYCLOAK_FORWARDED_CLIENTS needs the OPA sidecar: set opa.enabled=true" }}
+  {{- end }}

@@ -257,12 +257,15 @@ jobs:
                 # ConfigMap block that would otherwise `fail()` on the first
                 # missing file; ui.reference.enabled=false does the same for
                 # the reference datasets. Neither flag hides an app image.
+                # api.opa.enabled=true renders the api's OPA sidecar, which the
+                # template's default (off) leaves out, so its image is checked too.
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/global-values.yaml \
                   -f deploy/template/signals-overrides.yaml \
                   --set-json 'api.schemas.networks=[]' \
                   --set ui.reference.enabled=false \
+                  --set api.opa.enabled=true \
                   >> /tmp/all-rendered.yaml
                 ;;
               search)

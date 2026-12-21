@@ -23,6 +23,9 @@ spec:
         {{- if .Values.secrets.create }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
+        {{- if .Values.opa.enabled }}
+        checksum/opa: {{ include (print $.Template.BasePath "/opa-configmap.yaml") . | sha256sum }}
+        {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -36,6 +39,83 @@ spec:
       serviceAccountName: {{ include "dpg-api.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.opa.enabled }}
+      initContainers:
+        # OPA as a native sidecar: it starts before the api, which asks it about
+        # forwarded coordinators' roles on 127.0.0.1 only; the kubelet probes the
+        # diagnostic port (health and metrics only). The policy, role catalogue
+        # and org tree arrive as a bundle from aggregator-dpg (files/opa-config.yaml).
+        # Probes use plain /health, not /health?bundles: a pod that waited for
+        # the bundle would stop serving every request, not just forwarded ones,
+        # while aggregator-dpg is down, and a fresh install would hang because
+        # signals deploys before aggregator. Until the bundle loads, OPA answers
+        # without a decision and Signals refuses only forwarded calls (503).
+        - name: opa
+          image: {{ include "dpg-api.opaImage" . }}
+          imagePullPolicy: {{ .Values.opa.image.pullPolicy }}
+          restartPolicy: Always
+          args:
+            - run
+            - --server
+            - --addr=127.0.0.1:{{ .Values.opa.port }}
+            - --diagnostic-addr=0.0.0.0:{{ .Values.opa.diagnosticPort }}
+            - --config-file=/opa/opa-config.yaml
+            - --disable-telemetry
+            - --log-level={{ .Values.opa.logLevel }}
+          # Filled into opa-config.yaml by OPA's ${...} substitution.
+          env:
+            - name: KEYCLOAK_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "dpg-api.fullname" . }}
+                  key: KEYCLOAK_BASE_URL
+            - name: KEYCLOAK_REALM
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "dpg-api.fullname" . }}
+                  key: KEYCLOAK_REALM
+            - name: KEYCLOAK_API_CLIENT_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "dpg-api.fullname" . }}
+                  key: KEYCLOAK_API_CLIENT_ID
+            - name: KEYCLOAK_API_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dpg-api.secretName" . }}
+                  key: KEYCLOAK_API_CLIENT_SECRET
+          ports:
+            - name: opa-diag
+              containerPort: {{ .Values.opa.diagnosticPort }}
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /health
+              port: opa-diag
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: opa-diag
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: opa-diag
+            periodSeconds: 20
+            failureThreshold: 3
+          securityContext:
+            {{- toYaml (merge (dict "readOnlyRootFilesystem" true) (deepCopy .Values.securityContext)) | nindent 12 }}
+          {{- with .Values.opa.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: opa-config
+              mountPath: /opa
+              readOnly: true
+      {{- end }}
       containers:
         - name: api
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
@@ -82,12 +162,17 @@ spec:
             {{- end }}
           {{- end }}
       {{- $geoCountry := include "dpg-api.geoBoundaryCountry" . }}
-      {{- if or .Values.schemas.networks $geoCountry }}
+      {{- if or .Values.schemas.networks $geoCountry .Values.opa.enabled }}
       volumes:
         {{- if $geoCountry }}
         - name: geo-boundary
           configMap:
             name: {{ include "dpg-api.fullname" . }}-geo-boundary
+        {{- end }}
+        {{- if .Values.opa.enabled }}
+        - name: opa-config
+          configMap:
+            name: {{ include "dpg-api.fullname" . }}-opa
         {{- end }}
       {{- end }}
       {{- if .Values.schemas.networks }}
