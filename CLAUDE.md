@@ -176,7 +176,7 @@ Config is **never injected into chart `values.yaml`**. Each `helm upgrade` layer
 | `global-images.yaml` | no | Image repository, tag, pull policy |
 | `global-resources.yaml` | no | Replicas, HPA, PDB, container resources (per instance) |
 | `<release>-overrides.yaml` | no | Per-release settings (ingress, providers, switches) |
-| `secrets.yaml` | no | Every secret; empty values filled by `generate_secrets.sh`, `UPDATE_THIS_VALUE` ones typed by hand |
+| `secrets.yaml` | no | Every secret; empty values filled by `generate_secrets.sh`, `UPDATE_THIS_VALUE` ones typed by hand. A key present here always reaches the cluster as written, even empty or `UPDATE_THIS_VALUE`, and wins over any override |
 | `cloud-values.yaml` | no | Written by the `output-file` part: signals hosts and origins, Postgres host (when RDS), S3 bucket, IAM role |
 | `app-configs/` | no | Saved copy of the fetched schemas, consent, copy and aggregator config |
 
