@@ -79,6 +79,9 @@ kubectl -n signals get pods,svc,ingress
 | `api.config.MARKERS_MAX_LIMIT` | `signals-overrides.yaml` | Most map listings per request. Keep it above `ui.runtimeConfig.VITE_MAP_MARKER_CAP`. | `25000` |
 | `api.config.GEOCODING_COUNTRY`, `.PHONE_COUNTRIES`, `.MAP_PROVIDER` | `global-values.yaml` | Country, phone codes and map provider, from the matching anchors. | `""` |
 | `api.config.VERIFICATION_DID_HOST`, `.VERIFICATION_DID_FETCH_BASE_URL` | `global-values.yaml` | DID host a verification record must carry (`_verification_did_host`), and an optional base URL for fetching `did.json` inside the cluster. | `""` |
+| `api.opa.enabled` | `signals-overrides.yaml` | Runs an OPA sidecar that checks a forwarded coordinator's roles; gives the api `OPA_URL` and `OPA_TIMEOUT_MS`. See [OPA sidecar](#opa-sidecar). | `false` |
+| `api.opa.bundle.serviceUrl`, `.resource` | `signals-overrides.yaml` | Where OPA fetches the Signals bundle: the aggregator api's in-cluster Service and the bundle path. | `http://aggregator-api.aggregator.svc.cluster.local:4000`, `/api/v1/opa/bundles/signals.tar.gz` |
+| `api.opa.resources` | `global-resources.yaml` | The sidecar's requests and limits. | `25m`/`48Mi`, `250m`/`128Mi` |
 
 ### `ui`
 
@@ -116,3 +119,15 @@ After pulling a change that adds a service API key, regenerate `secrets.yaml` be
 |---|---|---|
 | `networkPolicy.enabled` | Ingress-only policy for the Signals pods. | `false` |
 | `networkPolicy.allowedFromNamespaces` | Keep `aggregator` and `common-services` listed, or you cut the aggregator and the Kong ingress off from Signals. | `common-services`, `monitoring`, `aggregator`, `bd-discover` |
+
+## OPA sidecar
+
+`api.opa.enabled` (off by default) runs OPA beside the Signals api. Signals asks it whether a forwarded coordinator's roles allow an action (signals-dpg#1022). OPA listens on `127.0.0.1:8181` only; the api gets `OPA_URL=http://127.0.0.1:8181` and `OPA_TIMEOUT_MS` (`api.opa.timeoutMs`, default `500`). The chart ships no policy: OPA polls one bundle (policy, role catalogue, org tree) from the aggregator api every 5 to 10 minutes, signing in with the api's own Keycloak client (`signals-api`, client credentials, using the existing api Secret). Decision logs are off.
+
+Deploy in this order:
+
+1. aggregator-dpg with the bundle endpoint (aggregator-dpg#1270).
+2. Signals with `api.opa.enabled: true`.
+3. `api.config.KEYCLOAK_FORWARDED_CLIENTS`. Signals refuses to start with it set and `OPA_URL` empty, so the chart refuses to render it with the sidecar off.
+
+Until the bundle loads, OPA has no answer and Signals refuses forwarded calls with `503`; every other call is served. If the aggregator NetworkPolicy is on, keep `signals` in its `allowedFromNamespaces`.

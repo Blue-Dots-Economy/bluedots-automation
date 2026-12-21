@@ -130,6 +130,6 @@ These are read from `global.secrets.*`. An empty value or a `change-me` value fa
 | Key | What it is | Default |
 |---|---|---|
 | `networkPolicy.enabled` | Ingress-only policy for the aggregator pods. | `false` |
-| `networkPolicy.allowedFromNamespaces` | Keep `common-services` listed, or Kong can no longer reach the portal. | `common-services`, `monitoring` |
+| `networkPolicy.allowedFromNamespaces` | Keep `common-services` listed, or Kong can no longer reach the portal. Keep `signals` listed while Signals' OPA sidecar polls the api's bundle. | `common-services`, `monitoring`, `signals` |
 
 The chart's own `cert-manager.enabled` stays `false`: `common-services` owns the issuer.
