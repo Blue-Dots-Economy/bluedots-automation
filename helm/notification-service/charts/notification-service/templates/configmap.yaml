@@ -15,8 +15,8 @@ metadata:
     {{- include "dpg-notification-service.labels" . | nindent 4 }}
 data:
   {{- range $key, $val := $config }}
-  {{- /* NS saves its login_otp row from these on first boot and never re-reads them: the placeholder must not reach them. */}}
-  {{- if not (or (eq ($val | toString) "") (and (has $key (list "SMS_LOGIN_OTP_TEMPLATE_ID" "PINNACLE_LOGIN_OTP_TEMPLATE_ID" "SMS_LOGIN_OTP_BODY")) (eq ($val | toString) "UPDATE_THIS_VALUE"))) }}
+  {{- /* Placeholder must not reach these: NS saves login_otp from them once at first boot and sends any set DLT entity id to Pinnacle. */}}
+  {{- if not (or (eq ($val | toString) "") (and (has $key (list "SMS_LOGIN_OTP_TEMPLATE_ID" "PINNACLE_LOGIN_OTP_TEMPLATE_ID" "SMS_LOGIN_OTP_BODY" "PINNACLE_DLT_ENTITY_ID")) (eq ($val | toString) "UPDATE_THIS_VALUE"))) }}
   {{ $key }}: {{ $val | quote }}
   {{- end }}
   {{- end }}
