@@ -59,6 +59,7 @@ notification-service muzztech_senderName 1
 notification-service notification_adminSecret 1
 notification-service notification_dpgApiClientSecret 1
 notification-service notification_keycloakSecret 1
+notification-service notification_recipientHashKey 1
 notification-service pinnacle_apiKey 1
 notification-service pinnacle_dltEntityId 1
 notification-service pinnacle_loginOtpBody 1

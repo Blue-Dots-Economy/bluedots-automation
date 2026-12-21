@@ -149,7 +149,7 @@ NS_KEYCLOAK_JWKS_URI: {{ printf "%s/realms/%s/protocol/openid-connect/certs" (tr
 {{/* secretData (list ctx out): secrets.data with global.secrets taking precedence. */}}
 {{- define "dpg-notification-service.secretData" -}}
 {{- $ctx := index . 0 -}}
-{{- $_ := include "dpg-notification-service.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "REDIS_PASSWORD" "redis.password" "SMTP_USER" "smtp.user" "SMTP_PASS" "smtp.password" "MSG91_AUTH_KEY" "msg91.authKey" "DATABASE_PASSWORD" "postgres.notificationPassword" "PINNACLE_API_KEY" "pinnacle.apiKey" "MUZZTECH_API_KEY" "muzztech.apiKey")) -}}
+{{- $_ := include "dpg-notification-service.globalSecrets" (list (index . 1) $ctx.Values.secrets.data $ctx.Values.global (dict "REDIS_PASSWORD" "redis.password" "SMTP_USER" "smtp.user" "SMTP_PASS" "smtp.password" "MSG91_AUTH_KEY" "msg91.authKey" "DATABASE_PASSWORD" "postgres.notificationPassword" "PINNACLE_API_KEY" "pinnacle.apiKey" "MUZZTECH_API_KEY" "muzztech.apiKey" "NS_RECIPIENT_HASH_KEY" "notification.recipientHashKey")) -}}
 {{- end -}}
 
 {{/* configData (list ctx out): config with the SMS settings from global.secrets taking precedence. */}}
