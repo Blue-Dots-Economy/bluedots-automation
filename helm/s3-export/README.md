@@ -76,7 +76,7 @@ The CronJob name uses the instance id with `_` turned into `-`.
 | `s3-export.instances[].id` | `global-values.yaml` (`_campaign_manager_instance_id`) | Instance id. One CronJob per entry. Never change it once set. | none |
 | `s3-export.instances[].network` | `global-values.yaml` (`_network`) | Network to export. Needs `charts/s3-export/files/manifests/<network>.json` (`blue_dot` and `purple_dot` ship). | none |
 | `s3-export.instances[].schedule` | `global-values.yaml` | Cron expression, in `cronJob.timeZone`. Set `suspend: true` on an instance to pause it. | `0 0,12 * * *` (template) |
-| `s3-export.image.tag` | `global-images.yaml` | Exporter image tag. Required. | `""` (template: `sha-5888d4c`) |
+| `s3-export.image.tag` | `global-images.yaml` | Exporter image tag. Required. | `""` (template: `sha-1e8098c`) |
 | `s3-export.imagePullSecret.private` | `global-images.yaml` | `true` if the image is private. | `false` (template: `true`) |
 | `s3-export.s3.prefix` | `s3-export-overrides.yaml` | Folder under the bucket. Must match `global.campaignDumpPrefix`. | `""` |
 | `s3-export.export.publicLinkBaseUrl` | `s3-export-overrides.yaml` | Base of `registration_url`. Empty uses `https://<global.publicHost>`. The run stops if neither is set. | `""` |

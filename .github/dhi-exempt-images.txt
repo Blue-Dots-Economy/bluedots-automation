@@ -28,7 +28,7 @@ kong/kubernetes-ingress-controller:3.5
 # Our own build (dockerfiles/postgres/), Bitnami base + portable pgvector —
 # see that Dockerfile's header for why Bitnami over a DHI postgres (AVX-512
 # SIGILL fix). Only rendered with postgresql.enabled=true + the env overlay.
-ghcr.io/blue-dots-economy/postgres-pgvector:sha-5d4f334
+ghcr.io/blue-dots-economy/postgres-pgvector:sha-803199d
 
 # postgresBootstrap Job: official upstream image, one-shot pre-install hook
 # that never serves traffic. Only rendered with postgresBootstrap.enabled=true

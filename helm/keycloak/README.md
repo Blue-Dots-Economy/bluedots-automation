@@ -75,8 +75,8 @@ A port-forward to Keycloak returns `403 HTTPS required`; this is expected, becau
 
 | Key | What it is | Default / example |
 |---|---|---|
-| `keycloak.smsProvider` | How the phone OTP is sent: `log` (sends nothing), `twilio`, `sns`, `msg91` or `http` (via notification-service, preferred). | `log`; template sets `msg91` |
-| `keycloak.otpEmailProvider` | Email OTP: `smtp` or `http`. Any other value stops the render. | `smtp` |
+| `keycloak.smsProvider` | How the phone OTP is sent: `log` (sends nothing), `twilio`, `sns`, `msg91` or `http` (via notification-service, preferred). | `log`; template sets `http` |
+| `keycloak.otpEmailProvider` | Email OTP: `smtp` or `http`. Any other value stops the render. | `smtp`; template sets `http` |
 | `keycloak.msg91TemplateId`, `.msg91OtpVarName` | MSG91 template. The id comes from `global.secrets.msg91.templateId` when set. | `""`, `""` |
 | `keycloak.smsHttp.url` | notification-service address. Empty uses `notificationRelease` in `notificationNamespace`. | `""` |
 | `keycloak.smsHttp.templateId`, `.otpVarName` | Template and variable sent to notification-service. | `login_otp`, `message` |

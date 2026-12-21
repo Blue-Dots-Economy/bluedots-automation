@@ -207,7 +207,7 @@ api:
     PHONE_COUNTRIES: *phone_countries       # see _phone_countries above; a bad entry stops the api
     MAP_PROVIDER: *map_provider             # see _map_provider above
     VERIFICATION_DID_HOST: *verification_did_host
-    VERIFICATION_DID_FETCH_BASE_URL: ""
+    VERIFICATION_DID_FETCH_BASE_URL: *sunbird_rc_url
   schemas:
     networks:
       - *network

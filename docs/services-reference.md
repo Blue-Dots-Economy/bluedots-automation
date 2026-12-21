@@ -110,7 +110,7 @@ Keys go in `secrets.yaml`. A Google API key accepts only one kind of application
 
 Set the same value in two places if you are not restricting a key yet. A cluster whose nodes sit in public subnets has no NAT gateway, so its outgoing IP changes when a node is replaced; restrict by referrer there.
 
-For Mappls, set `_map_provider: "mappls"` and fill `mappls.webKey` (browser key, with the signals and aggregator hosts whitelisted) and `mappls.cloudKey` (server key with geocoding coordinates enabled). Both are only rendered when the provider is `mappls`.
+For Mappls, set `_map_provider: "mappls"` and fill `mappls.webKey` (browser key, with the signals and aggregator hosts whitelisted) and `mappls.cloudKey` (server key with geocoding coordinates enabled). Both are only rendered when the provider is `mappls`. Signals gets the chosen provider's keys as `VITE_MAP_PROVIDER_API_KEY` and `MAP_PROVIDER_API_KEY`.
 
 ### New network or brand
 
