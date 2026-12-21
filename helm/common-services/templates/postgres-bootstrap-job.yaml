@@ -193,8 +193,6 @@ spec:
                 -- Only the columns platform-sync and s3-export read: the non-personal
                 -- account columns of users (exported as `user`), items, item_actions,
                 -- and organization (id, type) for the aggregator_onboarded scope.
-                -- The "user" grant serves job images older than the account cut-over;
-                -- signals-dpg#1044 drops that table and this grant with it.
                 DO $grant$
                 BEGIN
                   IF to_regclass('public.users') IS NULL OR to_regclass('public.organization') IS NULL THEN
@@ -203,10 +201,6 @@ spec:
                   IF to_regclass('public.users') IS NOT NULL THEN
                     EXECUTE 'GRANT SELECT (id, created_at, updated_at, domains, onboarded_by_org_id, '
                       || 'onboarded_via, onboarded_source_id, onboarded_at, onboarded_by_default, tags) ON users TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
-                  END IF;
-                  IF to_regclass('public."user"') IS NOT NULL THEN
-                    EXECUTE 'GRANT SELECT (id, created_at, updated_at, domains, onboarded_by_org_id, '
-                      || 'onboarded_via, onboarded_source_id, onboarded_at, onboarded_by_default, tags) ON "user" TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
                   END IF;
                   IF to_regclass('public.items') IS NOT NULL THEN
                     EXECUTE 'GRANT SELECT (item_network, item_domain, item_type, item_id, lifecycle_status, '
