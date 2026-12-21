@@ -45,6 +45,7 @@ Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh <cloud> [action]
   <cloud> plan|destroy            plan or destroy all pieces
   <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
   <cloud> backend|default_sc      only the state backend, or only the default StorageClass
+  aws shared_vpc [plan|apply|destroy]   the shared VPC instance: network, then the VPN host unless vpn.enabled is false
   aws grant_admin [<principal-arn>|--list|--dry-run]   give an IAM principal (default: you) cluster-admin on the EKS cluster
 Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')(also cluster=eks, database=rds, vpn=pritunl)
 Set AUTO_APPROVE=1 to skip apply/destroy prompts on a single piece.
@@ -132,6 +133,34 @@ aws_piece() {
     esac
 }
 
+# Refuses when the shared VPC holds subnets this instance did not create (joined clusters); destroying would cut their NAT first.
+aws_shared_vpc_check_empty() {
+    local name env region vpc foreign
+    name="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)"; env="$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)"
+    region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
+    vpc="$(aws ec2 describe-vpcs --region "$region" --filters "Name=tag:Name,Values=$name-$env-vpc" --query 'Vpcs[0].VpcId' --output text)" || return 1
+    [[ -n "$vpc" && "$vpc" != None ]] || return 0
+    foreign="$(aws ec2 describe-subnets --region "$region" --filters "Name=vpc-id,Values=$vpc" \
+        --query "Subnets[].[SubnetId, Tags[?Key=='BuildingBlock']|[0].Value]" --output text | awk -v n="$name" '$2 != n {print $1}')" || return 1
+    [[ -z "$foreign" ]] || { echo "ERROR: VPC $vpc still has subnets from other clusters; destroy those clusters first:" >&2; echo "$foreign" >&2; return 1; }
+}
+
+# Shared VPC instance: network, then pritunl (reverse on destroy); pritunl is skipped when vpn.enabled is false.
+aws_shared_vpc() {
+    local action="${1:-apply}" vpn=true
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" vpn.enabled)" != "false" ]] || vpn=false
+    [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
+    if [[ "$action" == destroy ]]; then
+        aws_env
+        aws_shared_vpc_check_empty
+        [[ "$vpn" == false ]] || aws_piece pritunl destroy
+        aws_piece network destroy
+    else
+        aws_piece network "$action"
+        [[ "$vpn" == false ]] || aws_piece pritunl "$action"
+    fi
+}
+
 # Makes $STORAGE_CLASS_TYPE the cluster default; creates it only when it is gp3, the one class defined here.
 aws_default_sc() {
     local sc="$STORAGE_CLASS_TYPE" other
@@ -162,7 +191,7 @@ case "$cloud" in
 esac
 
 case "${1:-}" in
-    backend|default_sc|grant_admin|-h|--help) ;;
+    backend|default_sc|grant_admin|shared_vpc|-h|--help) ;;
     *) need_secrets ;;
 esac
 case "${1:-}" in
@@ -171,6 +200,7 @@ case "${1:-}" in
     apply)       aws_all apply ;;
     backend)     aws_backend ;;
     default_sc)  aws_default_sc ;;
+    shared_vpc)  aws_shared_vpc "${2:-apply}" ;;
     grant_admin) shift; bash "$REPO_ROOT/infra/aws/scripts/grant-cluster-admin.sh" "$@" ;;
     -h|--help)   usage ;;
     *)           aws_piece "$1" "${2:-apply}" ;;

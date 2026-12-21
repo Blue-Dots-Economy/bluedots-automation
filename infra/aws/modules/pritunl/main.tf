@@ -209,7 +209,7 @@ EOF
   # Ignoring both means a plain apply only ever updates the SG/tags in place. To intentionally
   # move to a newer AMI, do it deliberately (fresh instance + re-run Pritunl setup).
   lifecycle {
-    ignore_changes = [associate_public_ip_address, ami]
+    ignore_changes = [associate_public_ip_address, ami, user_data]
   }
 }
 
