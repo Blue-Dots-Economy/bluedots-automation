@@ -179,9 +179,14 @@ spec:
                      AND to_regclass('public.aggregators') IS NOT NULL THEN
                     GRANT SELECT (id, display_name, status, rejected_at)
                       ON aggregator_orgs TO {{ $r.name }};
-                    GRANT SELECT (parent_org_id, signalstack_org_id, name, type,
-                                  status, created_at, actor_type)
+                    GRANT SELECT (id, parent_org_id, signalstack_org_id, name, type,
+                                  status, created_at, actor_type, org_slug)
                       ON aggregators TO {{ $r.name }};
+                    IF to_regclass('public.registration_links') IS NOT NULL THEN
+                      GRANT SELECT (id, aggregator_id, slug, domain, registration_mode, status,
+                                    context, expires_at, created_at, updated_at)
+                        ON registration_links TO {{ $r.name }};
+                    END IF;
                   ELSE
                     RAISE NOTICE 'aggregator tables not created yet; grants applied on a later upgrade';
                   END IF;
