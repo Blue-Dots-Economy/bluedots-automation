@@ -209,11 +209,19 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: render assertions (notification-service, keycloak)
+      # Runs every chart's render assertions: any helm/<chart>/tests/*_test.sh.
+      # A chart adds a test by adding the file; this list needs no edit.
+      - name: render assertions (every helm/*/tests/*_test.sh)
         run: |
           set -euo pipefail
-          bash helm/notification-service/tests/render_test.sh
-          bash helm/keycloak/tests/render_test.sh
+          shopt -s nullglob
+          tests=(helm/*/tests/*_test.sh)
+          [ "${#tests[@]}" -gt 0 ] || { echo "::error::no render tests found"; exit 1; }
+          for t in "${tests[@]}"; do
+            echo "::group::$t"
+            bash "$t"
+            echo "::endgroup::"
+          done
 
       # Renders the app charts once, shared by both drift checks below. Layers
       # the template env's own committed global-images.yaml/global-values.yaml
