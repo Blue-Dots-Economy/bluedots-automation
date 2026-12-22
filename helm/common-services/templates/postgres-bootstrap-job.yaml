@@ -120,13 +120,19 @@ spec:
                 {{- if .Values.postgresBootstrap.signalsExportRole.enabled }}
                 SELECT 'CREATE ROLE {{ .Values.postgresBootstrap.signalsExportRole.name }} LOGIN'
                   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{{ .Values.postgresBootstrap.signalsExportRole.name }}')\gexec
-                ALTER ROLE {{ .Values.postgresBootstrap.signalsExportRole.name }} WITH PASSWORD :'export_ro_pw';
+                -- Only when the secret has the key: an empty value would clear the
+                -- password of a role created by hand and break the export's login.
+                SELECT format('ALTER ROLE %I WITH PASSWORD %L', '{{ .Values.postgresBootstrap.signalsExportRole.name }}', :'export_ro_pw')
+                  WHERE :'export_ro_pw' <> ''\gexec
                 ALTER ROLE {{ .Values.postgresBootstrap.signalsExportRole.name }} SET default_transaction_read_only = on;
                 {{- end }}
                 {{- if .Values.postgresBootstrap.aggregatorExportRole.enabled }}
                 SELECT 'CREATE ROLE {{ .Values.postgresBootstrap.aggregatorExportRole.name }} LOGIN'
                   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{{ .Values.postgresBootstrap.aggregatorExportRole.name }}')\gexec
-                ALTER ROLE {{ .Values.postgresBootstrap.aggregatorExportRole.name }} WITH PASSWORD :'agg_export_ro_password';
+                -- Only when the secret has the key: an empty value would clear the
+                -- password of a role created by hand and break the export's login.
+                SELECT format('ALTER ROLE %I WITH PASSWORD %L', '{{ .Values.postgresBootstrap.aggregatorExportRole.name }}', :'agg_export_ro_password')
+                  WHERE :'agg_export_ro_password' <> ''\gexec
                 ALTER ROLE {{ .Values.postgresBootstrap.aggregatorExportRole.name }} SET default_transaction_read_only = on;
                 {{- end }}
                 -- On RDS the master is not a true superuser: to CREATE DATABASE owned
@@ -179,9 +185,14 @@ spec:
                      AND to_regclass('public.aggregators') IS NOT NULL THEN
                     GRANT SELECT (id, display_name, status, rejected_at)
                       ON aggregator_orgs TO {{ $r.name }};
-                    GRANT SELECT (parent_org_id, signalstack_org_id, name, type,
-                                  status, created_at, actor_type)
+                    GRANT SELECT (id, parent_org_id, signalstack_org_id, name, type,
+                                  status, created_at, actor_type, org_slug)
                       ON aggregators TO {{ $r.name }};
+                    IF to_regclass('public.registration_links') IS NOT NULL THEN
+                      GRANT SELECT (id, aggregator_id, slug, domain, registration_mode, status,
+                                    context, expires_at, created_at, updated_at)
+                        ON registration_links TO {{ $r.name }};
+                    END IF;
                   ELSE
                     RAISE NOTICE 'aggregator tables not created yet; grants applied on a later upgrade';
                   END IF;
