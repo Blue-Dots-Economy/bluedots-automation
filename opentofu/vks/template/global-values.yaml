@@ -105,6 +105,10 @@ global:
   campaignDumpInstanceId: *s3_export_instance_id
   campaignDumpPrefix: ""
 
+  # Network-admin campaigns (aggregator-dpg#1269); both empty = off.
+  campaignNetworkAggregatorId: ""
+  campaignNetworkAdminEmails: ""
+
   aggregatorNetwork:  *network
   aggregatorBrand:    *brand
   consentSupportEmail: *consent_support_email
