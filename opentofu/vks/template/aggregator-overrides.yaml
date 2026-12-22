@@ -1,0 +1,18 @@
+# aggregator release settings for this instance; install.sh passes this file right after global-values.yaml.
+
+# Gates the aggregator umbrella chart's own ClusterIssuer (templates/clusterissuer.yaml);
+# empty + cert-manager.enabled=false means it's never created (Istio/external
+# cert-manager owns certs here instead). Distinct from web.ingress below.
+ingress:
+  clusterIssuer: ""
+
+web:
+  ingress:
+    clusterIssuer: ""
+
+mail:
+  provider: smtp
+  smtp:
+    secure: false
+    starttls: true
+    auth: true

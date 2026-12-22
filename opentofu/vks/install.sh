@@ -49,6 +49,18 @@ GLOBAL_VALUES="${GLOBAL_VALUES:-$ENV_DIR/global-values.yaml}"
 # uses Pinnacle.
 PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$ENV_DIR/pinnacle-templates.yaml}"
 
+# Per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml, passed right
+# after global-values.yaml. Unlike deploy/deploy_services.sh's equivalent, a missing
+# override file is NOT an error here — existing environment directories predate this
+# split and still carry everything in one global-values.yaml, which must keep working.
+# campaign-manager isn't listed: it already has its own standalone CM_VALUES file
+# (hand-filled from helm/campaign-manager.yaml.example) instead of a global-values.yaml
+# split. VKS has no sunbird-rc release at all.
+for _rel in monitoring common-services keycloak notification-service signals search aggregator s3-export; do
+    _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
+    [[ -f "$ENV_DIR/$_rel-overrides.yaml" ]] && printf -v "$_var" '%s' "$ENV_DIR/$_rel-overrides.yaml"
+done
+
 # Git ref the network/consent config is fetched from at deploy time from the
 # unified schemas repo Blue-Dots-Economy/bluedots-schemas
 # (scripts/fetch-configs.sh). Default main; pin to a tag/SHA to avoid config/code skew.
@@ -142,9 +154,12 @@ AGGREGATOR_CONSENT_DIR="${AGGREGATOR_CONSENT_DIR-config}"
 # Namespaces.
 CS_NS="${CS_NS:-common-services}"
 SIGNALS_NS="${SIGNALS_NS:-signals}"
+NOTIF_NS="${NOTIF_NS:-bd-notifications}"
+SEARCH_NS="${SEARCH_NS:-bd-discover}"
 AGG_NS="${AGG_NS:-aggregator}"
 MON_NS="${MON_NS:-monitoring}"
 CM_NS="${CM_NS:-campaign-manager}"
+S3E_NS="${S3E_NS:-s3-export}"
 # Keycloak is a shared common service: its own RELEASE, but it lives in the
 # common-services NAMESPACE (deliberate exception to the dir==ns convention).
 KC_NS="${KC_NS:-$CS_NS}"
@@ -152,25 +167,34 @@ KC_NS="${KC_NS:-$CS_NS}"
 # Helm release names.
 CS_REL="${CS_REL:-common-services}"
 SIGNALS_REL="${SIGNALS_REL:-signals}"
+NOTIF_REL="${NOTIF_REL:-notification-service}"
+SEARCH_REL="${SEARCH_REL:-search}"
 AGG_REL="${AGG_REL:-aggregator}"
 MON_REL="${MON_REL:-monitoring}"
 KC_REL="${KC_REL:-keycloak}"
 CM_REL="${CM_REL:-campaign-manager}"
+S3E_REL="${S3E_REL:-s3-export}"
 
 # Chart directories.
 CS_DIR="$REPO_ROOT/helm/common-services"
 SIGNALS_DIR="$REPO_ROOT/helm/signals"
+NOTIF_DIR="$REPO_ROOT/helm/notification-service"
+SEARCH_DIR="$REPO_ROOT/helm/search"
 AGG_DIR="$REPO_ROOT/helm/aggregator"
 MON_DIR="$REPO_ROOT/helm/monitoring"
 KC_DIR="$REPO_ROOT/helm/keycloak"
 CM_DIR="$REPO_ROOT/helm/campaign-manager"
+S3E_DIR="$REPO_ROOT/helm/s3-export"
 
 # Hand-filled from helm/campaign-manager.yaml.example (git-ignored).
 CM_VALUES="${CM_VALUES:-$REPO_ROOT/helm/campaign-manager.yaml}"
 
 # Resource overrides (replica counts, HPA, PDB, container resources) — shared across environments.
-# Edit helm/global-resources.yaml to change settings across all environments.
-GLOBAL_RESOURCES="$REPO_ROOT/helm/global-resources.yaml"
+# Lives in the AWS path's template dir (develop's post-restructure layout moved it
+# there from helm/global-resources.yaml); VKS reuses the same committed defaults
+# rather than keeping a second copy. Edit deploy/template/global-resources.yaml to
+# change settings across every environment, VKS included.
+GLOBAL_RESOURCES="$REPO_ROOT/deploy/template/global-resources.yaml"
 
 # Image overrides (repository, tag, pullPolicy) — lives per-environment so each
 # deployment can pin its own image tags independently.
@@ -233,10 +257,12 @@ function apply_default_sc() {
 }
 
 # ═══ helm: namespaces + image-pull secret ═════════════════════════════════════
-# Create the 3 namespaces (common-services, signals, aggregator) if missing.
+# Create the 5 namespaces (common-services, notification-service, signals,
+# search, aggregator) if missing. campaign-manager and s3-export create their
+# own namespace separately — they're standalone, not part of deploy_all_services.
 function create_namespaces() {
-    echo -e "\nCreating namespaces: $CS_NS $SIGNALS_NS $AGG_NS"
-    for ns in "$CS_NS" "$SIGNALS_NS" "$AGG_NS"; do
+    echo -e "\nCreating namespaces: $CS_NS $NOTIF_NS $SIGNALS_NS $SEARCH_NS $AGG_NS"
+    for ns in "$CS_NS" "$NOTIF_NS" "$SIGNALS_NS" "$SEARCH_NS" "$AGG_NS"; do
         kubectl get ns "$ns" >/dev/null 2>&1 || kubectl create ns "$ns"
         # Some managed platforms bind a tenant's RBAC to namespaces carrying a
         # specific label, so an unlabelled namespace is created but unusable.
@@ -273,7 +299,7 @@ function create_image_pull_secret() {
         echo "ERROR: $SCRIPT_DIR/rotate-ghcr-pull.sh missing"
         exit 1
     }
-    bash "$SCRIPT_DIR/rotate-ghcr-pull.sh" "${GHCR_PAT:-}" "$CS_NS" "$SIGNALS_NS" "$AGG_NS"
+    bash "$SCRIPT_DIR/rotate-ghcr-pull.sh" "${GHCR_PAT:-}" "$CS_NS" "$NOTIF_NS" "$SIGNALS_NS" "$SEARCH_NS" "$AGG_NS"
 }
 
 # Write `ghcr-pull` into ONLY $PRIVATE_IMAGE_NAMESPACES. Deliberately ignores
@@ -356,7 +382,7 @@ function deploy_monitoring() {
     echo -e "\nDeploying monitoring"
     helm upgrade --install "$MON_REL" "$MON_DIR" \
         -n "$MON_NS" --create-namespace \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} \
         -f "$GLOBAL_SECRETS" \
         $IMAGE_PULL_HELM_ARGS \
         $sc_args \
@@ -392,7 +418,7 @@ function deploy_common_services() {
         -n "$CS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_COMMON_SERVICES:+-f "$OV_COMMON_SERVICES"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $IMAGE_PULL_HELM_ARGS \
@@ -496,7 +522,7 @@ function deploy_keycloak() {
         -n "$KC_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_KEYCLOAK:+-f "$OV_KEYCLOAK"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $IMAGE_PULL_HELM_ARGS \
@@ -504,8 +530,31 @@ function deploy_keycloak() {
         --wait --timeout 10m
 }
 
+# Must run AFTER deploy_keycloak (bearer auth against the shared realm) and
+# BEFORE deploy_signals (the signals-dpg CLAUDE.md strict deploy order).
+function deploy_notification_service() {
+    echo -e "\nDeploying notification-service"
+    fetch_signals_configs   # also fetches the ns-catalogue.json this chart seeds from
+    local pinnacle_args=""
+    [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
+    helm upgrade --install "$NOTIF_REL" "$NOTIF_DIR" \
+        -n "$NOTIF_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" \
+        -f "$GLOBAL_IMAGES" \
+        -f "$GLOBAL_VALUES" ${OV_NOTIFICATION_SERVICE:+-f "$OV_NOTIFICATION_SERVICE"} \
+        -f "$GLOBAL_CLOUD_VALUES" \
+        -f "$GLOBAL_SECRETS" \
+        $pinnacle_args \
+        $IMAGE_PULL_HELM_ARGS \
+        $EXTRA_HELM_ARGS \
+        --wait --timeout 10m
+}
+
 function deploy_signals() {
     echo -e "\nDeploying signals"
+    # Re-fetches even though deploy_notification_service (which runs first in
+    # deploy_all_services) already did — cheap/idempotent, and keeps `bash
+    # install.sh deploy_signals` alone working without that earlier step.
     fetch_signals_configs
     # Layered only when the file exists, so an environment that has never set
     # up Pinnacle event templates deploys exactly as before.
@@ -515,10 +564,25 @@ function deploy_signals() {
         -n "$SIGNALS_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $pinnacle_args \
+        $IMAGE_PULL_HELM_ARGS \
+        $EXTRA_HELM_ARGS \
+        --wait --timeout 10m
+}
+
+# After signals: the search worker needs the item_search table the signals migrate job creates.
+function deploy_search() {
+    echo -e "\nDeploying search"
+    helm upgrade --install "$SEARCH_REL" "$SEARCH_DIR" \
+        -n "$SEARCH_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" \
+        -f "$GLOBAL_IMAGES" \
+        -f "$GLOBAL_VALUES" ${OV_SEARCH:+-f "$OV_SEARCH"} \
+        -f "$GLOBAL_CLOUD_VALUES" \
+        -f "$GLOBAL_SECRETS" \
         $IMAGE_PULL_HELM_ARGS \
         $EXTRA_HELM_ARGS \
         --wait --timeout 10m
@@ -535,7 +599,7 @@ function deploy_aggregator() {
         -n "$AGG_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
         -f "$GLOBAL_IMAGES" \
-        -f "$GLOBAL_VALUES" \
+        -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} \
         -f "$GLOBAL_CLOUD_VALUES" \
         -f "$GLOBAL_SECRETS" \
         $IMAGE_PULL_HELM_ARGS \
@@ -605,19 +669,41 @@ function deploy_campaign_manager() {
         --wait --timeout 10m
 }
 
+# 2e) s3-export — standalone, like campaign-manager; not part of deploy_all_services.
+function deploy_s3_exporter() {
+    kubectl get ns "$S3E_NS" >/dev/null 2>&1 || kubectl create ns "$S3E_NS"
+    if ! kubectl -n "$S3E_NS" get secret ghcr-pull >/dev/null 2>&1; then
+        echo "WARNING: no ghcr-pull Secret in namespace $S3E_NS — private images will fail with ImagePullBackOff." >&2
+        echo "         PRIVATE_IMAGE_NAMESPACES=$S3E_NS GHCR_PAT=ghp_xxx bash install.sh create_private_image_pull_secret" >&2
+    fi
+
+    echo -e "\nDeploying s3-export"
+    helm upgrade --install "$S3E_REL" "$S3E_DIR" \
+        -n "$S3E_NS" --create-namespace \
+        -f "$GLOBAL_IMAGES" \
+        -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} \
+        -f "$GLOBAL_CLOUD_VALUES" \
+        -f "$GLOBAL_SECRETS" \
+        $IMAGE_PULL_HELM_ARGS \
+        $EXTRA_HELM_ARGS \
+        --wait --timeout 5m
+}
+
 # ═══ helm: deploy everything ══════════════════════════════════════════════════
 # 3) Full stack, in dependency order: namespaces+secrets → monitoring →
-#    common-services → keycloak → signals → aggregator.
+#    common-services → keycloak → notification-service → signals → search → aggregator.
 function deploy_all_services() {
     preflight
     create_namespaces_and_secrets
     deploy_monitoring
     deploy_common_services
     deploy_keycloak
+    deploy_notification_service
     deploy_signals
+    deploy_search
     deploy_aggregator
     fix_acme_issuer_uri
-    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, signals, aggregator"
+    echo -e "\n✔ all releases deployed: monitoring, common-services, keycloak, notification-service, signals, search, aggregator"
 }
 
 # cert-manager v1.20.2 bug (cert-manager/cert-manager#7846): the controller
@@ -724,11 +810,25 @@ function destroy_signals() {
     kubectl delete namespace "$SIGNALS_NS" --wait=true --timeout=120s || true
 }
 
+function destroy_search() {
+    echo -e "\nDestroying search"
+    helm uninstall "$SEARCH_REL" -n "$SEARCH_NS" || true
+    kubectl delete namespace "$SEARCH_NS" --wait=true --timeout=120s || true
+}
+
+function destroy_notification_service() {
+    echo -e "\nDestroying notification-service"
+    helm uninstall "$NOTIF_REL" -n "$NOTIF_NS" || true
+    kubectl delete namespace "$NOTIF_NS" --wait=true --timeout=120s || true
+}
+
 # ═══ helm: cleanup everything ═════════════════════════════════════════════════
-# 5) Tear down all 5 in reverse dependency order.
+# 5) Tear down all 7 in reverse dependency order.
 function cleanup_all_services() {
     destroy_aggregator
+    destroy_search
     destroy_signals
+    destroy_notification_service
     destroy_keycloak
     destroy_common_services
     destroy_monitoring
@@ -758,15 +858,22 @@ function preflight() {
     echo "config  : $GLOBAL_VALUES (user-edited non-secret config)"
 }
 
-# helm lint all 5 charts.
+# helm lint all 8 charts, same order as deploy_all_services.
 function lint() {
     helm lint "$MON_DIR"
     helm lint "$CS_DIR"
-    helm lint "$SIGNALS_DIR"
     # Keycloak guards its secrets the same way the aggregator does, AND requires a
     # realm name with no literal default (the realm is per-instance). Static
     # renders have neither, so supply both.
     helm lint "$KC_DIR" --set global.existingSecret=lint-only --set global.keycloakRealm=lint-only
+    # NOTE: `helm lint` never fails on a template's `fail` call (confirmed: exit 0
+    # either way, here and on the KC_DIR/AGG_DIR lints above/below) — these --set
+    # flags only quiet the noisy "Fail:"/"Missing required value:" log lines for a
+    # cleaner run, same as the existing KC_DIR/AGG_DIR ones. They do NOT make lint
+    # catch a missing required value; only `helm template`/`dry_run()` do that.
+    helm lint "$NOTIF_DIR" --set notification-service.config.EMAIL_FROM_ADDRESS=lint-only@example.com
+    helm lint "$SIGNALS_DIR"
+    helm lint "$SEARCH_DIR" --set global.network=lint-only
     # Realm content invariants — no localhost redirects, no test users, org_owner
     # present, all 7 clients, gate scoped to the portal. See scripts/assert-realm.sh.
     bash "$REPO_ROOT/scripts/assert-realm.sh"
@@ -778,6 +885,7 @@ function lint() {
     # point it at a placeholder existingSecret to skip the secret block — a real
     # deploy still validates its actual values from global-secrets.yaml.
     helm lint "$AGG_DIR" --set global.existingSecret=lint-only
+    helm lint "$S3E_DIR"
 }
 
 # helm --dry-run all 5 charts against the current cluster (renders + server-side checks,
@@ -790,15 +898,21 @@ function dry_run() {
     mon_sc_args="$(_monitoring_sc_args)"
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$MON_REL" "$MON_DIR" -n "$MON_NS" --create-namespace \
-        -f "$GLOBAL_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $mon_sc_args --dry-run
+        -f "$GLOBAL_VALUES" ${OV_MONITORING:+-f "$OV_MONITORING"} -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $mon_sc_args --dry-run
     helm upgrade --install "$CS_REL" "$CS_DIR" -n "$CS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_COMMON_SERVICES:+-f "$OV_COMMON_SERVICES"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$KC_REL" "$KC_DIR" -n "$KC_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_KEYCLOAK:+-f "$OV_KEYCLOAK"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+    helm upgrade --install "$NOTIF_REL" "$NOTIF_DIR" -n "$NOTIF_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_NOTIFICATION_SERVICE:+-f "$OV_NOTIFICATION_SERVICE"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+    helm upgrade --install "$SEARCH_REL" "$SEARCH_DIR" -n "$SEARCH_NS" --create-namespace \
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SEARCH:+-f "$OV_SEARCH"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
     helm upgrade --install "$AGG_REL" "$AGG_DIR" -n "$AGG_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_AGGREGATOR:+-f "$OV_AGGREGATOR"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+    helm upgrade --install "$S3E_REL" "$S3E_DIR" -n "$S3E_NS" --create-namespace \
+        -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_S3_EXPORT:+-f "$OV_S3_EXPORT"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
 }
 
 # helm --dry-run ONLY signals, with the same -f layering as deploy_signals.
@@ -816,7 +930,7 @@ function dry_run_signals() {
     local pinnacle_args=""
     [[ -f "$PINNACLE_TEMPLATES" ]] && pinnacle_args="-f $PINNACLE_TEMPLATES"
     helm upgrade --install "$SIGNALS_REL" "$SIGNALS_DIR" -n "$SIGNALS_NS" --create-namespace \
-        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
+        -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_SIGNALS:+-f "$OV_SIGNALS"} -f "$GLOBAL_CLOUD_VALUES" -f "$GLOBAL_SECRETS" $pinnacle_args $IMAGE_PULL_HELM_ARGS $EXTRA_HELM_ARGS --dry-run
 }
 
 # ─── dispatcher ──────────────────────────────────────────────────────────────

@@ -70,14 +70,30 @@ bash install.sh apply_istio_certificate    # after apply_istio_gateway, or the A
 
 ```bash
 bash install.sh deploy_keycloak
+bash install.sh deploy_notification_service
 bash install.sh deploy_signals
 bash get-signalstack-org-id.sh      # copy the id into global.signalstack.actingOrgId in global-values.yaml
+bash install.sh deploy_search
 bash install.sh deploy_aggregator
 ```
 
 `deploy_all_services` chains everything (including `monitoring`) — skip it
 if this environment doesn't use the monitoring chart and run the individual
-`deploy_*` functions above instead.
+`deploy_*` functions above instead. `deploy_campaign_manager` and
+`deploy_s3_exporter` are standalone (not part of either path); see
+`configuration-guide.md` for their own per-chart values files.
+
+## Per-release overrides
+
+`template/` ships a `<release>-overrides.yaml` for every release except
+`monitoring` and `campaign-manager`: `common-services`, `keycloak`,
+`notification-service`, `signals`, `search`, `aggregator`, `s3-export`.
+`install.sh` passes a release's override file right after `global-values.yaml`
+if it exists in the active environment, so it's optional — an environment
+that predates this split still deploys correctly with everything in one
+`global-values.yaml`. Put ingress settings, feature switches, in-cluster
+service hosts and subchart on/off toggles there; keep `global-values.yaml`
+itself to what's shared across releases or driven by the anchors at its top.
 
 ## Private images
 
