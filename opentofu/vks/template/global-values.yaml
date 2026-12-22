@@ -1,0 +1,398 @@
+# ── Signals / Aggregator hostnames ───────────────────────────────────────────
+_signals_public_hosts: &signals_public_hosts
+  - "signals-purpledots.example.domain.in"
+  - "seekers-purpledots.example.domain.in"
+  - "services-purpledots.example.domain.in"
+# "<host>=<network>/<domain>" pairs, separated by ";" — routes each host to its
+# domain for per-portal email links. Leave empty for a single-host release.
+_signals_host_bindings: &signals_host_bindings "seekers-purpledots.example.domain.in=purple_dot/seeker;services-purpledots.example.domain.in=purple_dot/provider"
+
+# "provider=<url>,seeker=<url>" — signals login page per domain. Leave EMPTY
+# until real per-domain login URLs exist; a placeholder makes the "Sign In"
+# chooser visible and pointing at nothing.
+_signals_ui_urls: &signals_ui_urls "provider=https://services-purpledots.example.domain.in/auth/login,seeker=https://seekers-purpledots.example.domain.in/auth/login"
+
+# Campaign Manager's OAuth callback. Leave EMPTY until a real one is known —
+# render-realm.sh's placeholder check only catches a genuinely empty value.
+_campaign_manager_redirect_uris: &campaign_manager_redirect_uris "https://aggregators-purpledots.example.domain.in/campaign-manager/callback"
+
+_aggregator_host: &aggregator_host "aggregators-purpledots.example.domain.in"
+# Keycloak's own hostname — the OIDC issuer. Empty = serve Keycloak at
+# <aggregator_host>/auth. Changing it invalidates every session.
+_auth_host: &auth_host "auth-purpledots.example.domain.in"
+
+_signals_served_domains: &signals_served_domains "purple_dot/seeker,purple_dot/provider"
+
+# One realm per instance, shared by both DPGs. Changing it on a live instance
+# invalidates every session.
+_keycloak_realm: &keycloak_realm "bluedots"
+
+_network: &network "purple_dot"
+_brand: &brand "alimco"
+
+# Shared by the s3-export CronJob (writes) and the aggregator dump API (reads).
+# Leave empty until the exporter is actually enabled.
+_s3_export_instance_id: &s3_export_instance_id "alimco"
+
+# UI college/institute autocomplete dataset: "ka" | "up" | "" (no list).
+_college_dataset: &college_dataset ""
+
+# ISO 3166-1 alpha-2 country code for location validation. "" = no restriction.
+_geo_country: &geo_country "IN"
+
+# ── SMTP ──────────────────────────────────────────────────────────────────────
+# ALIMCO uses ZeptoMail: the auth username and the From address are different
+# strings (unlike Gmail, where they're the same).
+_smtp_host:         &smtp_host         "smtp-zeptomail.mgovcloud.in"
+_smtp_port:         &smtp_port         587
+_smtp_user:         &smtp_user         "emailapikey"   # ZeptoMail's literal auth username, not an email address
+_smtp_from:         &smtp_from         "noreply@example.in"
+_smtp_from_display: &smtp_from_display "ALIMCO"
+_aggregator_admin_emails: &aggregator_admin_emails "admin1@example.in,admin2@example.in"
+support_email: &support_email "support@example.in"
+_consent_support_email: &consent_support_email "consent-support@example.in"
+
+# ── API / OTP rate limiting (Kong) ───────────────────────────────────────────
+_api_rate_limit_enabled: &api_rate_limit_enabled true
+_api_rate_limit_per_minute: &api_rate_limit_per_minute 600
+_otp_rate_limit_enabled:    &otp_rate_limit_enabled    true
+_signals_otp_per_minute:    &signals_otp_per_minute    5
+_aggregator_otp_per_minute: &aggregator_otp_per_minute 20
+
+
+global:
+  # Workaround only if TCL's firewall blocks hairpin NAT (a pod can't reach our
+  # own public IP and come back in) — verify first, remove if not needed.
+  hostAliases:
+    - ip: "UPDATE_THIS_VALUE"   # TCL's ingress gateway IP
+      hostnames:
+        - "auth-purpledots.example.domain.in"
+        - "signals-purpledots.example.domain.in"
+        - "seekers-purpledots.example.domain.in"
+        - "services-purpledots.example.domain.in"
+
+  # Campaign PII export retention, in days. Also sets the aggregator's
+  # EXPORT_URL_TTL_SECONDS (this × 86400) — keep in sync with the MinIO
+  # `ilm rule add --expire-days` value further down.
+  campaignExportExpiryDays: 1
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # Helm-consumed — passed straight through to the signals + aggregator charts.
+  # ══════════════════════════════════════════════════════════════════════════
+  publicHosts: *signals_public_hosts
+  orgHierarchyEnabled: true
+
+  publicHost: *aggregator_host
+
+  # Realm name is shared by keycloak, aggregator and signals — they must agree.
+  keycloakRealm: *keycloak_realm
+  keycloak:
+    namespace: common-services
+    serviceName: keycloak-keycloak
+    servicePort: 8080
+    internalUrl: ''
+    host: *auth_host
+    realm: *keycloak_realm
+    publicBaseUrl: ''   # leave empty to use https://<aggregator_host>/auth
+    internalBaseUrl: http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth
+
+  # Keycloak client ids allowed to use this cluster's tokens (aggregator api only).
+  keycloakAllowedAzp: "aggregator-portal,aggregator-api,aggregator-bff"
+  # Replaces the list above on /v1/campaign/* routes only.
+  campaignManagerAllowedAzp: "campaign-manager"
+
+  # Must match the s3-export block at the bottom of this file, or dump calls 404.
+  campaignDumpInstanceId: *s3_export_instance_id
+  campaignDumpPrefix: ""
+
+  aggregatorNetwork:  *network
+  aggregatorBrand:    *brand
+  consentSupportEmail: *consent_support_email
+  # Delivers aggregator.config.yaml from this repo instead of the image's own copy.
+  networkConfigDelivery: true
+  networkSource:
+    file: network.json
+    url: ''
+  # Comma-separated registration modes: form, voice. Leave commented out = all enabled.
+  # onboardingEnabled: form
+
+  # "domain=url" pairs — signals UI login page per network domain. Must be the
+  # UI login page itself, never a Keycloak authorization URL.
+  signalsUiUrls: *signals_ui_urls
+
+  signalstackBaseUrl: 'http://signals-api.signals.svc.cluster.local:2742'
+  signalstack:
+    # Get the real value with ./get-signalstack-org-id.sh after signals is deployed.
+    actingOrgId: "UPDATE_THIS_VALUE"
+  dataPlatform:
+    namespace:       common-services
+    postgresService: common-services-postgresql
+    redisService:    common-services-redis-master
+
+  apiRateLimit:
+    enabled:       *api_rate_limit_enabled
+    defaultMinute: *api_rate_limit_per_minute
+
+  otpRateLimit:
+    enabled:          *otp_rate_limit_enabled
+    signalsMinute:    *signals_otp_per_minute
+    aggregatorMinute: *aggregator_otp_per_minute
+
+# ─── keycloak release (helm/keycloak) ────────────────────────────────────────
+# NOTE: root `smtp:`/`postgres:` below belong to the UMBRELLA chart. The
+# `keycloak:` key further down is the SUBCHART — don't conflate the two.
+smtp:
+  SMTP_HOST: *smtp_host
+  SMTP_PORT: *smtp_port
+  SMTP_FROM: *smtp_from
+  SMTP_FROM_DISPLAY: *smtp_from_display
+  SMTP_SECURE: "false"
+  SMTP_STARTTLS: "true"
+  SMTP_AUTH: "true"
+
+# Postgres role Keycloak logs in as.
+postgres:
+  username: keycloak
+  database: keycloak
+
+# ── MinIO (common-services) ──────────────────────────────────────────────────
+# Enabled here: TCL provides no real S3. Root password comes from
+# global-secrets.yaml (credentials.minioRootPassword), not from here.
+minio:
+  enabled: true
+  # Must equal global.s3.bucket in global-cloud-values.yaml.
+  buckets:
+    - name: alimco-dev
+      policy: none
+      purge: false
+
+  # Least-privilege user the apps authenticate as, instead of root.
+  policies:
+    - name: alimco-app
+      statements:
+        - resources:
+            - 'arn:aws:s3:::alimco-dev/*'
+          actions:
+            - "s3:GetObject"
+            - "s3:PutObject"
+            - "s3:DeleteObject"
+            - "s3:AbortMultipartUpload"
+            - "s3:ListMultipartUploadParts"
+        - resources:
+            - 'arn:aws:s3:::alimco-dev'
+          actions:
+            - "s3:GetBucketLocation"
+            - "s3:ListBucket"
+            - "s3:ListBucketMultipartUploads"
+  # secretKey comes from the data-minio Secret (existingSecret), not from here.
+  users:
+    - accessKey: "UPDATE_THIS_VALUE"
+      existingSecret: data-minio
+      existingSecretKey: appSecretKey
+      policy: alimco-app
+
+  # Re-applies the campaign-export lifecycle rule on every upgrade (no
+  # Terraform-managed S3 lifecycle here). --expire-days must match
+  # global.campaignExportExpiryDays above.
+  customCommands:
+    - command: 'ilm rule ls myminio/alimco-dev >/dev/null 2>&1 && runCommand ilm rule remove --all --force myminio/alimco-dev || true'
+    - command: 'ilm rule add --expire-days 1 --prefix "campaign-exports/" myminio/alimco-dev'
+
+# ── Kong: undo the AWS-ELB coupling ──────────────────────────────────────────
+# Chart defaults target an AWS ELB; TCL has none, so proxy stays ClusterIP and
+# proxy_protocol must be off or every request silently fails to parse.
+kong:
+  image:
+    pullSecrets:
+      - ghcr-pull
+  env:
+    real_ip_header: "X-Forwarded-For"
+    # The cluster's pod CIDR (kubectl get nodes -o wide, or kube-proxy's clusterCIDR).
+    trusted_ips: "UPDATE_THIS_VALUE"
+  proxy:
+    type: ClusterIP
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-proxy-protocol: ""
+    http:
+      parameters: []
+    tls:
+      parameters:
+        - "http2"
+
+# ── Subcharts TCL already runs cluster-wide ──────────────────────────────────
+# Off because the platform already provides them — enabling would try to adopt
+# a cluster-singleton resource TCL's own release owns, and fail outright.
+cert-manager:
+  enabled: false
+metrics-server:
+  enabled: false
+
+# ── keycloak subchart ─────────────────────────────────────────────────────────
+keycloak:
+  # Campaign Manager's OAuth callback(s) — required, empty fails deploy_keycloak outright.
+  campaignManagerRedirectUris: *campaign_manager_redirect_uris
+
+  # OTP delivery: msg91 | twilio | log | http. ALIMCO uses http — Keycloak calls
+  # notification-service's /notify, HMAC-signed with secrets.smsHttpSecret.
+  smsProvider: http
+  smsHttp:
+    clientApps: "signals-ui=signals,aggregator-portal=aggregator,campaign-manager=aggregator"
+    signinNeedsPhoneVerifiedApps: "aggregator"
+
+  ingress:
+    tls:
+      enabled: false
+
+# =============================================================================
+# Aggregator chart config (non-sensitive)
+# =============================================================================
+ingress:
+  clusterIssuer: ""
+web:
+  ingress:
+    clusterIssuer: ""
+  collegeDataset: *college_dataset
+  geoCountry: *geo_country
+
+aggregator-api:
+  adminEmails: *aggregator_admin_emails
+  supportEmail: *support_email
+
+mail:
+  provider: smtp
+  smtp:
+    host: *smtp_host
+    port: *smtp_port
+    from: *smtp_from
+    fromDisplay: *smtp_from_display
+    secure: false
+    starttls: true
+    auth: true
+
+# =============================================================================
+# Signals chart config (non-sensitive)
+# Computed values (API_DOMAIN, ALLOWED_ORIGINS, NETWORK_CONFIG_LOCAL_FILE) live
+# in global-cloud-values.yaml instead.
+# =============================================================================
+api:
+  secrets:
+    create: true
+    existingSecret: dpg-api-secrets
+    notificationKeyId: "dpg-api-client"
+  config:
+    NOTIFICATION_SERVICE_ENDPOINT: "http://signals-notification-service:3000"
+    NOTIFICATION_FROM_EMAIL: *smtp_user
+    SERVED_DOMAINS: *signals_served_domains
+    INSTANCE_NAME: "ALIMCO"
+    # betterauth | keycloak only ("dual" was removed upstream).
+    AUTH_PROVIDER: "keycloak"
+    SELF_SIGNUP_MODE: "gated"       # gated = public self-signup OFF; allowed = on
+    LOGIN_CHANNELS: "email,phone"
+    PEER_AUTH_MODE: "permissive"
+    SUPPORT_EMAIL: *support_email
+    CONSENT_SUPPORT_EMAIL: *consent_support_email
+    PII_LOCATION_JITTER_MIN_METERS: "100"
+    PII_LOCATION_JITTER_MAX_METERS: "250"
+    GEOCODING_COUNTRY: *geo_country
+    MINOR_BULK_ACTIONS_ENABLED: "false"
+    # Workaround: ConfigMap-mounted brand folders aren't real directories, so the
+    # normal brand-scan path misses this file — read it directly instead.
+    SMS_MESSAGES_PATH: "/app/schemas/alimco/sms.properties"
+  postgres:
+    host: common-services-postgresql.common-services.svc.cluster.local
+  redis:
+    host: common-services-redis-master.common-services.svc.cluster.local
+  schemas:
+    networks:
+      - *network
+    consentNetwork: *network
+    consentBrand: *brand
+    consentSupportEmail: *consent_support_email
+
+# Kong-issued certs disabled: Istio terminates TLS upstream, Kong never serves TLS.
+ui:
+  ingress:
+    clusterIssuer: ""
+  apiUpstream: "http://signals-api:2742"
+  uiVariant: "signals"
+  runtimeConfig:
+    VITE_DEFAULT_VIEW_MODE: "map"
+    VITE_MAP_PROVIDER: "google-maps"
+    VITE_ACTION_POLL_INTERVAL_MS: "30000"
+    VITE_NETWORK_NAME: *network
+    VITE_BRAND_NAME: *brand
+    VITE_ANALYTICS_GA_ID: ""
+    VITE_MAP_DEFAULT_CENTER: ""
+    VITE_MAP_DEFAULT_ZOOM: "5"
+    VITE_PROFILE_FETCH_LIMIT: "1000"
+    VITE_ENABLED_LANGUAGES: "en,hi"
+    VITE_COLLEGE_DATASET: *college_dataset
+    VITE_GEO_COUNTRY: *geo_country
+    VITE_MAP_MARKER_CAP_CLUSTERED: 10000
+    VITE_MAP_MARKER_CAP_INDIVIDUAL: 500
+    VITE_FREETEXT_MATCH_SCORE_ENABLED: false
+  reference:
+    enabled: true
+  service:
+    port: 80
+    targetPort: 80
+  # TCL's VKS nodes don't allow unprivileged low-port binding by default — this
+  # sysctl lets nginx (uid 65532) bind :80 without running as root.
+  podSecurityContext:
+    sysctls:
+      - name: net.ipv4.ip_unprivileged_port_start
+        value: "0"
+
+search-embeddings:
+  embeddings:
+    port: 8080
+
+notification-service:
+  config:
+    SMTP_HOST: *smtp_host
+    SMTP_PORT: *smtp_port
+    SMTP_SECURE: "false"
+    SMTP_FROM: *smtp_from
+    SMS_PROVIDER: pinnacle
+    # Sign-in/sign-up OTP templates, one JSON row per app — set your own
+    # DLT-approved template ids + copy; these are not generic placeholders.
+    PINNACLE_TEMPLATE_SIGNALS_SIGNIN_OTP: "UPDATE_THIS_VALUE"
+    PINNACLE_TEMPLATE_SIGNALS_SIGNUP_OTP: "UPDATE_THIS_VALUE"
+    PINNACLE_TEMPLATE_AGGREGATOR_SIGNIN_OTP: "UPDATE_THIS_VALUE"
+    PINNACLE_TEMPLATE_AGGREGATOR_SIGNUP_OTP: "UPDATE_THIS_VALUE"
+  secrets:
+    create: true
+    existingSecret: ""
+  redis:
+    host: common-services-redis-master.common-services.svc.cluster.local
+  internalSecrets:
+    create: true
+    existingSecret: ""
+    fileName: internal-secrets.json
+    mountPath: /app/config
+
+search:
+  embedding:
+    baseUrl: "http://signals-search-embeddings:8080/v1"
+  postgres:
+    host: common-services-postgresql.common-services.svc.cluster.local
+    port: 5432
+  secrets:
+    create: true
+    existingSecret: dpg-search-secrets
+    data:
+      POSTGRES_USER: "dpg"
+      POSTGRES_DB: "dpg"
+      EMBEDDING_API_KEY: ""
+
+rdsRelay:
+  enabled: false
+
+s3-export:
+  enabled: true
+  networks:
+    - *network
+  instances:
+    - id: *s3_export_instance_id
+      network: *network
+      schedule: "0 0,12 * * *"

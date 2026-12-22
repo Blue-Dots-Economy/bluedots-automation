@@ -1,0 +1,33 @@
+# Let's Encrypt ACME ClusterIssuer.
+#
+# WHY WE CREATE OUR OWN: TCL's platform runs cert-manager cluster-wide, but
+# doesn't hand us a ready-made ClusterIssuer — we supply our own, using THEIR
+# cert-manager installation (our chart's cert-manager subchart stays disabled,
+# see global-values.yaml's `cert-manager: enabled: false`).
+#
+# HTTP-01, not DNS-01: we don't hold API credentials for the public DNS zone.
+# HTTP-01 needs Let's Encrypt to reach http://<host>/.well-known/acme-challenge/
+# from the public internet, which requires port 80 open end to end:
+#   LE -> TCL's public IP:80 -> NAT -> TCL's internal LB IP:80 -> Envoy
+#        -> our Gateway (port 80) -> VirtualService -> Kong -> solver Service
+# 03-gateway.yaml deliberately serves port 80 as plain HTTP rather than
+# redirecting to HTTPS — an Istio-level redirect would bounce the ACME
+# challenge and the certificate would never issue.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    # UPDATE THIS. Let's Encrypt sends expiry warnings here; a wrong address
+    # means a silent expiry in 90 days. Use a monitored team alias, not a person.
+    email: UPDATE_THIS_VALUE
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            # Kong is the ingress controller; the solver Ingress must carry this
+            # class or no controller claims it and the challenge 404s.
+            ingressClassName: kong

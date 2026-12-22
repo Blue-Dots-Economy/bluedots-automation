@@ -1,0 +1,44 @@
+# The signpost: every public hostname, both ports, goes to Kong.
+#
+# Istio's job ENDS here. Kong does all Host/path routing and plugins exactly
+# as it would on AWS — no chart changes needed for any of this. That is the
+# whole reason Kong is kept rather than rebuilding its plugin config as
+# EnvoyFilters.
+#
+# One VirtualService for all hosts: they all have the same next hop. Per-host
+# splitting only becomes useful if a host ever needs a different backend.
+#
+# `gateways` binds this to the Gateway by <namespace>/<name>. Omit it and the
+# VirtualService applies to mesh-internal (sidecar) traffic instead and
+# silently does nothing for external requests.
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: app-vs
+  # UPDATE THIS. Must match 02/03's namespace.
+  namespace: custom-istio
+spec:
+  hosts:
+    # UPDATE THESE — this environment's own public hostnames, same list as 03.
+    - auth-purpledots.example.domain.in
+    - aggregators-purpledots.example.domain.in
+    - signals-purpledots.example.domain.in
+    - seekers-purpledots.example.domain.in
+    - services-purpledots.example.domain.in
+    # Only if this environment turns on public pre-signed URLs — see 03/06/07.
+    - storage-purpledots.example.domain.in
+  gateways:
+    - app-gw          # same namespace, so the bare name resolves
+  http:
+    - route:
+        - destination:
+            # FQDN, because the VirtualService lives in custom-istio and Kong
+            # runs in common-services. A short name would resolve against the
+            # WRONG namespace and every request would 503.
+            host: common-services-kong-proxy.common-services.svc.cluster.local
+            port:
+              number: 80      # Kong's plain-HTTP port: Envoy already decrypted.
+                              # Envoy adds X-Forwarded-Proto: https, which Kong
+                              # honours because trusted_ips covers the pod CIDR,
+                              # so Kong does NOT re-redirect. Sending to 443 here
+                              # would mean double TLS for no benefit.
