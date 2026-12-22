@@ -660,13 +660,16 @@ ensure_acting_org_mapper() {
     return 0
   fi
 
+  # Matched by the mapper's own name, so the same helper adds the
+  # signals-api audience mapper too.
+  mapper_name=$(printf '%s' "$mapper_json" | jq -r '.name')
   existing=$(curl -fsS \
     "${KC_URL}/admin/realms/${REALM}/clients/${client_uuid}/protocol-mappers/models" \
     -H "Authorization: Bearer ${TOKEN}" \
-    | jq -r '[.[] | select(.name == "signals_acting_orgs")] | length')
+    | jq -r --arg n "$mapper_name" '[.[] | select(.name == $n)] | length')
 
   if [ "${existing:-0}" -gt 0 ]; then
-    echo "[kc-init] ${target_client}: signals_acting_orgs mapper already present — skip"
+    echo "[kc-init] ${target_client}: ${mapper_name} mapper already present — skip"
     return 0
   fi
 
@@ -677,7 +680,7 @@ ensure_acting_org_mapper() {
     --data "${mapper_json}")
 
   if [ "$http" = "201" ]; then
-    echo "[kc-init] ${target_client}: signals_acting_orgs mapper created"
+    echo "[kc-init] ${target_client}: ${mapper_name} mapper created"
   else
     echo "[kc-init] ${target_client}: mapper create FAILED: HTTP ${http}"
     cat /tmp/kc-mapper-resp.json || true
@@ -725,6 +728,38 @@ for svc in aggregator-dpg voice-dpg; do
     }
   }'
 done
+
+# aggregator-portal: aggregator-dpg forwards the coordinator's portal token to
+# Signals, which needs `signals-api` in `aud` and the coordinator's single org
+# in `signals_acting_orgs` (aggregator-dpg#1279). Same source attribute as
+# signals-ui above.
+ensure_acting_org_mapper aggregator-portal '{
+  "name": "signals-api-audience",
+  "protocol": "openid-connect",
+  "protocolMapper": "oidc-audience-mapper",
+  "consentRequired": false,
+  "config": {
+    "included.client.audience": "signals-api",
+    "id.token.claim": "false",
+    "access.token.claim": "true"
+  }
+}'
+ensure_acting_org_mapper aggregator-portal '{
+  "name": "signals_acting_orgs",
+  "protocol": "openid-connect",
+  "protocolMapper": "oidc-usermodel-attribute-mapper",
+  "consentRequired": false,
+  "config": {
+    "user.attribute": "signalstack_org_id",
+    "claim.name": "signals_acting_orgs",
+    "jsonType.label": "String",
+    "id.token.claim": "false",
+    "access.token.claim": "true",
+    "userinfo.token.claim": "false",
+    "multivalued": "false",
+    "aggregate.attrs": "false"
+  }
+}'
 
 echo "[kc-init] acting-org claim mappers ready."
 
