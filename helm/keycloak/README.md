@@ -112,3 +112,17 @@ All of these must be non-empty (the render fails on empty or `change-me`) unless
 | `notification.keycloakSecret` | Signing secret for `http` OTP. |
 
 Twilio (`secrets.twilioAccountSid`, `.twilioAuthToken`, `.twilioFromNumber`) and AWS keys for `sns` (`secrets.awsAccessKeyId`, `.awsSecretAccessKey`; leave empty under IRSA) are plain chart values, not read from `global.secrets`.
+
+### Kubernetes feature fields (`keycloak-overrides.yaml`)
+
+Fields that need a recent Kubernetes render only when the cluster is at the version shown. Set a value to its "off" form to remove the field.
+
+| Key | What it is | Default | Off |
+|---|---|---|---|
+| `keycloak.podSecurityContext.seccompProfile` | Pod seccomp profile, next to the pod's `fsGroup: 0`. | `{type: RuntimeDefault}` | `null` |
+| `keycloak.shutdown.preStopSleepSeconds` | preStop sleep on the keycloak container (1.34 and later). The Deployment uses `Recreate`, so a sleep only adds downtime. | `0` (no hook) | `0` |
+| `keycloak.shutdown.terminationGracePeriodSeconds` | Pod grace period, rendered only when the sleep is above `0`. | `40` | — |
+| `keycloak.resizePolicy` | In-place resize policy on the keycloak container (1.35 and later). Memory restarts the container, because the JVM heap is set at start. | CPU `NotRequired`, memory `RestartContainer` | `[]` |
+| `jobs.podReplacementPolicy` | On the realm init Job (1.34 and later): a new pod starts only after the old one has stopped. | `Failed` | `""` |
+
+A map value is turned off with `null`, not `{}`: Helm merges `{}` into the default and keeps it.

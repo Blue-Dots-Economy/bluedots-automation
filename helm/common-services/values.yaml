@@ -381,6 +381,29 @@ rdsRelay:
     resources:
       requests: { cpu: 10m, memory: 16Mi }
       limits:   { cpu: 250m, memory: 128Mi }
+  # preStop sleep on the socat container, rendered on Kubernetes 1.34 and later.
+  # 0 renders no hook and no terminationGracePeriodSeconds.
+  shutdown:
+    preStopSleepSeconds: 10
+    terminationGracePeriodSeconds: 40   # keep above preStopSleepSeconds
+  # In-place resize policy for the socat container, rendered on 1.35 and later.
+  # [] renders none.
+  resizePolicy:
+    - resourceName: cpu
+      restartPolicy: NotRequired
+    - resourceName: memory
+      restartPolicy: RestartContainer
+
+# Policies for the postgres-bootstrap and pg-ensure-extensions hook Jobs,
+# rendered on Kubernetes 1.34 and later.
+jobs:
+  # Failed: a replacement pod starts only after the old pod has fully stopped.
+  # "" renders none.
+  podReplacementPolicy: Failed
+  # Ignore rule on the DisruptionTarget condition, so an eviction does not use
+  # up backoffLimit. Rendered only while podReplacementPolicy is Failed.
+  podFailurePolicy:
+    enabled: true
 
 # Bootstrap Job — runs as a post-install/post-upgrade hook, connects to RDS as
 # the master (`postgres`) user and creates the per-tenant roles, databases and
@@ -648,3 +671,17 @@ clusterAutoscaler:
   resources:
     requests: { cpu: 100m, memory: 300Mi }
     limits: { cpu: 200m, memory: 500Mi }
+  # Pod seccomp profile. null renders none.
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  # 0: no preStop hook. The autoscaler serves no traffic.
+  shutdown:
+    preStopSleepSeconds: 0
+    terminationGracePeriodSeconds: 40
+  # In-place resize policy, rendered on 1.35 and later. [] renders none.
+  resizePolicy:
+    - resourceName: cpu
+      restartPolicy: NotRequired
+    - resourceName: memory
+      restartPolicy: RestartContainer

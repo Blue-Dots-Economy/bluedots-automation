@@ -214,6 +214,27 @@ containerSecurityContext:
     drop:
       - ALL
 
+# Pod seccomp profile, added next to the fsGroup set in the template.
+# null renders none.
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
+# 0: no preStop hook. The Deployment uses strategy Recreate, so the old pod
+# stops before the new one starts and a sleep only adds downtime.
+shutdown:
+  preStopSleepSeconds: 0
+  terminationGracePeriodSeconds: 40   # rendered only when the sleep is above 0
+
+# In-place resize policy for the keycloak container, rendered on Kubernetes
+# 1.35 and later. Memory restarts the container: the JVM heap is sized at start.
+# [] renders none.
+resizePolicy:
+  - resourceName: cpu
+    restartPolicy: NotRequired
+  - resourceName: memory
+    restartPolicy: RestartContainer
+
 # Empty: image.repository carries the full registry path; global.imageRegistry wins when set.
 imageRegistry: ''
 
