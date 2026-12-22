@@ -104,7 +104,9 @@ function yaml_scalar() {
 }
 
 # create_image_pull_secret [<user> <pat> <namespace> <secret-name>]; defaults: secrets.yaml login, every existing app namespace, _image_pull_secret from global-images.yaml.
+# Registry host in the generated dockerconfigjson is GHCR_SERVER (default ghcr.io) — override for a mirror registry (e.g. Harbor) whose images global-images.yaml already points at.
 function create_image_pull_secret() {
+    local registry="${GHCR_SERVER:-ghcr.io}"
     local secrets="" ns strict=$(( $# > 0 )) missing=()
     [[ ! -f "$GLOBAL_SECRETS" ]] || secrets=$(cat "$GLOBAL_SECRETS")
     local user="${1:-$(yaml_scalar ghcr_username <<<"$secrets")}"
@@ -148,7 +150,7 @@ metadata:
   name: $name
 type: kubernetes.io/dockerconfigjson
 data:
-  .dockerconfigjson: $(printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s","auth":"%s"}}}' "$ju" "$jp" "$(printf '%s:%s' "$user" "$pat" | base64 | tr -d '\n')" | base64 | tr -d '\n')
+  .dockerconfigjson: $(printf '{"auths":{"%s":{"username":"%s","password":"%s","auth":"%s"}}}' "$registry" "$ju" "$jp" "$(printf '%s:%s' "$user" "$pat" | base64 | tr -d '\n')" | base64 | tr -d '\n')
 EOF
     done
 }
@@ -528,6 +530,67 @@ function fix_acme_issuer_uri() {
     echo "✔ cleared poisoned cert chains; certificates will reissue (watch: kubectl get certificate -A)"
 }
 
+# ═══ cluster: optional helpers for a platform with no Terraform step ══════════
+# Neither function is part of deploy_all_services — call them by name. Needed
+# only on a cluster this repo doesn't provision itself (no `provision_infra.sh`
+# equivalent): one with its own StorageClass(es) and/or a shared ingress gateway
+# instead of a LoadBalancer Service per cluster.
+
+# STORAGE_CLASS_TYPE=<name> bash deploy_services.sh apply_default_sc
+# Marks an existing StorageClass default and demotes any other class already
+# marked default (two defaults is an error state the apiserver resolves
+# arbitrarily). Does not create the class — the platform must already have it.
+function apply_default_sc() {
+    local sc="${STORAGE_CLASS_TYPE:-}"
+    if [[ -z "$sc" ]]; then
+        echo "ERROR: STORAGE_CLASS_TYPE is not set." >&2
+        echo "       Run \`kubectl get sc\`, pick the platform's default-capable class, then:" >&2
+        echo "       STORAGE_CLASS_TYPE=<name> bash deploy_services.sh apply_default_sc" >&2
+        return 1
+    fi
+    kubectl get sc "$sc" >/dev/null 2>&1 || { echo "ERROR: StorageClass \"$sc\" (STORAGE_CLASS_TYPE) does not exist; kubectl get sc" >&2; return 1; }
+    echo -e "\nStorageClass \"$sc\" already exists -- marking it default (definition left untouched)"
+    kubectl patch storageclass "$sc" -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+    local other
+    for other in $(kubectl get sc -o jsonpath='{range .items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")]}{.metadata.name}{"\n"}{end}' 2>/dev/null); do
+        [[ "$other" == "$sc" ]] && continue
+        echo "Demoting previous default StorageClass \"$other\""
+        kubectl patch storageclass "$other" -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"false"}}}'
+    done
+}
+
+# Only when the cluster has no LoadBalancer Service for Kong — a shared
+# ingress gateway (e.g. an Istio/Envoy install the platform already runs)
+# instead. ISTIO_DIR (default: repo root istio/) holds plain kubectl manifests,
+# ONE shared copy hand-edited in place with the real hostnames/namespace/
+# workload-label for whichever environment is deploying right now — not
+# per-environment-copied like an instance folder.
+ISTIO_DIR="${ISTIO_DIR:-$REPO_ROOT/istio}"
+
+# Run FIRST, before apply_istio_certificate — and only after
+# deploy_common_services, since the VirtualService's destination is Kong's
+# Service. Nothing here depends on a certificate existing yet: the Gateway's
+# HTTPS listener just logs a warning until one does.
+function apply_istio_gateway() {
+    echo -e "\nApplying ClusterIssuer + Gateway + VirtualService"
+    kubectl apply -f "$ISTIO_DIR/01-clusterissuer.yaml"
+    kubectl apply -f "$ISTIO_DIR/03-gateway.yaml"
+    kubectl apply -f "$ISTIO_DIR/04-virtualservice.yaml"
+    # Only if this environment turns on public pre-signed URLs for self-hosted S3/MinIO.
+    [[ -f "$ISTIO_DIR/07-minio-s3-ingress.yaml" ]] && kubectl apply -f "$ISTIO_DIR/07-minio-s3-ingress.yaml"
+}
+
+# Run AFTER apply_istio_gateway. cert-manager's HTTP-01 solver has to
+# round-trip through the Gateway + VirtualService + Kong path applied above —
+# applying this first just leaves the challenge stuck `pending` indefinitely,
+# not erroring. See istio/02-certificate.yaml.
+function apply_istio_certificate() {
+    echo -e "\nApplying Certificate(s) — requires apply_istio_gateway + deploy_common_services already done"
+    kubectl apply -f "$ISTIO_DIR/02-certificate.yaml"
+    [[ -f "$ISTIO_DIR/06-storage-certificate.yaml" ]] && kubectl apply -f "$ISTIO_DIR/06-storage-certificate.yaml"
+    echo "Watch: kubectl get certificate -A"
+}
+
 # ═══ helm: destroy individual services ════════════════════════════════════════
 # 4) Uninstall each release and delete its namespace. Reverse of deploy order.
 
@@ -745,7 +808,7 @@ function invoke_functions() {
         fi
         declare -F "$func" >/dev/null && [[ "$func" != _* ]] || { echo "ERROR: unknown function '$func'" >&2; exit 2; }
         case "$func" in
-            deploy_*|destroy_*|cleanup_*|dry_run*|preflight|fix_acme_issuer_uri|create_namespaces*|create_image_pull_secret) _check_context ;;
+            deploy_*|destroy_*|cleanup_*|dry_run*|preflight|fix_acme_issuer_uri|create_namespaces*|create_image_pull_secret|apply_default_sc|apply_istio_gateway|apply_istio_certificate) _check_context ;;
         esac
         case "$func" in destroy_*|cleanup_*) _confirm_destructive "$func" ;; esac
         "$func" ${args[@]+"${args[@]}"}

@@ -3,7 +3,7 @@ web:
   ingress:
     enabled: true
     className: kong
-    clusterIssuer: letsencrypt-prod
+    clusterIssuer: letsencrypt-prod  # "" if TLS terminates upstream of Kong (e.g. a shared ingress gateway) — Kong never issues or serves a cert then
     annotations:
       konghq.com/read-timeout: "300000"
       konghq.com/write-timeout: "300000"

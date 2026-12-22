@@ -79,6 +79,15 @@ global:
   # Days campaign exports are kept: S3 lifecycle expiry for campaign-exports/ and the download link TTL (× 86400).
   campaignExportExpiryDays: 1
 
+  # Pod-level /etc/hosts entries — only if the platform's firewall blocks hairpin
+  # NAT (a pod can't reach its own public IP and come back in; verify first).
+  # Same list the aggregator web/api/worker and signals api subcharts read.
+  # hostAliases:
+  #   - ip: "<ingress gateway / LoadBalancer IP>"
+  #     hostnames:
+  #       - *aggregator_host
+  #       - "<each entry in _signals_public_hosts>"
+
   # ── Charts: read as .Values.global.* by the umbrella charts, not by terragrunt ──
   # One mailbox for notification-service, aggregator and keycloak; its password is in secrets.yaml.
   secrets:

@@ -5,6 +5,10 @@ global:
     region: ""          # region of the app bucket
     bucket: ""          # app bucket (bulk uploads, campaign exports)
     forcePathStyle: false
+    # Only for a self-hosted S3-compatible store (no real/managed S3 — see
+    # minio: in common-services-overrides.yaml); forcePathStyle must be true too.
+    # endpoint: "http://<minio-service>.<namespace>.svc.cluster.local:9000"
+    # publicEndpoint: "https://<public DNS to the store>"   # browser-reachable, for pre-signing only
   database:
     host: "common-services-postgresql.common-services.svc.cluster.local"  # campaign-manager DB; the managed Postgres host when used
   cloud:

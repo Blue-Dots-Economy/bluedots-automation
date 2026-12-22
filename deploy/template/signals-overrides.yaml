@@ -21,7 +21,7 @@ ui:
     enabled: true
     className: kong
     tlsSecret: signals-ui-tls
-    clusterIssuer: letsencrypt-prod
+    clusterIssuer: letsencrypt-prod  # "" if TLS terminates upstream of Kong (e.g. a shared ingress gateway) — Kong never issues or serves a cert then
   uiVariant: "signals"
   # Use when splitting a unified domain into per-participant domains.
   # blockedHosts:

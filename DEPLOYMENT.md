@@ -230,4 +230,4 @@ This uninstalls aggregator, search, signals, notification-service, keycloak, com
 
 ## Overridable variables
 
-Set before the script: `SECRETS_FILE`, `CLOUD_VALUES`, `GLOBAL_VALUES`, `GLOBAL_IMAGES`, `GLOBAL_RESOURCES`, `PINNACLE_TEMPLATES`, `EXTRA_HELM_ARGS`; namespaces `CS_NS`, `KC_NS`, `NOTIF_NS`, `SIGNALS_NS`, `SEARCH_NS`, `AGG_NS`, `MON_NS`, `CM_NS`, `S3E_NS`; release names `CS_REL`, `KC_REL`, `NOTIF_REL`, `SIGNALS_REL`, `SEARCH_REL`, `AGG_REL`, `MON_REL`, `CM_REL`, `S3E_REL`.
+Set before the script: `SECRETS_FILE`, `CLOUD_VALUES`, `GLOBAL_VALUES`, `GLOBAL_IMAGES`, `GLOBAL_RESOURCES`, `PINNACLE_TEMPLATES`, `EXTRA_HELM_ARGS`, `GHCR_SERVER` (registry host in the generated image pull secret; default `ghcr.io`, override for a mirror registry such as Harbor); namespaces `CS_NS`, `KC_NS`, `NOTIF_NS`, `SIGNALS_NS`, `SEARCH_NS`, `AGG_NS`, `MON_NS`, `CM_NS`, `S3E_NS`; release names `CS_REL`, `KC_REL`, `NOTIF_REL`, `SIGNALS_REL`, `SEARCH_REL`, `AGG_REL`, `MON_REL`, `CM_REL`, `S3E_REL`.
