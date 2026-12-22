@@ -9,9 +9,9 @@ Everything in this directory is copied to `/opt/keycloak/providers/` by
 |-----|---------|--------|
 | `keycloak-otp-1.4.0-SNAPSHOT.jar` | 1.4.0-SNAPSHOT | <https://github.com/Blue-Dots-Economy/keycloak-otp-authenticator> |
 
-`sha256:4104fb17d1ce3b2edf4bcb08419930d15704ee4e58bbd5697454d82e9b83cef8`
+`sha256:6e3f78ab6dd52f124afd0821b2586963cd2289d69bbad5d6a934a5341183b742`
 
-Built from `keycloak-otp-authenticator` `main` at `ba6b2db` (merge of PR #12).
+Built from `keycloak-otp-authenticator` `main` at `d0580a8` (merge of PR #9, the `/v1/notify` client: HMAC v2, `X-NS-Signature: v2=...`). The previous jar was built from `ba6b2db`, before that PR, and still signed the legacy way.
 
 > The hash identifies the **committed file**, not a target to reproduce: a jar
 > is a zip and carries build timestamps, so a fresh `mvn package` of the same
@@ -61,11 +61,9 @@ tag pin → chart values) per vendor. It also collapses the login-OTP template i
 which currently exists twice — `msg91TemplateId` here and
 `SMS_LOGIN_OTP_TEMPLATE_ID` in NS.
 
-The jar built from `main` after Plan F3 posts to **`/v1/notify`** with **HMAC
-v2**, which is what the chart's default `SMS_HTTP_URL` targets. (The
-`1.2.0-SNAPSHOT` jar committed here posts to the legacy `/notify` with HMAC v1;
-replace it before setting either transport to `http` — see "Bumping the
-version".)
+The jar committed here posts to **`/v1/notify`** with **HMAC v2**, which is what the
+chart's default `SMS_HTTP_URL` targets. It must be deployed before the legacy
+`/notify` route is removed from notification-service.
 
 Each request carries NS's HMAC v2 envelope: `X-NS-Key`, `X-NS-Timestamp`,
 `X-NS-Nonce` and `X-NS-Signature: v2=<hex>`, an HMAC-SHA256 over
