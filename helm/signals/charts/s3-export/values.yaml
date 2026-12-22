@@ -56,6 +56,10 @@ s3:
 export:
   # 'aggregator_onboarded' (default) or 'all' (explicit opt-in to everything).
   scope: aggregator_onboarded
+  # Base of the registration_links registration_url (the aggregator's public
+  # web URL). Empty => <global.publicProtocol|https>://<global.publicHost>, the
+  # same value the aggregator api uses. The export stops if it resolves empty.
+  publicLinkBaseUrl: ""
 
 # Shared DATABASE_URL (read-only role) for all instances — normally injected
 # from the generated global-secrets.yaml (output-file builds it from the

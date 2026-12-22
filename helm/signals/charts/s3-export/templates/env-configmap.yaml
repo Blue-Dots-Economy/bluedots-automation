@@ -11,6 +11,9 @@ data:
   INSTANCE_ID: {{ .id | quote }}
   EXPORT_NETWORK: {{ .network | quote }}
   EXPORT_SCOPE: {{ $.Values.export.scope | quote }}
+  {{- $global := $.Values.global | default dict }}
+  {{- $host := dig "publicHost" "" $global }}
+  PUBLIC_LINK_BASE_URL: {{ $.Values.export.publicLinkBaseUrl | default (ternary (printf "%s://%s" (dig "publicProtocol" "https" $global) $host) "" (ne $host "")) | quote }}
   EXPORT_MANIFEST_PATH: {{ printf "/etc/signals-export/%s.json" .network | quote }}
   S3_BUCKET: {{ $.Values.s3.bucket | quote }}
   S3_PREFIX: {{ $.Values.s3.prefix | quote }}
