@@ -239,6 +239,14 @@ global:
   # the same window or every dump call 404s.
   campaignDumpPrefix: ''
 
+  # ── Network-admin campaigns (aggregator-dpg#1269, api-only) ────────────────
+  # Both empty = off. campaignNetworkAggregatorId: an existing ACTIVE aggregator
+  # that network-admin jobs are filed under. campaignNetworkAdminEmails:
+  # comma-separated; each gets a Keycloak user with the `network_admin` realm
+  # role at boot. Create that realm role by hand first.
+  campaignNetworkAggregatorId: ''
+  campaignNetworkAdminEmails: ''
+
   # ── Raya voice provider (worker-only) ─────────────────────────────────────
   # Outbound leg of the campaign voice channel: the worker calls Raya's hosted
   # API to place calls. The API KEY is a real third-party credential and lives

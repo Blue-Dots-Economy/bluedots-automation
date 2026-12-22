@@ -78,6 +78,9 @@ data:
   # both keys are safe to render blank. See values.yaml global.campaignDump*.
   CAMPAIGN_DUMP_INSTANCE_ID: "{{ .Values.global.campaignDumpInstanceId }}"
   CAMPAIGN_DUMP_PREFIX: "{{ .Values.global.campaignDumpPrefix }}"
+  # Network-admin campaigns (aggregator-dpg#1269); both empty = off.
+  CAMPAIGN_NETWORK_AGGREGATOR_ID: "{{ .Values.global.campaignNetworkAggregatorId }}"
+  CAMPAIGN_NETWORK_ADMIN_EMAILS: "{{ .Values.global.campaignNetworkAdminEmails }}"
   # Comma-separated export tables served by /v1/campaign/dump:
   # global.campaignDumpFiles if set, else the api chart's campaignDumpFiles.
   CAMPAIGN_DUMP_FILES: "{{ .Values.global.campaignDumpFiles | default .Values.campaignDumpFiles }}"
