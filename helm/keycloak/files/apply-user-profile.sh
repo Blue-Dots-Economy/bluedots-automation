@@ -763,6 +763,24 @@ ensure_acting_org_mapper aggregator-portal '{
 
 echo "[kc-init] acting-org claim mappers ready."
 
+# ---------------------------------------------------------------------------
+# Offline sessions (aggregator-dpg#1278): a coordinator's offline token is
+# stored with a bulk job and refreshed by the worker. Bound how long such a
+# session lives, and keep refresh tokens unrotated so a stored token stays
+# usable. Realm import sets these on a fresh realm; this sets them on an
+# existing one. Only the four fields are sent.
+# ---------------------------------------------------------------------------
+OFFLINE_HTTP=$(curl -s -o /tmp/kc-offline-resp.json -w "%{http_code}" -X PUT \
+  "${KC_URL}/admin/realms/${REALM}" \
+  -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+  -d '{"offlineSessionIdleTimeout":259200,"offlineSessionMaxLifespanEnabled":true,"offlineSessionMaxLifespan":2592000,"revokeRefreshToken":false}')
+if [ "${OFFLINE_HTTP}" != "204" ]; then
+  echo "[kc-init] offline session limits PUT failed: HTTP ${OFFLINE_HTTP}"
+  cat /tmp/kc-offline-resp.json
+  exit 1
+fi
+echo "[kc-init] offline session limits set (idle 3d, max 30d)."
+
 # ────────────────────────────────────────────────────────────────────────────
 # 6) Per-client login theme
 #

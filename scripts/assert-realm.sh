@@ -317,6 +317,17 @@ else
   fail "aggregator-portal does not map signals_acting_orgs from signalstack_org_id"
 fi
 
+# ── A16. Offline sessions are bounded and refresh tokens are not rotated ─────
+# A coordinator's offline token is stored with a bulk job and refreshed by
+# the aggregator worker (aggregator-dpg#1278).
+if jq -e '.offlineSessionMaxLifespanEnabled == true and .offlineSessionMaxLifespan > 0
+          and .offlineSessionIdleTimeout > 0 and (.revokeRefreshToken // false) == false' \
+     "$REALM_FILE" >/dev/null 2>&1; then
+  pass "offline sessions are bounded; refresh tokens are not rotated"
+else
+  fail "offline session limits are not set (offlineSessionMaxLifespanEnabled, offlineSessionMaxLifespan, offlineSessionIdleTimeout, revokeRefreshToken=false)"
+fi
+
 echo
 if [ "$FAILED" -eq 0 ]; then
   echo "realm assertions: ALL PASSED"
