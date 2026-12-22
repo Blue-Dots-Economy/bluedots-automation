@@ -16,7 +16,7 @@ It is installed by `deploy_services.sh deploy_exchange_layer`, after `deploy_sea
 1. **Choose the exchange id**: `_exchange_id` in `global-values.yaml`. It is the front door's public hostname, the key path in OpenBao, and this exchange's identity in every registry. Create its DNS record, pointing at the Kong proxy load balancer (`kubectl -n common-services get svc common-services-kong-proxy`). Changing it later means new keys and new admits with every peer.
 2. **Secrets**: `bash generate_secrets.sh` fills `global.secrets.postgres.registryPassword` and `global.secrets.apiKeys.exchangeAdapter` (the adapter's signals-search key) in `secrets.yaml`. An instance whose `secrets.yaml` predates them: add both as `""` (copy from `deploy/template/secrets.yaml`) first.
 3. **common-services** with `_exchange_enabled` on creates the `registry` role and database (`postgresBootstrap.registryRole`) and the `rl-exchange` rate-limit tier.
-4. **signals, then search**: the signals api migrate Job provisions the `exchange-adapter` service user (fixed id `usr_exchange_adapter`) once `EXCHANGE_ADAPTER_API_KEY` is set, and the search release starts with `EXCHANGE_ENABLED`. It needs signals images that include migration `0021`.
+4. **signals, then search**: the signals api migrate Job provisions the `exchange-adapter` service account (fixed id `e0000000-0000-7000-8000-000000000001`) once `EXCHANGE_ADAPTER_API_KEY` is set, and the search release starts with `EXCHANGE_ENABLED`. It needs signals images that include migration `0021`.
 5. **OpenBao, by hand, once per cluster**, from `deploy/` with `INSTANCE_DIR` exported:
    ```bash
    bash deploy_services.sh deploy_external_secrets deploy_openbao

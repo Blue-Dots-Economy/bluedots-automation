@@ -241,12 +241,12 @@ ui:
     VITE_PHONE_COUNTRIES: *phone_countries
 
 # ── search release: exchange settings. With EXCHANGE_ENABLED on, search refuses to start until the signals migrate Job
-# has applied 0021 and provisioned usr_exchange_adapter, so it rides the same switch as the exchange release.
+# has applied 0021 and provisioned the exchange-adapter account, so it rides the same switch as the exchange release.
 search:
   config:
     EXCHANGE_ENABLED: *exchange_enabled
     EXCHANGE_ID: *exchange_id
-    EXCHANGE_ADAPTER_USER_ID: "usr_exchange_adapter"
+    EXCHANGE_ADAPTER_USER_ID: "e0000000-0000-7000-8000-000000000001"
     EXCHANGE_NETWORK_ID: *network
     DISCOVER_RESULT_ORDER: "merged"
 
