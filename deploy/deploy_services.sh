@@ -21,10 +21,18 @@ GLOBAL_VALUES="${GLOBAL_VALUES:-$INSTANCE_DIR/global-values.yaml}"
 PINNACLE_TEMPLATES="${PINNACLE_TEMPLATES:-$INSTANCE_DIR/pinnacle-templates.yaml}"
 # App configs (schemas, consent, email/SMS copy, college lists, aggregator config): the saved copy; settings are app_configs in global-values.yaml.
 APP_CONFIGS_DIR="$INSTANCE_DIR/app-configs"
-# Per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml, passed right after global-values.yaml; required when deploy/template has one.
+
+# Reads the anchor itself: global-values.yaml is the only place the switch lives.
+function _exchange_enabled() {
+    grep -Eq '^_exchange_enabled:[[:space:]]*&exchange_enabled[[:space:]]+true([[:space:]]|$)' "$GLOBAL_VALUES"
+}
+
+# Per-release settings: OV_<RELEASE> = <env>/<release>-overrides.yaml, passed right after global-values.yaml; required when deploy/template has one
+# (the exchange layer's three only while _exchange_enabled is true).
 for _rel in monitoring common-services keycloak notification-service signals search aggregator campaign-manager s3-export sunbird-rc external-secrets openbao exchange; do
     _var="OV_$(tr 'a-z-' 'A-Z_' <<<"$_rel")"; printf -v "$_var" '%s' ""
     if [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]]; then printf -v "$_var" '%s' "$INSTANCE_DIR/$_rel-overrides.yaml"
+    elif [[ "$_rel" =~ ^(external-secrets|openbao|exchange)$ ]] && ! _exchange_enabled; then :
     elif [[ -f "$REPO_ROOT/deploy/template/$_rel-overrides.yaml" ]]; then
         echo "ERROR: no $_rel-overrides.yaml in $INSTANCE_DIR; copy it from deploy/template" >&2; exit 1
     fi
@@ -496,10 +504,6 @@ function deploy_sunbird_rc() {
 # Deployed only when _exchange_enabled is true in global-values.yaml; the same switch makes common-services'
 # bootstrap Job create the registry's Postgres role + database, so deploy_common_services must have run with it on first.
 
-# Reads the anchor itself: global-values.yaml is the only place the switch lives.
-function _exchange_enabled() {
-    grep -Eq '^_exchange_enabled:[[:space:]]*&exchange_enabled[[:space:]]+true([[:space:]]|$)' "$GLOBAL_VALUES"
-}
 
 # External Secrets Operator + its CRDs. Before openbao: that release creates a
 # ClusterSecretStore, a kind whose CRD this one installs.
