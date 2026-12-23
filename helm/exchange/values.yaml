@@ -65,9 +65,9 @@ exchange-registry:
     user: registry
     sslMode: disable
     passwordSecret:
-      # Must match the umbrella's secret name (templates/secrets.yaml), or
-      # global.existingSecret when that is set.
-      name: exchange-secrets
+      # The umbrella's <release>-secrets Secret (templates/secrets.yaml), or
+      # global.existingSecret when that is set; rendered with tpl.
+      name: '{{ .Values.global.existingSecret | default (printf "%s-secrets" .Release.Name) }}'
       key: exchangeRegistryPostgresPassword
 
   # No Keycloak: the registry checks no token, and anything that can reach it

@@ -153,7 +153,7 @@ is rejected as unauthorised.
 - name: connectionInfo_password
   valueFrom:
     secretKeyRef:
-      name: {{ $db.passwordSecret.name }}
+      name: {{ tpl $db.passwordSecret.name . }}
       key: {{ $db.passwordSecret.key }}
 - name: authentication_enabled
   value: {{ .Values.authenticationEnabled | quote }}

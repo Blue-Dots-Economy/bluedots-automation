@@ -50,7 +50,7 @@ plugins:
   registry: &registry
     id: sunbirdRegistry
     config:
-      url: {{ .Values.registry.url }}
+      url: {{ tpl .Values.registry.url . }}
       cacheTTL: {{ .Values.registry.cacheTTL }}
   keyManager: &keyManager
     id: keymanager

@@ -54,10 +54,11 @@ MON_NS="${MON_NS:-monitoring}"
 CM_NS="${CM_NS:-campaign-manager}"
 S3E_NS="${S3E_NS:-s3-export}"
 SB_NS="${SB_NS:-sunbird-rc}"
-# Exchange layer (on only when _exchange_enabled is true in global-values.yaml).
-ESO_NS="${ESO_NS:-external-secrets}"
-BAO_NS="${BAO_NS:-openbao}"
-EX_NS="${EX_NS:-exchange}"
+# Exchange layer (on only when _exchange_enabled is true in global-values.yaml). Not overridable:
+# OpenBao's TLS certificate, its NetworkPolicy and the ClusterSecretStore name these namespaces.
+ESO_NS="external-secrets"
+BAO_NS="openbao"
+EX_NS="exchange"
 # Keycloak is a shared common service: its own RELEASE, but it lives in the
 # common-services NAMESPACE (deliberate exception to the dir==ns convention).
 KC_NS="${KC_NS:-$CS_NS}"
@@ -73,8 +74,9 @@ KC_REL="${KC_REL:-keycloak}"
 CM_REL="${CM_REL:-campaign-manager}"
 S3E_REL="${S3E_REL:-s3-export}"
 SB_REL="${SB_REL:-sunbird-rc}"
-ESO_REL="${ESO_REL:-external-secrets}"
-BAO_REL="${BAO_REL:-openbao}"
+# Pinned like their namespaces (the OpenBao Service and the External Secrets service account).
+ESO_REL="external-secrets"
+BAO_REL="openbao"
 EX_REL="${EX_REL:-exchange}"
 
 # Chart directories.

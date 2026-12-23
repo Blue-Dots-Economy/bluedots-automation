@@ -67,12 +67,12 @@ spec:
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.secrets.name }}
+                  name: {{ tpl .Values.secrets.name . }}
                   key: {{ .Values.secrets.redisPasswordKey }}
             - name: SIGNALS_SEARCH_API_KEY
               valueFrom:
                 secretKeyRef:
-                  name: {{ .Values.secrets.name }}
+                  name: {{ tpl .Values.secrets.name . }}
                   key: {{ .Values.secrets.signalsSearchApiKeyKey }}
           {{- include "common.probes" . | nindent 10 }}
           resources:

@@ -177,7 +177,7 @@ spec:
             - name: SIGNALS_SEARCH_API_KEY
               valueFrom:
                 secretKeyRef:
-                  name: {{ $adapter.secrets.name }}
+                  name: {{ tpl $adapter.secrets.name . }}
                   key: {{ $adapter.secrets.signalsSearchApiKeyKey }}
           resources:
             {{- required "exchange-frontdoor.toolbox.resources is required (global-resources.yaml)" $fd.toolbox.resources | toYaml | nindent 12 }}
