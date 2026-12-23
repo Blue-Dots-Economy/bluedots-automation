@@ -85,7 +85,7 @@ spec:
       {{- end }}
       containers:
         - name: nginx
-          image: {{ printf "%s/%s:%s" $fd.nginx.image.registry $fd.nginx.image.repository $fd.nginx.image.tag }}
+          image: {{ printf "%s/%s:%s" (required "exchange-frontdoor.nginx.image.registry is required (global-images.yaml)" $fd.nginx.image.registry) (required "exchange-frontdoor.nginx.image.repository is required (global-images.yaml)" $fd.nginx.image.repository) (required "exchange-frontdoor.nginx.image.tag is required (global-images.yaml)" $fd.nginx.image.tag) }}
           imagePullPolicy: {{ $fd.nginx.image.pullPolicy | default "IfNotPresent" }}
           securityContext:
             allowPrivilegeEscalation: false
@@ -122,7 +122,7 @@ spec:
               readOnly: true
         {{- if $fd.toolbox.enabled }}
         - name: toolbox
-          image: {{ printf "%s/%s:%s" $fd.toolbox.image.registry $fd.toolbox.image.repository $fd.toolbox.image.tag }}
+          image: {{ printf "%s/%s:%s" (required "exchange-frontdoor.toolbox.image.registry is required (global-images.yaml)" $fd.toolbox.image.registry) (required "exchange-frontdoor.toolbox.image.repository is required (global-images.yaml)" $fd.toolbox.image.repository) (required "exchange-frontdoor.toolbox.image.tag is required (global-images.yaml), or set exchange-frontdoor.toolbox.enabled=false" $fd.toolbox.image.tag) }}
           imagePullPolicy: {{ $fd.toolbox.image.pullPolicy | default "IfNotPresent" }}
           # The image's entrypoint is handshake.py; operators run it with exec.
           command: ["sleep", "infinity"]
