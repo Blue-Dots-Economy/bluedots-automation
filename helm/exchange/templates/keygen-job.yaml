@@ -13,6 +13,9 @@ openbao-ca come from deploy_services.sh configure_exchange_vault.
 {{- $kg := index .Values "exchange-keygen" -}}
 {{- $ex := .Values.global.exchange | default dict -}}
 {{- if $kg.enabled }}
+{{- if not $kg.resources }}
+{{- fail "exchange-keygen.resources is required (global-resources.yaml)" }}
+{{- end }}
 {{- if not $ex.exchangeId }}
 {{- fail "exchange: global.exchange.exchangeId is required -- set _exchange_id in global-values.yaml" }}
 {{- end }}
@@ -77,7 +80,7 @@ spec:
                   name: {{ $kg.credentialsSecret }}
                   key: VAULT_SECRET_ID
           resources:
-            {{- required "exchange-keygen.resources is required (global-resources.yaml)" $kg.resources | toYaml | nindent 12 }}
+            {{- toYaml $kg.resources | nindent 12 }}
           volumeMounts:
             - name: openbao-ca
               mountPath: /etc/openbao-ca

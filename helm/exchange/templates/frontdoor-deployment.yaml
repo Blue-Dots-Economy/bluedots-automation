@@ -12,6 +12,13 @@ The volume is ReadWriteOnce, so the pod is replaced (Recreate), never doubled.
 {{- $adapter := index .Values "exchange-adapter" -}}
 {{- $ex := .Values.global.exchange | default dict -}}
 {{- if $fd.enabled }}
+{{- /* required lets an empty map through, so these check for empty. */}}
+{{- if not $fd.nginx.resources }}
+{{- fail "exchange-frontdoor.nginx.resources is required (global-resources.yaml)" }}
+{{- end }}
+{{- if and (eq (toString $fd.toolbox.enabled) "true") (not $fd.toolbox.resources) }}
+{{- fail "exchange-frontdoor.toolbox.resources is required (global-resources.yaml)" }}
+{{- end }}
 {{- $id := include "frontdoor.exchangeId" . -}}
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -104,7 +111,7 @@ spec:
               port: http
             periodSeconds: 20
           resources:
-            {{- required "exchange-frontdoor.nginx.resources is required (global-resources.yaml)" $fd.nginx.resources | toYaml | nindent 12 }}
+            {{- toYaml $fd.nginx.resources | nindent 12 }}
           volumeMounts:
             - name: nginx-conf
               mountPath: /etc/nginx/conf.d/default.conf
@@ -181,7 +188,7 @@ spec:
                   name: {{ tpl $adapter.secrets.name . }}
                   key: {{ $adapter.secrets.signalsSearchApiKeyKey }}
           resources:
-            {{- required "exchange-frontdoor.toolbox.resources is required (global-resources.yaml)" $fd.toolbox.resources | toYaml | nindent 12 }}
+            {{- toYaml $fd.toolbox.resources | nindent 12 }}
           volumeMounts:
             - name: data
               mountPath: /srv/data
