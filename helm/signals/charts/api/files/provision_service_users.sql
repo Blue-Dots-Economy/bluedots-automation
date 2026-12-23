@@ -97,6 +97,11 @@ BEGIN
 
     _raw_key := current_setting(_svc.guc, true);
     IF (_raw_key IS NULL OR _raw_key = '') AND _svc.optional THEN
+      -- An emptied key revokes the one issued before.
+      UPDATE "apikey" SET enabled = false, updated_at = now()
+       WHERE enabled AND user_id IN (
+         SELECT m.user_id FROM "member" m JOIN "organization" o ON o.id = m.organization_id
+          WHERE o.slug = _svc.org_slug AND m.role = 'service');
       CONTINUE;
     END IF;
     IF _raw_key IS NULL OR _raw_key = '' THEN

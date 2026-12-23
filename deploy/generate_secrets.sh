@@ -72,8 +72,12 @@ else
     cp "$SECRETS" "$WORK/plain.yaml"
 fi
 
+# The exchange layer's two keys only while the exchange is on: the adapter key also creates a signals service user.
+exchange_on=false
+grep -Eq '^_exchange_enabled:[[:space:]]*&exchange_enabled[[:space:]]+true([[:space:]]|$)' "$INSTANCE_DIR/global-values.yaml" && exchange_on=true
 while read -r path fmt; do
     [[ -n "$path" ]] || continue
+    [[ "$exchange_on" == true || ! "$path" =~ ^global\.secrets\.(postgres\.registryPassword|apiKeys\.exchangeAdapter)$ ]] || continue
     v=$(generate "$fmt") && [[ -n "$v" ]] || { echo "ERROR: could not generate $path ($fmt)" >&2; exit 1; }
     printf '%s\t%s\n' "$path" "$v"
 done <<<"$GENERATED" > "$WORK/values.tsv"
@@ -105,10 +109,6 @@ awk -v filled="$WORK/filled" -v present="$WORK/present" '
 touch "$WORK/filled" "$WORK/present"
 
 missing=$(cut -f1 "$WORK/values.tsv" | grep -vxF -f "$WORK/present" || true)
-# The exchange layer's keys may be absent from an older secrets.yaml while the exchange is off.
-if ! grep -Eq '^_exchange_enabled:[[:space:]]*&exchange_enabled[[:space:]]+true([[:space:]]|$)' "$INSTANCE_DIR/global-values.yaml"; then
-    missing=$(grep -vxE 'global\.secrets\.(postgres\.registryPassword|apiKeys\.exchangeAdapter)' <<<"$missing" || true)
-fi
 
 sed 's/^/Generated: /' "$WORK/filled"
 

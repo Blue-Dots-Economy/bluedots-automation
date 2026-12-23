@@ -70,7 +70,9 @@ jobs:
           for f in deploy/*.sh scripts/*.sh; do bash -n "$f"; done
           bash scripts/assert-shell.sh
           # generate_secrets.sh must fill every generated key in the template (it exits 1 on a missing key), and a re-run must change nothing.
-          inst="$RUNNER_TEMP/instance"; mkdir -p "$inst"; cp deploy/template/global-values.yaml "$inst/"
+          # With the exchange on, since its two keys are generated only then.
+          inst="$RUNNER_TEMP/instance"; mkdir -p "$inst"
+          sed -E 's/^(_exchange_enabled:[[:space:]]*&exchange_enabled[[:space:]]+)false/\1true/' deploy/template/global-values.yaml > "$inst/global-values.yaml"
           INSTANCE_DIR="$inst" bash deploy/generate_secrets.sh >/dev/null
           python3 - "$inst/secrets.yaml" deploy/generate_secrets.sh <<'PY'
           import re, sys, yaml
