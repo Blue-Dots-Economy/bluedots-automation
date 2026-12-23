@@ -5,6 +5,9 @@
 #
 #   export BAO_TOKEN="$(./scripts/openbao/openbao-login.sh --env dev)"
 #
+# --role exchange-admin logs in as bluedots-<env>-exchange-admin instead (the
+# exchange AppRoles, for openbao-exchange-approles.sh).
+#
 # How: mints a 10-minute token for ServiceAccount openbao-operator and logs in
 # with it as role bluedots-<env>-operator (both created by openbao-configure.sh).
 # The OpenBao token lasts 15 minutes. Minting the ServiceAccount token needs
@@ -20,6 +23,7 @@ env=""
 namespace="openbao"
 pod="openbao-0"
 operator_sa="openbao-operator"
+role="operator"
 
 usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "openbao-login: $*" >&2; exit 1; }
@@ -31,6 +35,7 @@ while [[ $# -gt 0 ]]; do
     --namespace) need_value "$1" "${2:-}"; namespace="$2"; shift 2 ;;
     --pod) need_value "$1" "${2:-}"; pod="$2"; shift 2 ;;
     --operator-sa) need_value "$1" "${2:-}"; operator_sa="$2"; shift 2 ;;
+    --role) need_value "$1" "${2:-}"; role="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1 (try --help)" ;;
   esac
@@ -50,9 +55,9 @@ if ! jwt="$(kubectl -n "$namespace" create token "$operator_sa" --duration=10m 2
 fi
 
 if ! token="$(printf '%s' "$jwt" | kubectl -n "$namespace" exec -i "$pod" -c openbao -- \
-    bao write -field=token "auth/kubernetes/login" role="bluedots-${env}-operator" jwt=- 2>"$err")"; then
-  die "login as bluedots-${env}-operator failed -- has openbao-configure.sh run since
-  the operator role was added?
+    bao write -field=token "auth/kubernetes/login" role="bluedots-${env}-${role}" jwt=- 2>"$err")"; then
+  die "login as bluedots-${env}-${role} failed -- has openbao-configure.sh run since
+  that role was added?
   $(cat "$err")"
 fi
 [[ -n "$token" ]] || die "login returned no token"

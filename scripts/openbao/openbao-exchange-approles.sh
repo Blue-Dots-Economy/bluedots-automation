@@ -14,8 +14,8 @@
 # --bound-cidrs limits where the secret ids may log in from (the cluster's pod
 # CIDRs); without it they work from anywhere that reaches OpenBao.
 #
-# Needs a token that may write policies and auth roles (the root token from
-# init). Safe to re-run: policies and roles are rewritten, and a Secret that
+# Needs a token that may write the exchange-* policies and AppRoles: from
+# openbao-login.sh --role exchange-admin, or the root token. Safe to re-run: policies and roles are rewritten, and a Secret that
 # already exists for the same exchange id keeps its credentials unless
 # --rotate is given. A rotation revokes the secret id it replaces.
 #
@@ -53,7 +53,7 @@ _bao_exec() {
 bao() { printf '%s\n' "$BAO_TOKEN" | _bao_exec "$@"; }
 bao_in() { { printf '%s\n' "$BAO_TOKEN"; cat; } | _bao_exec "$@"; }
 
-adapter_role="${exchange_id%%.*}-adapter"
+adapter_role="exchange-adapter"
 keygen_role="exchange-keygen"
 toolbox_role="exchange-toolbox"
 cidr_args=()

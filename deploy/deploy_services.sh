@@ -645,7 +645,8 @@ function _exchange_id() {
 # signs OpenBao's certificate (ConfigMap openbao-ca, refreshed every run), and
 # the AppRole credentials the adapter, keygen and the toolbox log in with (Secrets
 # exchange-adapter-vault, exchange-keygen-vault and exchange-toolbox-vault). Creating the credentials
-# takes an admin token once -- BAO_TOKEN, or the root token in $OPENBAO_INIT_OUT;
+# takes a token once: BAO_TOKEN, else a short-lived exchange-admin login (openbao-login.sh),
+# else the root token in $OPENBAO_INIT_OUT for a store configured before that role existed;
 # after that a re-run finds them and needs none. Rotate with
 # scripts/openbao/openbao-exchange-approles.sh --rotate.
 function configure_exchange_vault() {
@@ -674,12 +675,16 @@ function configure_exchange_vault() {
     fi
     if [[ -n "${BAO_TOKEN:-}" ]]; then
         root="$BAO_TOKEN"
+    elif root="$("$OPENBAO_SCRIPTS/openbao-login.sh" --env "$OPENBAO_ENV" --role exchange-admin \
+                  --namespace "$BAO_NS" --pod "$OPENBAO_POD")" && [[ -n "$root" ]]; then
+        echo "✔ logged in to OpenBao as exchange-admin"
     elif [[ -f "$OPENBAO_INIT_OUT" ]]; then
         root="$(jq -r '.root_token // empty' "$OPENBAO_INIT_OUT")"
     fi
     if [[ -z "$root" ]]; then
         echo "ERROR: the exchange's AppRole credentials for $id do not exist yet, and creating them" >&2
-        echo "       takes OpenBao's root token, which is not here (no BAO_TOKEN, no $OPENBAO_INIT_OUT)." >&2
+        echo "       takes an exchange-admin login (openbao-configure.sh creates that role; the login above" >&2
+        echo "       failed) or OpenBao's root token, which is not here (no BAO_TOKEN, no $OPENBAO_INIT_OUT)." >&2
         if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
             echo "       Run it once by hand from a machine with cluster access:" >&2
         fi

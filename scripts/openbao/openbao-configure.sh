@@ -25,6 +25,10 @@
 #      in this namespace, which it creates. That is how people write secrets
 #      after init (scripts/openbao/openbao-login.sh), so the root token is left for
 #      break-glass only.
+#   8. Enables AppRole auth and writes policy exchange-admin (the exchange-*
+#      AppRoles and their policies, nothing else) and role
+#      bluedots-<env>-exchange-admin on the same ServiceAccount, so
+#      openbao-exchange-approles.sh needs no root token either.
 #
 # Needs kubectl pointed at the cluster, and jq.
 set -euo pipefail
@@ -189,6 +193,32 @@ bao write "auth/kubernetes/role/bluedots-${env}-operator" \
   token_policies="bluedots-${env}-write" \
   token_ttl=15m \
   token_max_ttl=15m >/dev/null
+
+# --- 8. exchange-admin role --------------------------------------------------
+# What openbao-exchange-approles.sh writes: the exchange-* AppRoles, their
+# secret ids and their policies. No secret data, no other auth method.
+if ! bao auth list -format=json | jq -e '."approle/"' >/dev/null; then
+  echo "==> enabling approle auth"
+  bao auth enable approle >/dev/null
+fi
+echo "==> writing policy exchange-admin and role bluedots-${env}-exchange-admin"
+bao_in policy write exchange-admin - <<EOF
+path "sys/auth" {
+  capabilities = ["read"]
+}
+path "sys/policies/acl/exchange-*" {
+  capabilities = ["create", "update", "read"]
+}
+path "auth/approle/role/exchange-*" {
+  capabilities = ["create", "update", "read"]
+}
+EOF
+bao write "auth/kubernetes/role/bluedots-${env}-exchange-admin" \
+  bound_service_account_names="$operator_sa" \
+  bound_service_account_namespaces="$namespace" \
+  token_policies=exchange-admin \
+  token_ttl=10m \
+  token_max_ttl=10m >/dev/null
 
 echo "done. For writes after this, use a short-lived operator token, not the root token:"
 echo "  export BAO_TOKEN=\"\$(./scripts/openbao/openbao-login.sh --env ${env})\""

@@ -22,10 +22,11 @@ It is installed by `deploy_services.sh deploy_exchange_layer`, after `deploy_sea
    bash deploy_services.sh deploy_external_secrets deploy_openbao
    ```
    This writes `~/openbao-<instance>-unseal.key` and `~/openbao-<instance>-init.json` (the root token), `<instance>` being the instance folder name. Keep both in the password manager.
-6. **AppRole credentials, once**, with the root token:
+6. **AppRole credentials, once**:
    ```bash
-   BAO_TOKEN=<root token> bash deploy_services.sh configure_exchange_vault
+   bash deploy_services.sh configure_exchange_vault
    ```
+   It logs in as `exchange-admin` (a 10-minute token that may only manage the exchange's AppRoles; created by `openbao-configure.sh`), so the root token is not needed. A store configured before that role existed takes `BAO_TOKEN=<root token>` once; once the credentials exist, revoke the root token (`bao token revoke -self` with it) and regenerate one from the recovery keys (`bao operator generate-root`) only for break-glass.
    This creates the Secrets `exchange-adapter-vault`, `exchange-keygen-vault` and `exchange-toolbox-vault` in the `exchange` namespace, each limited to this exchange's keyset: the adapter and the toolbox may read it, keygen may only create it. To limit where they may log in from, run `scripts/openbao/openbao-exchange-approles.sh --bound-cidrs <pod CIDRs>` instead. Later runs, CI included, find them and need no token.
 7. **Images**: `exchange-adapter` and `exchange-frontdoor.toolbox` tags in `global-images.yaml`. Both are published by exchange-adapter's tag-push CI. Set `imagePullSecret.private: true` on any that is private.
 8. **Overrides**: copy `external-secrets-overrides.yaml`, `openbao-overrides.yaml` and `exchange-overrides.yaml` from `deploy/template/` into the instance folder (`deploy_services.sh` stops without them).
@@ -57,7 +58,7 @@ curl -sS -X POST localhost:8081/crawl/sync -d '{"exchangeId":"<peer>"}'
 
 ## Rotation
 
-- **AppRole secret ids:** run `BAO_TOKEN=<root token> scripts/openbao/openbao-exchange-approles.sh --exchange-id <id> --rotate`, then `kubectl -n exchange rollout restart deploy/exchange-adapter deploy/exchange-frontdoor`. The old secret ids are revoked once the new ones are stored.
+- **AppRole secret ids:** run `BAO_TOKEN="$(scripts/openbao/openbao-login.sh --env <instance> --role exchange-admin)" scripts/openbao/openbao-exchange-approles.sh --exchange-id <id> --rotate`, then `kubectl -n exchange rollout restart deploy/exchange-adapter deploy/exchange-frontdoor`. The old secret ids are revoked once the new ones are stored.
 - **The adapter's signals-search key:** set `global.secrets.apiKeys.exchangeAdapter` to `""` in `secrets.yaml`, run `bash generate_secrets.sh`, then `deploy_signals` (which re-provisions the key) and `deploy_exchange`, which restarts the adapter and front door on the new key (`checksum/secret`). With `global.existingSecret`, the chart cannot see the Secret's contents: after changing it, `kubectl -n exchange rollout restart deploy/exchange-adapter deploy/exchange-frontdoor`.
 - **Signing keys:** keygen never overwrites a keyset. A new keyset means deleting it in OpenBao, re-registering, re-publishing and re-admitting with every peer. This is a planned change, not a routine one.
 
