@@ -26,7 +26,7 @@ It is installed by `deploy_services.sh deploy_exchange_layer`, after `deploy_sea
    ```bash
    BAO_TOKEN=<root token> bash deploy_services.sh configure_exchange_vault
    ```
-   This creates the Secrets `exchange-adapter-vault` and `exchange-keygen-vault` in the `exchange` namespace. Later runs, CI included, find them and need no token.
+   This creates the Secrets `exchange-adapter-vault`, `exchange-keygen-vault` and `exchange-toolbox-vault` in the `exchange` namespace, each limited to this exchange's keyset: the adapter and the toolbox may read it, keygen may only create it. To limit where they may log in from, run `scripts/openbao/openbao-exchange-approles.sh --bound-cidrs <pod CIDRs>` instead. Later runs, CI included, find them and need no token.
 7. **Images**: `exchange-adapter` and `exchange-frontdoor.toolbox` tags in `global-images.yaml`. Both are published by exchange-adapter's tag-push CI. Set `imagePullSecret.private: true` on any that is private.
 8. **Overrides**: copy `external-secrets-overrides.yaml`, `openbao-overrides.yaml` and `exchange-overrides.yaml` from `deploy/template/` into the instance folder (`deploy_services.sh` stops without them).
 

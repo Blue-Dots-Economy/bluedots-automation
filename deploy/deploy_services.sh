@@ -640,8 +640,8 @@ function _exchange_id() {
 
 # What the exchange release needs from OpenBao, in its namespace: the CA that
 # signs OpenBao's certificate (ConfigMap openbao-ca, refreshed every run), and
-# the AppRole credentials the adapter and keygen log in with (Secrets
-# exchange-adapter-vault and exchange-keygen-vault). Creating the credentials
+# the AppRole credentials the adapter, keygen and the toolbox log in with (Secrets
+# exchange-adapter-vault, exchange-keygen-vault and exchange-toolbox-vault). Creating the credentials
 # takes an admin token once -- BAO_TOKEN, or the root token in $OPENBAO_INIT_OUT;
 # after that a re-run finds them and needs none. Rotate with
 # scripts/openbao/openbao-exchange-approles.sh --rotate.
@@ -662,7 +662,7 @@ function configure_exchange_vault() {
     kubectl -n "$EX_NS" create configmap openbao-ca --from-literal=ca.crt="$ca" \
         --dry-run=client -o yaml | kubectl apply -f - >/dev/null
     echo "✔ OpenBao CA copied to $EX_NS/openbao-ca"
-    for s in exchange-adapter-vault exchange-keygen-vault; do
+    for s in exchange-adapter-vault exchange-keygen-vault exchange-toolbox-vault; do
         [[ "$(kubectl -n "$EX_NS" get secret "$s" -o jsonpath='{.metadata.annotations.bluedots/exchange-id}' 2>/dev/null || true)" == "$id" ]] || ok=false
     done
     if [[ "$ok" == true ]]; then

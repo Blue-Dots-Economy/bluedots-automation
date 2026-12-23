@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 #
-# AppRole logins for the exchange: one for the adapter (read its own keyset)
-# and one for exchange-keygen and the handshake toolbox (create keysets). The
-# role and secret ids go into Kubernetes Secrets in the exchange namespace,
-# which the adapter Deployment and the keygen Job read. R1.7 W5, after
+# AppRole logins for the exchange, each limited to this exchange's own keyset:
+# the adapter and the handshake toolbox read it, exchange-keygen may create it
+# (never overwrite it). The role and secret ids go into Kubernetes Secrets in
+# the exchange namespace, which the adapter, the front door's toolbox and the
+# keygen Job read. R1.7 W5, after
 # exchange-adapter deploy/exchange/vault/init.sh, without its dev-mode fixed
 # secret ids.
 #
 #   BAO_TOKEN=<admin token> ./scripts/openbao/openbao-exchange-approles.sh \
-#       --exchange-id exchange.example.org [--rotate]
+#       --exchange-id exchange.example.org [--rotate] [--bound-cidrs 10.0.0.0/16,...]
+#
+# --bound-cidrs limits where the secret ids may log in from (the cluster's pod
+# CIDRs); without it they work from anywhere that reaches OpenBao.
 #
 # Needs a token that may write policies and auth roles (the root token from
 # init). Safe to re-run: policies and roles are rewritten, and a Secret that
@@ -23,6 +27,7 @@ namespace="openbao"
 pod="openbao-0"
 exchange_ns="exchange"
 rotate=false
+bound_cidrs=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -31,6 +36,7 @@ while [[ $# -gt 0 ]]; do
     --pod) pod="$2"; shift 2 ;;
     --exchange-namespace) exchange_ns="$2"; shift 2 ;;
     --rotate) rotate=true; shift ;;
+    --bound-cidrs) bound_cidrs="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -49,6 +55,9 @@ bao_in() { { printf '%s\n' "$BAO_TOKEN"; cat; } | _bao_exec "$@"; }
 
 adapter_role="${exchange_id%%.*}-adapter"
 keygen_role="exchange-keygen"
+toolbox_role="exchange-toolbox"
+cidr_args=()
+[[ -z "$bound_cidrs" ]] || cidr_args=(secret_id_bound_cidrs="$bound_cidrs" token_bound_cidrs="$bound_cidrs")
 
 if ! bao auth list -format=json | jq -e '."approle/"' >/dev/null; then
   echo "==> enabling approle auth"
@@ -62,16 +71,26 @@ path "secret/data/keys/${exchange_id}" {
 }
 EOF
 bao write "auth/approle/role/$adapter_role" token_policies="$adapter_role" \
-  token_ttl=5m token_max_ttl=15m >/dev/null
+  token_ttl=5m token_max_ttl=15m ${cidr_args[@]+"${cidr_args[@]}"} >/dev/null
 
-echo "==> writing policy and role $keygen_role (create secret/data/keys/*)"
+# create without update: a keyset that exists cannot be overwritten.
+echo "==> writing policy and role $keygen_role (create secret/data/keys/$exchange_id)"
 bao_in policy write "$keygen_role" - <<EOF
-path "secret/data/keys/*" {
-  capabilities = ["create", "update", "read"]
+path "secret/data/keys/${exchange_id}" {
+  capabilities = ["create", "read"]
 }
 EOF
 bao write "auth/approle/role/$keygen_role" token_policies="$keygen_role" \
-  token_ttl=10m token_max_ttl=10m >/dev/null
+  token_ttl=10m token_max_ttl=10m ${cidr_args[@]+"${cidr_args[@]}"} >/dev/null
+
+echo "==> writing policy and role $toolbox_role (read secret/data/keys/$exchange_id)"
+bao_in policy write "$toolbox_role" - <<EOF
+path "secret/data/keys/${exchange_id}" {
+  capabilities = ["read"]
+}
+EOF
+bao write "auth/approle/role/$toolbox_role" token_policies="$toolbox_role" \
+  token_ttl=10m token_max_ttl=10m ${cidr_args[@]+"${cidr_args[@]}"} >/dev/null
 
 kubectl get ns "$exchange_ns" >/dev/null 2>&1 || kubectl create ns "$exchange_ns" >/dev/null
 
@@ -118,6 +137,7 @@ ensure_credentials() {
 echo "==> credentials in namespace $exchange_ns"
 ensure_credentials exchange-adapter-vault "$adapter_role"
 ensure_credentials exchange-keygen-vault "$keygen_role"
+ensure_credentials exchange-toolbox-vault "$toolbox_role"
 
 echo "done. Pods pick up rotated credentials on restart:"
 echo "  kubectl -n $exchange_ns rollout restart deploy/exchange-adapter deploy/exchange-frontdoor"

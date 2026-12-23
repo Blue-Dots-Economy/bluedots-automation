@@ -140,6 +140,8 @@ exchange-frontdoor:
     # /discover but no documents.
     enabled: true
     operatingProfile: BlueDots/v0.1
+    # Read-only AppRole on this exchange's keyset (scripts/openbao/openbao-exchange-approles.sh).
+    credentialsSecret: exchange-toolbox-vault
     image: {}
     resources: {}
   # Mapping files served at /mappings/<peerId>/<file>:

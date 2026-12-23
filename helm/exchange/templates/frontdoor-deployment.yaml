@@ -10,7 +10,6 @@ The volume is ReadWriteOnce, so the pod is replaced (Recreate), never doubled.
 */ -}}
 {{- $fd := index .Values "exchange-frontdoor" -}}
 {{- $adapter := index .Values "exchange-adapter" -}}
-{{- $kg := index .Values "exchange-keygen" -}}
 {{- $ex := .Values.global.exchange | default dict -}}
 {{- if $fd.enabled }}
 {{- $id := include "frontdoor.exchangeId" . -}}
@@ -157,12 +156,12 @@ spec:
             - name: VAULT_ROLE_ID
               valueFrom:
                 secretKeyRef:
-                  name: {{ $kg.credentialsSecret }}
+                  name: {{ $fd.toolbox.credentialsSecret }}
                   key: VAULT_ROLE_ID
             - name: VAULT_SECRET_ID
               valueFrom:
                 secretKeyRef:
-                  name: {{ $kg.credentialsSecret }}
+                  name: {{ $fd.toolbox.credentialsSecret }}
                   key: VAULT_SECRET_ID
             - name: SSL_CERT_FILE
               value: /bundle/ca.crt
