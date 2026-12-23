@@ -42,6 +42,10 @@ spec:
             - "--pooling"
             - {{ .Values.embeddings.pooling | quote }}
             {{- end }}
+            {{- if .Values.embeddings.tokenizationWorkers }}
+            - "--tokenization-workers"
+            - {{ .Values.embeddings.tokenizationWorkers | quote }}
+            {{- end }}
             - "--port"
             - {{ .Values.embeddings.port | quote }}
           ports:
@@ -51,6 +55,11 @@ spec:
             httpGet: { path: /health, port: embed }
             initialDelaySeconds: 20
             periodSeconds: 10
+            # CPU-throttling under load can delay even this lightweight check;
+            # the tight k8s defaults (1s/3 failures) flip readiness on a busy
+            # pod that never actually stopped serving requests.
+            timeoutSeconds: 5
+            failureThreshold: 5
           resources: {{- toYaml .Values.resources | nindent 12 }}
         {{- if .Values.reranker.enabled }}
         - name: tei-reranker
@@ -66,5 +75,7 @@ spec:
             httpGet: { path: /health, port: rerank }
             initialDelaySeconds: 20
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
           resources: {{- toYaml .Values.resources | nindent 12 }}
         {{- end }}
