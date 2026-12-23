@@ -560,13 +560,17 @@ function create_openbao_unseal_key() {
 }
 
 # Initialise + configure (scripts/openbao/openbao-configure.sh) unless it already
-# is: once the operator login works there is nothing to do and the root token is
-# not read. Initialised but no working login needs the root token, from BAO_TOKEN
-# or $OPENBAO_INIT_OUT.
+# is: initialised, unsealed and with the openbao-operator ServiceAccount that
+# configure creates. That check needs no token. Not configured yet needs the root
+# token, from BAO_TOKEN or $OPENBAO_INIT_OUT. A later change to openbao-configure.sh
+# reaches an existing store only by re-running it by hand with the root token
+# (BAO_TOKEN=<root token> scripts/openbao/openbao-configure.sh --env <instance> ...).
 function configure_openbao() {
-    local initialized="" i
+    local initialized="" sealed="" status="" i
     for i in $(seq 1 30); do
-        initialized="$(_bao_status | jq -r .initialized 2>/dev/null || true)"
+        status="$(_bao_status)"
+        initialized="$(jq -r .initialized <<<"$status" 2>/dev/null || true)"
+        sealed="$(jq -r .sealed <<<"$status" 2>/dev/null || true)"
         [[ "$initialized" == true || "$initialized" == false ]] && break
         sleep 2
     done
@@ -574,11 +578,15 @@ function configure_openbao() {
         echo "ERROR: could not reach OpenBao in $BAO_NS/$OPENBAO_POD" >&2
         exit 1
     fi
-    if [[ "$initialized" == true ]] &&
-       "$OPENBAO_SCRIPTS/openbao-login.sh" --env "$OPENBAO_ENV" \
-           --namespace "$BAO_NS" --pod "$OPENBAO_POD" >/dev/null 2>&1; then
-        echo "✔ OpenBao is initialised and configured"
+    if [[ "$initialized" == true && "$sealed" == false ]] &&
+       kubectl -n "$BAO_NS" get serviceaccount openbao-operator >/dev/null; then
+        echo "✔ OpenBao is initialised, unsealed and configured"
         return 0
+    fi
+    if [[ "$initialized" == true && "$sealed" != false ]]; then
+        echo "ERROR: OpenBao in $BAO_NS/$OPENBAO_POD is sealed (bao status: $status)." >&2
+        echo "       It unseals itself from the openbao-unseal-key Secret; check that Secret and the pod log." >&2
+        exit 1
     fi
     if [[ "$initialized" == false && "${GITHUB_ACTIONS:-}" == true ]]; then
         echo "ERROR: OpenBao is not initialised. Initialise it by hand from a machine with cluster" >&2
@@ -587,8 +595,9 @@ function configure_openbao() {
         exit 1
     fi
     if [[ "$initialized" == true && -z "${BAO_TOKEN:-}" && ! -f "$OPENBAO_INIT_OUT" ]]; then
-        echo "ERROR: OpenBao is initialised but the operator login fails, and there is no root" >&2
-        echo "       token to configure it with (no BAO_TOKEN, no $OPENBAO_INIT_OUT). With it:" >&2
+        echo "ERROR: OpenBao is initialised but not configured (no openbao-operator ServiceAccount in" >&2
+        echo "       $BAO_NS), and there is no root token to configure it with (no BAO_TOKEN, no" >&2
+        echo "       $OPENBAO_INIT_OUT). With it:" >&2
         echo "         BAO_TOKEN=... bash deploy_services.sh configure_openbao" >&2
         exit 1
     fi
