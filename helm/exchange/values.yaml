@@ -93,6 +93,36 @@ exchange-registry:
     # deleted (R1.1 K27); a soft delete keeps the unique index.
     hard_delete_enabled: "true"
 
+  # The image runs as root by default; as uid 1000 with a read-only root it
+  # needs these four paths writable (checked against sunbird-rc-core v2.1.0).
+  podSecurityContext:
+    enabled: true
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    enabled: true
+    readOnlyRootFilesystem: true
+  serviceAccount:
+    automountServiceAccountToken: false
+  extraVolumes:
+    - name: logs
+      emptyDir: {}
+    - name: tmp
+      emptyDir: {}
+    - name: audit-logs
+      emptyDir: {}
+    - name: metrics-log
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: logs
+      mountPath: /logs
+    - name: tmp
+      mountPath: /tmp
+    - name: audit-logs
+      mountPath: /audit_logs
+    - name: metrics-log
+      mountPath: /metrics_log
+
 # -----------------------------------------------------------------------------
 # Exchange adapter: receiver, caller, the sync job. Config from global.exchange.
 # -----------------------------------------------------------------------------
