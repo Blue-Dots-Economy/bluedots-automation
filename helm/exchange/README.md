@@ -58,7 +58,7 @@ curl -sS -X POST localhost:8081/crawl/sync -d '{"exchangeId":"<peer>"}'
 ## Rotation
 
 - **AppRole secret ids:** run `BAO_TOKEN=<root token> scripts/openbao/openbao-exchange-approles.sh --exchange-id <id> --rotate`, then `kubectl -n exchange rollout restart deploy/exchange-adapter deploy/exchange-frontdoor`. The old secret ids are revoked once the new ones are stored.
-- **The adapter's signals-search key:** set `global.secrets.apiKeys.exchangeAdapter` to `""` in `secrets.yaml`, run `bash generate_secrets.sh`, then `deploy_signals` (which re-provisions the key) and `deploy_exchange`.
+- **The adapter's signals-search key:** set `global.secrets.apiKeys.exchangeAdapter` to `""` in `secrets.yaml`, run `bash generate_secrets.sh`, then `deploy_signals` (which re-provisions the key) and `deploy_exchange`, which restarts the adapter and front door on the new key (`checksum/secret`). With `global.existingSecret`, the chart cannot see the Secret's contents: after changing it, `kubectl -n exchange rollout restart deploy/exchange-adapter deploy/exchange-frontdoor`.
 - **Signing keys:** keygen never overwrites a keyset. A new keyset means deleting it in OpenBao, re-registering, re-publishing and re-admitting with every peer. This is a planned change, not a routine one.
 
 ## Public surface

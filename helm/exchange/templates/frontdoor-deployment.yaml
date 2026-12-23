@@ -50,6 +50,7 @@ spec:
         {{- include "frontdoor.selectorLabels" . | nindent 8 }}
       annotations:
         checksum/config: {{ printf "%s%s" (include "frontdoor.nginxConf" .) (toJson ($fd.mappings | default dict)) | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
     spec:
       automountServiceAccountToken: false
       {{- include "exchange.imagePullSecrets" (list $fd.nginx.imagePullSecret (ternary $fd.toolbox.imagePullSecret dict (eq (toString $fd.toolbox.enabled) "true"))) | nindent 6 }}
