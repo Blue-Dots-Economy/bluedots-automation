@@ -44,12 +44,12 @@ data:
 {{/*
   Keys the Job reads: migrate.mjs needs the POSTGRES_* connection vars and
   SIGNALS_PII_KEY (it encrypts contact details when it copies old accounts); the
-  provision container additionally seeds the aggregator-dpg, signals-search and
-  raya-voice-bot service apikeys. Add to this list if the Job ever needs another
-  secret.
+  provision container additionally seeds the aggregator-dpg, signals-search,
+  raya-voice-bot and (when set) exchange-adapter service apikeys. Add to this
+  list if the Job ever needs another secret.
 */}}
 {{- $data := dict }}{{- $_ := include "dpg-api.secretData" (list . $data) }}
-{{- $needed := list "POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_DB" "SIGNALS_PII_KEY" "AGGREGATOR_DPG_API_KEY" "SIGNALS_SEARCH_API_KEY" "RAYA_VOICE_BOT_API_KEY" }}
+{{- $needed := list "POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_DB" "SIGNALS_PII_KEY" "AGGREGATOR_DPG_API_KEY" "SIGNALS_SEARCH_API_KEY" "RAYA_VOICE_BOT_API_KEY" "EXCHANGE_ADAPTER_API_KEY" }}
 apiVersion: v1
 kind: Secret
 metadata:

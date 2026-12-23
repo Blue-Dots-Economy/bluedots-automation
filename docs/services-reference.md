@@ -85,6 +85,7 @@ Point each hostname at the Kong load balancer once the services are deployed.
 | `global.campaignExportExpiryDays`, `global.campaignDumpPrefix` | Campaign export settings. |
 | `smtp`, `mail.smtp` | SMTP wiring from the anchors above. |
 | `api.config`, `ui.runtimeConfig`, `web` | Signals api, Signals UI and aggregator web settings fed from the anchors. |
+| `_exchange_enabled`, `_exchange_id`, `_exchange_name` | The exchange layer (`deploy_exchange_layer`, after search): on/off, the front door's public host (also this exchange's identity; fixed once peers admit it) and its display name. The switch also creates the registry database (common-services) and turns on the search release's `EXCHANGE_*` settings. First install: `helm/exchange/README.md`. |
 
 ### app_configs
 
@@ -135,6 +136,8 @@ Replica counts, HPA, PDB and container resources for every release. It is a per-
 
 Everything under `global.secrets`, plus Grafana's admin password and the `ghcr_*` login. Run `bash generate_secrets.sh` after copying the template: it fills every empty value with a random one and never replaces a value that is already set. Entries marked `UPDATE_THIS_VALUE` (SMTP, SMS vendor, map keys, Raya, Discord webhooks) are entered by hand; leave the ones for features you do not use. After a change, redeploy the releases that read it.
 
+`global.secrets.postgres.registryPassword` and `global.secrets.apiKeys.exchangeAdapter` serve the exchange layer. They are generated on every instance; an instance whose `secrets.yaml` predates them needs both added as `""` before `generate_secrets.sh` runs.
+
 ## Per-release settings
 
 Each release has `<release>-overrides.yaml` in the instance folder and a README that documents the chart's values.
@@ -151,6 +154,9 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | `campaign-manager` | `campaign-manager-overrides.yaml` | Master switch (off by default), ingress host, the two sync jobs | [helm/campaign-manager](../helm/campaign-manager/README.md) |
 | `s3-export` | `s3-export-overrides.yaml` | `s3-export.enabled` (off by default) | [helm/s3-export](../helm/s3-export/README.md) |
 | `sunbird-rc` | `sunbird-rc-overrides.yaml` | `vault.enabled` and `identity-service.enabled` (off by default) | [helm/sunbird-rc](../helm/sunbird-rc/README.md) |
+| `external-secrets` | `external-secrets-overrides.yaml` | Nothing instance-specific today (exchange layer only) | [helm/external-secrets](../helm/external-secrets/values.yaml) |
+| `openbao` | `openbao-overrides.yaml` | Data and audit volume sizes and StorageClass (exchange layer only) | [helm/openbao](../helm/openbao/values.yaml) |
+| `exchange` | `exchange-overrides.yaml` | Sync interval and page size (`global.exchange.crawler`), front door TLS, schema mappings served to peers | [helm/exchange](../helm/exchange/README.md) |
 
 `deploy_services.sh` stops with an error if the template has an overrides file for a release and the instance does not.
 

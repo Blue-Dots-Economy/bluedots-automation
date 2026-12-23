@@ -132,6 +132,49 @@ keycloak:
     tag: "sha-91414d7"
     pullPolicy: Always
 
+# Exchange layer (helm/exchange). registry + repository are separate keys: the ported charts join them. The adapter image also runs the exchange-keygen hook Job.
+exchange-registry:
+  image:
+    registry: ghcr.io
+    repository: sunbird-rc/sunbird-rc-core
+    tag: "v2.1.0"
+    pullPolicy: IfNotPresent
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
+
+exchange-adapter:
+  image:
+    registry: ghcr.io
+    repository: blue-dots-economy/exchange-adapter
+    # The tested release, pinned by digest so the tag cannot move.
+    tag: "v0.0.3-exchange-test@sha256:5edfc068dd289af214a520392384c763e18c3ab0141fa534bc51ffa7389995af"
+    pullPolicy: IfNotPresent
+  imagePullSecret:
+    private: false
+    name: *image_pull_secret
+
+# Front door: nginx (unprivileged, port 8080) and the handshake toolbox (exchange-adapter deploy/exchange/federation/Dockerfile).
+exchange-frontdoor:
+  nginx:
+    image:
+      registry: docker.io
+      repository: nginxinc/nginx-unprivileged
+      tag: "1.27-alpine"
+      pullPolicy: IfNotPresent
+    imagePullSecret:
+      private: false
+      name: *image_pull_secret
+  toolbox:
+    image:
+      registry: ghcr.io
+      repository: blue-dots-economy/exchange-toolbox
+      tag: "v0.0.3-exchange-test@sha256:fa23b94f994d86b9d9ed1c12ab7915b6ed853e500e2226a2e79f6873008584ff"
+      pullPolicy: IfNotPresent
+    imagePullSecret:
+      private: false
+      name: *image_pull_secret
+
 # ── Common services (platform) ───────────────────────────────────────────────
 
 postgresql:

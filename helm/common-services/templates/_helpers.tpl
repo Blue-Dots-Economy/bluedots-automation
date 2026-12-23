@@ -30,7 +30,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{/* credentials (list ctx out): .Values.credentials with global.secrets taking precedence. */}}
 {{- define "platform.credentials" -}}
 {{- $ctx := index . 0 -}}
-{{- $_ := include "platform.globalSecrets" (list (index . 1) $ctx.Values.credentials $ctx.Values.global (dict "postgresAdminPassword" "postgres.adminPassword" "aggregatorPassword" "postgres.aggregatorPassword" "dpgPassword" "postgres.signalsPassword" "aggregatorExportRoPassword" "postgres.aggregatorExportRoPassword" "campaignManagerSignalsRoPassword" "postgres.campaignManagerSignalsRoPassword" "keycloakPassword" "postgres.keycloakPassword" "notificationPassword" "postgres.notificationPassword" "redisPassword" "redis.password")) -}}
+{{- $_ := include "platform.globalSecrets" (list (index . 1) $ctx.Values.credentials $ctx.Values.global (dict "postgresAdminPassword" "postgres.adminPassword" "aggregatorPassword" "postgres.aggregatorPassword" "dpgPassword" "postgres.signalsPassword" "aggregatorExportRoPassword" "postgres.aggregatorExportRoPassword" "campaignManagerSignalsRoPassword" "postgres.campaignManagerSignalsRoPassword" "keycloakPassword" "postgres.keycloakPassword" "notificationPassword" "postgres.notificationPassword" "registryPassword" "postgres.registryPassword" "redisPassword" "redis.password")) -}}
 {{- end -}}
 
 {{/* postgresHost: global.cloud.postgres.host when set, else postgres.host. */}}

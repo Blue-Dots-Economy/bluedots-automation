@@ -1,0 +1,8 @@
+# openbao release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
+openbao:
+  server:
+    dataStorage:
+      size: 5Gi
+      storageClass: null         # cluster default
+    auditStorage:
+      size: 2Gi

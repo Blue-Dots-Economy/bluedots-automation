@@ -350,6 +350,9 @@ The signals migrate-job does **not** vendor a `schema.sql` in this repo. A `migr
 | `aggregator-dpg` | `AGGREGATOR_DPG_API_KEY` | aggregator → signals api |
 | `signals-search-client` | `SIGNALS_SEARCH_API_KEY` | signals api → signals-search `/v1/relevance` |
 | `raya-voice-bot` | `RAYA_VOICE_BOT_API_KEY` | raya voice bot → signals api |
+| `exchange-adapter` | `EXCHANGE_ADAPTER_API_KEY` | exchange adapter → search (fixed account id `e0000000-0000-7000-8000-000000000001`; `global.secrets.apiKeys.exchangeAdapter`) |
+
+**`exchange-adapter` is the one optional row.** It has no `:?missing` guard, and the SQL skips it while the key is empty, so a `secrets.yaml` without the key deploys signals unchanged. A new account gets the fixed uuid `e0000000-0000-7000-8000-000000000001`, because search needs it as `EXCHANGE_ADAPTER_USER_ID` before it starts; signals-dpg's caller guard looks it up by the org slug `exchange-adapter`.
 
 Adding another means touching **four** places or it fails in a confusing way:
 1. `charts/api/values.yaml` + umbrella `values.yaml` — declare the key under `secrets.data` (the api `secret.yaml` ranges over the whole map, so it's picked up automatically). To feed it from `secrets.yaml`, also map it in the api `dpg-api.secretData` helper to a `global.secrets.apiKeys.<name>` entry, and add that entry to `deploy/template/secrets.yaml` and the list in `deploy/generate_secrets.sh`.
@@ -532,6 +535,18 @@ The single shared Redis (`common-services/values.yaml`, `redis.commonConfigurati
 Each image in the instance's `global-images.yaml` carries `imagePullSecret: {private, name}`, with `name` from the `_image_pull_secret` anchor; every chart's `<chart>.imagePullSecrets` helper adds the Secret to the pod only when `private: true` (default `false`, anonymous pull). Postgres/Redis are Bitnami charts and keep their own `image.pullSecrets` list. `deploy_services.sh create_image_pull_secret [<user> <pat> <namespace> <secret-name>]` creates the Secret; with no arguments it reads `ghcr_username` / `ghcr_pat` from `secrets.yaml` and writes the `_image_pull_secret` name into every existing app namespace. **Never commit a PAT.**
 
 Some defaults used to point at a personal Docker Hub namespace (`vinodbbhorge/*`), which meant a fresh environment could deploy an artifact built outside the org; those are gone. That does not mean every rendered image lives under `ghcr.io/blue-dots-economy/*` — official upstream images with no DHI equivalent (`kong:3.9`, `postgres:16-alpine` in the signals migrate Job, `alpine:3.20` in keycloak's kc-init, `alpine/socat` in rds-relay) are legitimate and stay non-org. What CI actually enforces, across the charts it renders: every rendered image is either on the `dhi/*` GHCR mirror, one of our own app images (already built from a DHI base in their own repo's CI — a separate provenance chain this check doesn't police), or explicitly exempted with a reason in `.github/dhi-exempt-images.txt`.
+
+## Exchange layer (`helm/exchange`, `helm/openbao`, `helm/external-secrets`)
+
+Three releases deployed by `deploy_services.sh deploy_exchange_layer` after search, only when `_exchange_enabled` is true; `helm/exchange/README.md` has the first-install steps and operator commands. The traps:
+
+- **`_exchange_id` is the front door's public host *and* the key path *and* the identity peers admit.** No chart default; `configure_exchange_vault` refuses the template placeholder.
+- **OpenBao's first bring-up and the exchange's AppRole credentials both need the root token, once, by hand.** `deploy_services.sh` refuses both on a CI runner, where the unseal key, root token and recovery keys would be lost with the job. OpenBao's policy names use the instance folder name (`OPENBAO_ENV`), so renaming the folder needs `OPENBAO_ENV` set to the old name.
+- **The keygen Job is a pre-install/pre-upgrade hook**, the opposite of the keycloak deadlock above: `--wait` waits for the adapter before post hooks run.
+- **The adapter is one replica, Recreate, by design** (its sync job schedules in-process); the chart refuses another count.
+- **Everything reads OpenBao over TLS** with the CA copied into `exchange/openbao-ca` on every deploy. The toolbox's `SSL_CERT_FILE` is system roots *plus* that CA: Python trusts only that file once it is set, and peers use public certificates.
+- **External Secrets runs without its admission webhook and cert-controller** (`webhook.create`, `certController.create` and `crds.conversion.enabled` all false): the cert-controller needs cluster-wide write on Secrets and webhook configurations, and everything here is written as `v1beta1`, so no conversion is needed. Turning the webhook back on needs conversion back on too. **The controller is scoped to the `exchange` namespace** (`scopedNamespace`, `scopedRBAC`, cluster-store reconcilers off): its Secret and token rights are a Role there, not a ClusterRole, so the store is a `SecretStore` in `exchange` (helm/openbao values) and OpenBao's `external-secrets` role is bound to the `external-secrets` ServiceAccount in `exchange`. **OpenBao runs with a read-only root file system**; its start command copies the config into `/tmp`, so the `tmp` emptyDir must stay. The StatefulSet is `OnDelete`: an existing pod picks this up only when deleted.
+- **Only four paths are public**, on the exchange host: `/.well-known/`, `/schemas/`, `/mappings/`, `/discover` (308, because `/discover` is a POST). Don't expose the adapter's caller or `/crawl/`.
 
 ## Pod securityContexts + NetworkPolicies (#1.12)
 
