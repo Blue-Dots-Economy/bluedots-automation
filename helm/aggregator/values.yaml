@@ -148,6 +148,13 @@ global:
     endpoint: ""
     publicEndpoint: ""
 
+  # ── Network-admin campaigns (aggregator-dpg#1269, api-only) ────────────────
+  # Both empty = off. campaignNetworkAggregatorId: an existing ACTIVE aggregator
+  # that network-admin jobs are filed under. campaignNetworkAdminEmails:
+  # comma-separated; each gets a Keycloak user with the `network_admin` realm
+  # role at boot. Create that realm role by hand first.
+  campaignNetworkAggregatorId: ''
+  campaignNetworkAdminEmails: ''
   # If set, subcharts reference this Secret name instead of the umbrella's
   # templated `{release}-secrets`. The named Secret MUST exist before
   # `helm install` and carry every key listed under `secrets.*` below.
