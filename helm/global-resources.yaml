@@ -113,8 +113,13 @@ search-embeddings:
       cpu: "1"
       memory: 4Gi
     limits:
-      cpu: "2"
-      memory: 8Gi
+      cpu: "4"
+      memory: 16Gi
+
+  # Keep equal to resources.limits.cpu above — see the comment on the chart's
+  # own default in charts/search-embeddings/values.yaml.
+  embeddings:
+    tokenizationWorkers: 4
 
 
 # ── Aggregator ────────────────────────────────────────────────────────────────
