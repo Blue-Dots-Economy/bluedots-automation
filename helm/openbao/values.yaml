@@ -201,13 +201,19 @@ openbao-cluster-secret-store:
     namespace: openbao
   path: secret
   version: v2
-  # Only ExternalSecrets in these namespaces may read the store. The OpenBao
-  # policy cannot tell namespaces apart, so this is the boundary.
+  # A SecretStore in the exchange namespace, the only one External Secrets
+  # works in (scoped mode, helm/external-secrets values), so only
+  # ExternalSecrets there can read it.
+  kind: SecretStore
+  namespace: exchange
   allowedNamespaces:
     - exchange
   auth:
     mountPath: kubernetes
     role: external-secrets
+    # Created here; OpenBao's external-secrets role is bound to it
+    # (scripts/openbao/openbao-configure.sh --eso-namespace exchange).
     serviceAccount:
       name: external-secrets
-      namespace: external-secrets
+      namespace: exchange
+      create: true

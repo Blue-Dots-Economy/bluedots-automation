@@ -12,6 +12,9 @@
 # ============================================================================
 
 # Referenced by every ExternalSecret as secretStoreRef.name.
+# ClusterSecretStore, or SecretStore in `namespace` (for External Secrets in scoped mode).
+kind: ClusterSecretStore
+namespace: ""
 name: openbao
 
 # The OpenBao API, as the operator pod reaches it. The in-cluster Service the

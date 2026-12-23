@@ -15,8 +15,8 @@
 #   3. Enables Kubernetes auth, checking tokens against this cluster's API.
 #   4. Writes policy bluedots-<env>-read: read on secret/data/bluedots/<env>/* and nothing
 #      else.
-#   5. Creates role external-secrets, bound to the external-secrets
-#      ServiceAccount, with that policy.
+#   5. Creates role external-secrets, bound to the ServiceAccount the store
+#      logs in as (external-secrets in --eso-namespace), with that policy.
 #   6. Writes policy snapshot (read on sys/storage/raft/snapshot, nothing
 #      else) and role snapshot, bound to the chart's snapshot-agent
 #      ServiceAccount, for the backup CronJob.

@@ -508,9 +508,10 @@ function deploy_sunbird_rc() {
 
 
 # External Secrets Operator + its CRDs. Before openbao: that release creates a
-# ClusterSecretStore, a kind whose CRD this one installs.
+# SecretStore, a kind whose CRD this one installs. Scoped to $EX_NS, which must exist first.
 function deploy_external_secrets() {
     echo -e "\nDeploying external-secrets"
+    kubectl get ns "$EX_NS" >/dev/null 2>&1 || kubectl create ns "$EX_NS"
     helm upgrade --install "$ESO_REL" "$ESO_DIR" \
         -n "$ESO_NS" --create-namespace \
         -f "$GLOBAL_RESOURCES" \
@@ -594,7 +595,7 @@ function configure_openbao() {
     echo -e "\nConfiguring OpenBao (scripts/openbao/openbao-configure.sh)"
     "$OPENBAO_SCRIPTS/openbao-configure.sh" --env "$OPENBAO_ENV" \
         --namespace "$BAO_NS" --pod "$OPENBAO_POD" \
-        --eso-namespace "$ESO_NS" --init-out "$OPENBAO_INIT_OUT"
+        --eso-namespace "$EX_NS" --init-out "$OPENBAO_INIT_OUT"
     if [[ "$initialized" == false ]]; then
         echo "⚠ the root token and recovery keys are in $OPENBAO_INIT_OUT -- move that file"
         echo "  into the password manager and delete it."

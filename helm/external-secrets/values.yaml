@@ -35,3 +35,11 @@ external-secrets:
   crds:
     conversion:
       enabled: false
+  # The controller works in the exchange namespace only, with a Role there
+  # instead of cluster-wide Secret write and token minting. It then cannot read
+  # cluster-scoped stores, so the store is a SecretStore in that namespace
+  # (helm/openbao values).
+  scopedNamespace: exchange
+  scopedRBAC: true
+  processClusterStore: false
+  processClusterExternalSecret: false
