@@ -1,0 +1,12 @@
+dependencies:
+- name: common
+  repository: file://charts/common
+  version: 0.2.0
+- name: registry
+  repository: file://charts/registry
+  version: 0.6.1
+- name: adapter
+  repository: file://charts/adapter
+  version: 0.1.0
+digest: sha256:cd5a01d37560cb2cbb22e774185ace9640fd88a11ae8c73b8cc5521040f3df8f
+generated: "2026-12-23T16:13:08.402075+05:30"

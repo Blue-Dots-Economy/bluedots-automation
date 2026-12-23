@@ -134,6 +134,8 @@ exchange-adapter:
 exchange-keygen:
   enabled: true
   credentialsSecret: exchange-keygen-vault
+  # Whole Job, retries included.
+  activeDeadlineSeconds: 180
   resources: {}            # set in global-resources.yaml
 
 # -----------------------------------------------------------------------------
