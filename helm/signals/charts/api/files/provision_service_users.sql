@@ -78,6 +78,7 @@ DECLARE
   _org_id       text;
   _user_id      uuid;
   _existing_key text;
+  _key_enabled  boolean;
   _id_bytes     bytea;
   _actor        text := 'service:provision-service-users';
 BEGIN
@@ -94,6 +95,7 @@ BEGIN
     _org_id       := NULL;
     _user_id      := NULL;
     _existing_key := NULL;
+    _key_enabled  := NULL;
 
     _raw_key := current_setting(_svc.guc, true);
     IF (_raw_key IS NULL OR _raw_key = '') AND _svc.optional THEN
@@ -131,6 +133,12 @@ BEGIN
      WHERE organization_id = _org_id AND role = 'service'
      ORDER BY created_at, id
      LIMIT 1;
+    -- A fixed id is what another service is configured with (search's
+    -- EXCHANGE_ADAPTER_USER_ID): an account under any other id would break it silently.
+    IF _user_id IS NOT NULL AND _svc.fixed_user_id IS NOT NULL AND _user_id <> _svc.fixed_user_id THEN
+      RAISE EXCEPTION '% service account is % but must be % (search''s EXCHANGE_ADAPTER_USER_ID); fix the member row or the configured id',
+        _svc.org_slug, _user_id, _svc.fixed_user_id;
+    END IF;
     IF _user_id IS NULL THEN
       IF _svc.fixed_user_id IS NOT NULL THEN
         _user_id := _svc.fixed_user_id;
@@ -143,16 +151,19 @@ BEGIN
         _user_id  := encode(_id_bytes, 'hex')::uuid;
       END IF;
 
+      -- A fixed id may already have its users row from an earlier, partial run.
       INSERT INTO "users" (id, account_type, created_by, updated_by)
-      VALUES (_user_id, 'service', _actor, _actor);
+      VALUES (_user_id, 'service', _actor, _actor)
+      ON CONFLICT (id) DO NOTHING;
       INSERT INTO "user_identities" (provider, subject, user_id, created_by)
-      VALUES ('keycloak', _user_id::text, _user_id, _actor);
+      VALUES ('keycloak', _user_id::text, _user_id, _actor)
+      ON CONFLICT DO NOTHING;
       INSERT INTO "member" (id, user_id, organization_id, role, created_at)
       VALUES ('mem_' || gen_random_uuid(), _user_id, _org_id, 'service', now());
     END IF;
 
     -- 3. apikey (one per service account). Rotation = hash differs → UPDATE in place.
-    SELECT key INTO _existing_key FROM "apikey" WHERE user_id = _user_id LIMIT 1;
+    SELECT key, enabled INTO _existing_key, _key_enabled FROM "apikey" WHERE user_id = _user_id LIMIT 1;
     IF _existing_key IS NULL THEN
       INSERT INTO "apikey" (
         id, config_id, name, start, reference_id, prefix, key, user_id,
@@ -172,7 +183,7 @@ BEGIN
         now(),
         now()
       );
-    ELSIF _existing_key <> _hashed THEN
+    ELSIF _existing_key <> _hashed OR NOT _key_enabled THEN
       UPDATE "apikey"
          SET key = _hashed,
              start = substring(_raw_key from 1 for 6),
