@@ -63,7 +63,7 @@ curl -sS -X POST localhost:8081/crawl/sync -d '{"exchangeId":"<peer>"}'
 
 ## Public surface
 
-Only `https://<exchange id>/.well-known/*`, `/schemas/*`, `/mappings/*` and `/discover` (Kong, force-SSL with 308, HSTS, `rl-exchange` at 600/min). The adapter's `/exchange/v1/caller/` and `/crawl/`, the registry and OpenBao are cluster-only. Mapping files are values: `exchange-frontdoor.mappings.<peerId>.<file>`, set in the instance's `exchange-overrides.yaml`.
+Only `https://<exchange id>/.well-known/*`, `/schemas/*`, `/mappings/*` and `/discover` (Kong, force-SSL with 308, HSTS, `rl-exchange` at 600/min). The adapter's `/exchange/v1/caller/` and `/crawl/`, the registry and OpenBao are cluster-only. Inside the cluster, NetworkPolicies (`networkPolicy.enabled`, on by default) let only the adapter and the front door reach the registry, and only the front door reach the adapter; they take effect where the CNI enforces NetworkPolicies (on EKS, the VPC CNI with network policy enabled). Mapping files are values: `exchange-frontdoor.mappings.<peerId>.<file>`, set in the instance's `exchange-overrides.yaml`.
 
 The exchange id may be a host another release already serves, such as a Signals host: only those four paths move to the front door. Then set `exchange-frontdoor.ingress.tls: false` in `exchange-overrides.yaml`, so Kong serves the certificate that host already has instead of a second one for the same name.
 
