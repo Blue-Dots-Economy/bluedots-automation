@@ -20,6 +20,7 @@ plaintext never lands on these cluster-scoped CRs.
 {{- if and .Values.kong.enabled .Values.kong.rateLimitTiers }}
 {{- $redis := .Values.kong.redis }}
 {{- range $name, $cfg := .Values.kong.rateLimitTiers }}
+{{- if $cfg }}  {{/* nulling a tier to disable it still leaves the key in the map */}}
 apiVersion: configuration.konghq.com/v1
 kind: KongClusterPlugin
 metadata:
@@ -42,5 +43,6 @@ config:
     # never the plaintext password.
     password: "{vault://env/redis-password}"
 ---
+{{- end }}
 {{- end }}
 {{- end }}
