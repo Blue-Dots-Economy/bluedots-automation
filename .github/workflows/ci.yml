@@ -112,12 +112,11 @@ jobs:
                   --set global.keycloakRealm=ci-smoke
                 ;;
               exchange)
-                # Same guard: the registry's Postgres password is generated. The exchange id and the
-                # toolbox image tag are per instance, with no chart default.
+                # Same guard: the registry's Postgres password is generated. The exchange id is per
+                # instance, with no chart default; the image tags come from the template.
                 helm lint "helm/$chart" --set global.existingSecret=ci-smoke \
                   -f deploy/template/global-images.yaml \
-                  --set global.exchange.exchangeId=ci-smoke.invalid \
-                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke
+                  --set global.exchange.exchangeId=ci-smoke.invalid
                 ;;
               *)
                 helm lint "helm/$chart"
@@ -202,8 +201,7 @@ jobs:
                   -f deploy/template/global-images.yaml \
                   -f deploy/template/exchange-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
-                  --set global.exchange.exchangeId=ci-smoke.invalid \
-                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke >/dev/null
+                  --set global.exchange.exchangeId=ci-smoke.invalid >/dev/null
                 ;;
               *)
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml >/dev/null
@@ -341,7 +339,6 @@ jobs:
                   -f deploy/template/global-values.yaml \
                   -f "deploy/template/$chart-overrides.yaml" \
                   --set global.existingSecret=ci-smoke \
-                  --set exchange-frontdoor.toolbox.image.tag=ci-smoke \
                   >> /tmp/all-rendered.yaml
                 ;;
               *)

@@ -147,7 +147,8 @@ exchange-adapter:
   image:
     registry: ghcr.io
     repository: blue-dots-economy/exchange-adapter
-    tag: "v0.0.2-exchange-test"
+    # The tested release, pinned by digest so the tag cannot move.
+    tag: "v0.0.3-exchange-test@sha256:5edfc068dd289af214a520392384c763e18c3ab0141fa534bc51ffa7389995af"
     pullPolicy: IfNotPresent
   imagePullSecret:
     private: false
@@ -168,7 +169,7 @@ exchange-frontdoor:
     image:
       registry: ghcr.io
       repository: blue-dots-economy/exchange-toolbox
-      tag: "v0.0.2-exchange-test"
+      tag: "v0.0.3-exchange-test@sha256:fa23b94f994d86b9d9ed1c12ab7915b6ed853e500e2226a2e79f6873008584ff"
       pullPolicy: IfNotPresent
     imagePullSecret:
       private: false
