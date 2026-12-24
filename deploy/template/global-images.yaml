@@ -13,18 +13,18 @@ api:
   image:
     repository: UPDATE_THIS_VALUE/blue-dots-economy/signals-dpg/api
     tag: "202612-s1-rc1"  # keep in step with ui
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 ui:
   image:
     repository: UPDATE_THIS_VALUE/blue-dots-economy/signals-dpg/ui
     tag: "202612-s1-rc1"
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 notification-service:
@@ -33,7 +33,7 @@ notification-service:
     tag: "202612-s1-rc1"
     pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 # search api + worker share one image
@@ -41,9 +41,9 @@ search:
   image:
     repository: UPDATE_THIS_VALUE/blue-dots-economy/signals-search
     tag: "202612-s1-rc1"
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 # TEI with BAAI/bge-m3 baked in
@@ -53,7 +53,7 @@ search-embeddings:
     tag: "sha-1c7d576d1af74f3e0cdf659cea033ecee26733c8"
     pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 # ── Aggregator stack ─────────────────────────────────────────────────────────
@@ -62,27 +62,27 @@ aggregator-api:
   image:
     repository: UPDATE_THIS_VALUE/blue-dots-economy/aggregator-dpg/api
     tag: "202612-s1-rc1"
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 web:
   image:
     repository: UPDATE_THIS_VALUE/blue-dots-economy/aggregator-dpg/web
     tag: "202612-s1-rc1"
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 worker:
   image:
     repository: UPDATE_THIS_VALUE/blue-dots-economy/aggregator-dpg/worker
     tag: "202612-s1-rc1"
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 # ── Campaign Manager stack ────────────────────────────────────────────────────
@@ -93,7 +93,7 @@ app:
     tag: ""   # UPDATE
     pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 raya-sync:
@@ -102,7 +102,7 @@ raya-sync:
     tag: ""   # UPDATE
     pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
 
 s3-export:
@@ -130,12 +130,12 @@ keycloak:
     tag: "sha-9d84edd"
     pullPolicy: IfNotPresent
   imagePullSecret:
-    private: false
+    private: true
     name: *image_pull_secret
   themesInit:
     image: UPDATE_THIS_VALUE/blue-dots-economy/aggregator-dpg/keycloak-theme
     tag: "sha-91414d7"
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
 
 # ── Common services (platform) ───────────────────────────────────────────────
 
