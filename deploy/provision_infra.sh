@@ -43,9 +43,10 @@ usage() {
 Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh <cloud> [action]
   <cloud>                         full setup: state backend (if missing), all pieces, default StorageClass
   <cloud> plan|destroy            plan or destroy all pieces
-  <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
+  <cloud> plan-destroy            show what destroy would remove (changes nothing)
+  <cloud> <piece> [plan|apply|destroy|plan-destroy]   one piece (default: apply)
   <cloud> backend|default_sc      only the state backend, or only the default StorageClass
-  aws shared_vpc [plan|apply|destroy]   the shared VPC instance: network, then the VPN host unless vpn.enabled is false
+  aws shared_vpc [plan|apply|destroy|plan-destroy]   the shared VPC instance: network, then the VPN host unless vpn.enabled is false
   aws grant_admin [<principal-arn>|--list|--dry-run]   give an IAM principal (default: you) cluster-admin on the EKS cluster
 Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')(also cluster=eks, database=rds, vpn=pritunl)
 Set AUTO_APPROVE=1 to skip apply/destroy prompts on a single piece.
@@ -113,6 +114,7 @@ aws_all() {
     cd "$(aws_units)"
     case "$1" in
         plan)    terragrunt run --all init && terragrunt run --all plan ;;
+        plan-destroy) terragrunt run --all init && terragrunt run --all -- plan -destroy ;;
         apply)   terragrunt run --all apply ;;
         destroy) aws_clear_load_balancers && terragrunt run --all destroy ;;
     esac
@@ -122,12 +124,13 @@ aws_piece() {
     local piece="$1" action="$2"
     case "$piece" in cluster) piece=eks ;; database) piece=rds ;; vpn) piece=pritunl ;; esac
     [[ -f "$(aws_units)/$piece/terragrunt.hcl" ]] || { echo "ERROR: unknown aws piece '$piece'" >&2; usage; }
-    [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
+    [[ "$action" =~ ^(plan|apply|destroy|plan-destroy)$ ]] || usage
     aws_env
     cd "$(aws_units)/$piece"
     echo "Running $action on $piece"
     case "$action" in
         plan)    terragrunt init && terragrunt plan ;;
+        plan-destroy) terragrunt init && terragrunt plan -destroy ;;
         apply)   terragrunt init -input=false && terragrunt apply -input=false $(_truthy "${AUTO_APPROVE:-}" && echo -auto-approve) ;;
         destroy) { [[ "$piece" != eks ]] || aws_clear_load_balancers; } && terragrunt init -input=false && terragrunt destroy -input=false $(_truthy "${AUTO_APPROVE:-}" && echo -auto-approve) ;;
     esac
@@ -149,12 +152,12 @@ aws_shared_vpc_check_empty() {
 aws_shared_vpc() {
     local action="${1:-apply}" vpn=true
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" vpn.enabled)" != "false" ]] || vpn=false
-    [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
-    if [[ "$action" == destroy ]]; then
+    [[ "$action" =~ ^(plan|apply|destroy|plan-destroy)$ ]] || usage
+    if [[ "$action" == destroy || "$action" == plan-destroy ]]; then
         aws_env
         aws_shared_vpc_check_empty
-        [[ "$vpn" == false ]] || aws_piece pritunl destroy
-        aws_piece network destroy
+        [[ "$vpn" == false ]] || aws_piece pritunl "$action"
+        aws_piece network "$action"
     else
         aws_piece network "$action"
         [[ "$vpn" == false ]] || aws_piece pritunl "$action"
@@ -196,7 +199,7 @@ case "${1:-}" in
 esac
 case "${1:-}" in
     "")          aws_env; aws_all apply; aws_default_sc ;;
-    plan|destroy) aws_all "$1" ;;
+    plan|destroy|plan-destroy) aws_all "$1" ;;
     apply)       aws_all apply ;;
     backend)     aws_backend ;;
     default_sc)  aws_default_sc ;;

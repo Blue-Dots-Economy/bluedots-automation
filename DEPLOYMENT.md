@@ -99,6 +99,7 @@ Parts: `network`, `iam`, `eks` (or `cluster`), `storage`, `rds` (or `database`),
 ## Destroy everything
 
 ```bash
+bash provision_infra.sh aws plan-destroy   # lists what would be removed; changes nothing
 bash provision_infra.sh aws destroy
 ```
 
