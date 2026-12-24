@@ -134,8 +134,9 @@ Run from inside `deploy/` with `INSTANCE_DIR` exported (`export INSTANCE_DIR=<in
 bash generate_secrets.sh                      # fill secrets.yaml (never replaces a set value)
 bash provision_infra.sh aws plan              # plan every part that is switched on
 bash provision_infra.sh aws apply             # create all parts; writes cloud-values.yaml
+bash provision_infra.sh aws plan-destroy      # preview of destroy; changes nothing
 bash provision_infra.sh aws destroy           # deletes LoadBalancer Services first, then destroys the parts
-bash provision_infra.sh aws <part> plan|apply|destroy   # one part (network|iam|eks|storage|rds|output-file|backup|bastion|pritunl)
+bash provision_infra.sh aws <part> plan|apply|destroy|plan-destroy   # one part (network|iam|eks|storage|rds|output-file|backup|bastion|pritunl)
 bash provision_infra.sh aws backend           # only the S3 state bucket (writes tf.sh)
 bash provision_infra.sh aws default_sc        # make cluster.storage_class the default StorageClass
 bash provision_infra.sh aws grant_admin       # cluster-admin access entry for the caller (or <principal-arn>, --list, --dry-run)
