@@ -291,6 +291,43 @@ for client in aggregator-portal campaign-manager; do
   fi
 done
 
+# ── A15. The portal token is accepted on Signals' forwarded-token path ───────
+# aggregator-dpg forwards the coordinator's portal token to Signals. Signals
+# needs `signals-api` in `aud` and exactly one org in `signals_acting_orgs`
+# (from signalstack_org_id, single value). aggregator-dpg#1279.
+if jq -e '
+     [.clients[] | select(.clientId == "aggregator-portal") | .protocolMappers[]?
+      | select(.protocolMapper == "oidc-audience-mapper"
+               and .config["included.client.audience"] == "signals-api"
+               and .config["access.token.claim"] == "true")] | length == 1
+   ' "$REALM_FILE" >/dev/null 2>&1; then
+  pass "aggregator-portal adds the signals-api audience"
+else
+  fail "aggregator-portal does not add the signals-api audience"
+fi
+if jq -e '
+     [.clients[] | select(.clientId == "aggregator-portal") | .protocolMappers[]?
+      | select(.config["claim.name"] == "signals_acting_orgs"
+               and .config["user.attribute"] == "signalstack_org_id"
+               and .config.multivalued == "false"
+               and .config["access.token.claim"] == "true")] | length == 1
+   ' "$REALM_FILE" >/dev/null 2>&1; then
+  pass "aggregator-portal maps signals_acting_orgs (single value)"
+else
+  fail "aggregator-portal does not map signals_acting_orgs from signalstack_org_id"
+fi
+
+# ── A16. Offline sessions are bounded and refresh tokens are not rotated ─────
+# A coordinator's offline token is stored with a bulk job and refreshed by
+# the aggregator worker (aggregator-dpg#1278).
+if jq -e '.offlineSessionMaxLifespanEnabled == true and .offlineSessionMaxLifespan > 0
+          and .offlineSessionIdleTimeout > 0 and (.revokeRefreshToken // false) == false' \
+     "$REALM_FILE" >/dev/null 2>&1; then
+  pass "offline sessions are bounded; refresh tokens are not rotated"
+else
+  fail "offline session limits are not set (offlineSessionMaxLifespanEnabled, offlineSessionMaxLifespan, offlineSessionIdleTimeout, revokeRefreshToken=false)"
+fi
+
 echo
 if [ "$FAILED" -eq 0 ]; then
   echo "realm assertions: ALL PASSED"
