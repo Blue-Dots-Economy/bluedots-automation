@@ -1,6 +1,6 @@
 # common-services release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
 postgresql:
-  enabled: false  # true for in-cluster Postgres (no managed database); ALIMCO uses TCL-managed Postgres (see cloud-values.yaml)
+  enabled: false  # true for in-cluster Postgres (no managed database)
 
 rdsRelay:
   enabled: false

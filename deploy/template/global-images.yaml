@@ -1,4 +1,8 @@
 # Image repository, tag and pull policy per service for this instance; keys are the chart/subchart names.
+#
+# TCL pods have no public-internet egress — every image here must come from TCL's own registry
+# mirror, not ghcr.io directly. UPDATE_THIS_VALUE below is the mirror host (differs per
+# instance — prod/dev/uat); fill it in on every entry before deploying this instance.
 
 # Pull Secret used by every image with imagePullSecret.private: true; deploy_services.sh create_image_pull_secret creates it.
 _image_pull_secret: &image_pull_secret ghcr-pull
@@ -7,7 +11,7 @@ _image_pull_secret: &image_pull_secret ghcr-pull
 
 api:
   image:
-    repository: ghcr.io/blue-dots-economy/signals-dpg/api
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/signals-dpg/api
     tag: "202612-s1-rc1"  # keep in step with ui
     pullPolicy: Always
   imagePullSecret:
@@ -16,7 +20,7 @@ api:
 
 ui:
   image:
-    repository: ghcr.io/blue-dots-economy/signals-dpg/ui
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/signals-dpg/ui
     tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
@@ -25,7 +29,7 @@ ui:
 
 notification-service:
   image:
-    repository: ghcr.io/blue-dots-economy/notification-service
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/notification-service
     tag: "202612-s1-rc1"
     pullPolicy: IfNotPresent
   imagePullSecret:
@@ -35,7 +39,7 @@ notification-service:
 # search api + worker share one image
 search:
   image:
-    repository: ghcr.io/blue-dots-economy/signals-search
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/signals-search
     tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
@@ -45,7 +49,7 @@ search:
 # TEI with BAAI/bge-m3 baked in
 search-embeddings:
   image:
-    repository: ghcr.io/blue-dots-economy/tei-bge-m3
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/tei-bge-m3
     tag: "sha-1c7d576d1af74f3e0cdf659cea033ecee26733c8"
     pullPolicy: IfNotPresent
   imagePullSecret:
@@ -56,7 +60,7 @@ search-embeddings:
 
 aggregator-api:
   image:
-    repository: ghcr.io/blue-dots-economy/aggregator-dpg/api
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/aggregator-dpg/api
     tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
@@ -65,7 +69,7 @@ aggregator-api:
 
 web:
   image:
-    repository: ghcr.io/blue-dots-economy/aggregator-dpg/web
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/aggregator-dpg/web
     tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
@@ -74,7 +78,7 @@ web:
 
 worker:
   image:
-    repository: ghcr.io/blue-dots-economy/aggregator-dpg/worker
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/aggregator-dpg/worker
     tag: "202612-s1-rc1"
     pullPolicy: Always
   imagePullSecret:
@@ -85,7 +89,7 @@ worker:
 
 app:
   image:
-    repository: ghcr.io/blue-dots-economy/agg-campaign-manager-v2
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/agg-campaign-manager-v2
     tag: ""   # UPDATE
     pullPolicy: IfNotPresent
   imagePullSecret:
@@ -94,7 +98,7 @@ app:
 
 raya-sync:
   image:
-    repository: ghcr.io/blue-dots-economy/campaign-manager-pipeline
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/campaign-manager-pipeline
     tag: ""   # UPDATE
     pullPolicy: IfNotPresent
   imagePullSecret:
@@ -103,15 +107,16 @@ raya-sync:
 
 s3-export:
   image:
-    repository: ghcr.io/blue-dots-economy/adhoc-scripts/signals-s3-export
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/adhoc-scripts/signals-s3-export
     tag: "sha-1e8098c"
+    pullPolicy: IfNotPresent
   imagePullSecret:
     private: true
     name: *image_pull_secret
 
 platform-sync:
   image:
-    repository: ghcr.io/blue-dots-economy/adhoc-scripts/platform-sync
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/adhoc-scripts/platform-sync
     tag: ""   # UPDATE
     pullPolicy: IfNotPresent
   imagePullSecret:
@@ -121,14 +126,14 @@ platform-sync:
 keycloak:
   # Server image built here (dockerfiles/keycloak); the theme image comes from aggregator-dpg.
   image:
-    repository: ghcr.io/blue-dots-economy/keycloak-server
+    repository: UPDATE_THIS_VALUE/blue-dots-economy/keycloak-server
     tag: "sha-9d84edd"
     pullPolicy: IfNotPresent
   imagePullSecret:
     private: false
     name: *image_pull_secret
   themesInit:
-    image: ghcr.io/blue-dots-economy/aggregator-dpg/keycloak-theme
+    image: UPDATE_THIS_VALUE/blue-dots-economy/aggregator-dpg/keycloak-theme
     tag: "sha-91414d7"
     pullPolicy: Always
 
@@ -136,7 +141,7 @@ keycloak:
 
 postgresql:
   image:
-    registry:  ghcr.io
+    registry: "UPDATE_THIS_VALUE"
     repository: blue-dots-economy/postgres-pgvector
     tag: "sha-803199d"
     pullPolicy: IfNotPresent
@@ -144,7 +149,7 @@ postgresql:
 redis:
   # keep in step with helm/common-services/values.yaml (DHI mirror)
   image:
-    registry: ghcr.io
+    registry: "UPDATE_THIS_VALUE"
     repository: blue-dots-economy/dhi/redis
     tag: "7.4.11-compat"
     pullPolicy: IfNotPresent
