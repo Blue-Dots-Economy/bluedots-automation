@@ -5,6 +5,10 @@ global:
     region: ""          # region of the app bucket
     bucket: ""          # app bucket (bulk uploads, campaign exports)
     forcePathStyle: false
+    # Endpoint overrides for a self-hosted S3-compatible store (MinIO, Ceph RGW)
+    # instead of real AWS S3. Leave BOTH empty on AWS.
+    endpoint: ""          # in-cluster address, e.g. http://common-services-minio.common-services.svc.cluster.local:9000
+    publicEndpoint: ""     # browser-reachable address, used only for pre-signing; falls back to endpoint when unset
   database:
     host: "common-services-postgresql.common-services.svc.cluster.local"  # campaign-manager DB; the managed Postgres host when used
   cloud:
@@ -17,3 +21,12 @@ global:
       hostBindings: ""  # same as global-values signals_host_bindings
       allowedOrigins: "http://localhost:8080,http://127.0.0.1:8080,https://<each signals host>"
       network: ""       # same as global-values network
+
+# s3-export subchart — same bucket as global.s3 above. Only needed when minio.enabled
+# in common-services-overrides.yaml (no managed object store); leave empty on AWS.
+s3-export:
+  s3:
+    bucket: ""           # same as global.s3.bucket above
+    region: ""            # same as global.s3.region above
+    endpointUrl: ""        # same as global.s3.endpoint above (MinIO/Ceph only)
+    forcePathStyle: false

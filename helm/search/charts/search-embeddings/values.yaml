@@ -14,11 +14,23 @@ embeddings:
   # MUST match the revision baked into the image; TEI loads snapshots/<revision>
   # offline (HF_HUB_OFFLINE=1 in the image). Bump alongside the Dockerfile ARG.
   revision: "5617a9f61b028005a4858fdac845db406aefb181"
+  # Set explicitly (matches the model's own 1_Pooling/config.json: pooling_mode_cls_token).
+  # When --pooling is unset, TEI reads/fetches 1_Pooling/config.json itself at startup —
+  # even fully offline and with the file already baked into the image, TEI still attempts
+  # a live HF fetch for this one file and hangs (huggingface/text-embeddings-inference#417).
+  # Passing --pooling skips that lookup entirely.
+  pooling: "cls"
   port: 80
   # Bound the batch so TEI's warmup + inference fit in the memory limit. On CPU
   # (fp32) bge-m3's warmup at the default 16384 OOMKills even at 8Gi; 4096 is
   # ample for short search texts and keeps the resident set well under 8Gi.
   maxBatchTokens: 4096
+  # TEI defaults this to the NODE's full CPU core count, not the pod's cgroup
+  # limit (verified: text-embeddings-inference:cpu-1.9 --help). On a node with
+  # more cores than resources.limits.cpu below, that oversubscribes and gets
+  # CFS-throttled under load, which also delays the readiness probe. Keep this
+  # equal to resources.limits.cpu whenever that changes.
+  tokenizationWorkers: 2
 reranker:
   # Disabled for V1: the query API has rerank off by default (RERANK_DEFAULT=false),
   # so this container would run unused — and bge-reranker-v2-m3 needs its own ~4-6Gi.
