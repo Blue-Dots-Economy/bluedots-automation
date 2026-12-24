@@ -47,6 +47,7 @@ global.secrets.aggregator.sessionKey hex:32
 global.secrets.campaignManager.sessionSecret hex:32
 global.secrets.campaignManager.cronSecret hex:32
 prometheus.grafana.adminPassword alnum:16
+credentials.minioRootPassword hex:16
 "
 
 function generate() {

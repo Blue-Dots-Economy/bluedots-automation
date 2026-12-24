@@ -337,6 +337,26 @@ cert-manager:
 # global-secrets.yaml. Left blank in-repo so nothing sensitive is
 # committed; templates/secrets.yaml skips rendering when blank.
 # =============================================================================
+# Values shared with every subchart. This chart was the ONLY one of the five
+# umbrellas without a `global:` block, which is why a private registry worked
+# for signals/aggregator/keycloak (each carries its own default) and silently
+# failed here: minio and redis both read `global.imagePullSecrets` and found
+# nothing, so the kubelet pulled anonymously and got
+#   pull access denied ... authorization failed: no basic auth credentials
+#
+# FORMAT: a list of STRINGS, matching this chart's subcharts. The umbrellas do
+# NOT agree on this and the difference is not cosmetic:
+#   minio (global path), redis (bitnami) -> `- name: {{ . }}`  => STRINGS
+#   signals                              -> `toYaml .`         => MAPS
+# Setting the string form on a SHARED overlay renders `- ghcr-pull` into
+# signals' pod specs, and the API server rejects the release outright with
+#   cannot unmarshal string into ... imagePullSecrets of type LocalObjectReference
+# Keeping the default in each CHART rather than in <env>/global-values.yaml is
+# what lets each one use its own convention.
+global:
+  imagePullSecrets:
+    - ghcr-pull
+
 credentials:
   # admin (`postgres` superuser) password
   postgresAdminPassword: ""  # PG_ADMIN_PW
@@ -351,6 +371,20 @@ credentials:
   keycloakPassword: ""  # KEYCLOAK_PG_PW
   notificationPassword: ""  # NOTIFICATION_PG_PW — filled by generate_secrets.sh
   redisPassword: ""  # REDIS_PW
+  # MinIO root password. Only consumed when `minio.enabled` is true; ignored on
+  # AWS, where real S3 + IRSA replace it entirely. Filled by generate_secrets.sh
+  # like every other password in this block — never hand-set.
+  minioRootPassword: ""  # MINIO_ROOT_PW
+  # Secret key for the NON-root MinIO user the applications authenticate as
+  # (see `minio.users`). Kept separate from the root password so a leaked app
+  # credential cannot reconfigure MinIO or reach another bucket, and so the root
+  # password can rotate without redeploying the app releases. Only consumed when
+  # `minio.enabled` is true. Rendered into the `data-minio` Secret as
+  # `appSecretKey`; the matching access key is NOT secret and lives in
+  # `minio.users[].accessKey`. Hand-set, not generated — it must equal
+  # global.secrets.aws.secretAccessKey, which the aggregator and s3-export
+  # authenticate to MinIO as the same user with.
+  minioAppSecretKey: ""  # MINIO_APP_SECRET_KEY
 
 # -----------------------------------------------------------------------------
 # Managed Postgres (AWS RDS). The Bitnami subchart below is disabled
@@ -648,3 +682,38 @@ clusterAutoscaler:
   resources:
     requests: { cpu: 100m, memory: 300Mi }
     limits: { cpu: 200m, memory: 500Mi }
+
+# Self-hosted S3-compatible object storage (minio subchart). DISABLED by
+# default. AWS deployments use real S3, provisioned by the opentofu `storage`
+# module and reached with IRSA, so nothing here is needed. This exists for
+# environments with no managed object store (e.g. the TCL/VKS deployment).
+# Consumed by both the aggregator (bulk-upload/export presigned URLs) and
+# signals (s3-export) umbrella charts, which is why it lives here rather than
+# in either app chart. The endpoint itself is NOT set in this block — apps are
+# pointed at it via global.s3.endpoint/publicEndpoint in cloud-values.yaml,
+# since the same values must reach two different umbrella releases.
+minio:
+  enabled: false
+  mode: standalone
+  replicas: 1
+  existingSecret: data-minio
+  rootUser: ""
+  rootPassword: ""
+  persistence:
+    enabled: true
+    size: 20Gi
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 250m
+    limits:
+      memory: 2Gi
+      cpu: 1000m
+  consoleService:
+    type: ClusterIP
+  consoleIngress:
+    enabled: false
+  buckets: []
+  #  - name: <bucket>
+  #    policy: none
+  #    purge: false

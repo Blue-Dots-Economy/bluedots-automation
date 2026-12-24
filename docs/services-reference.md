@@ -142,7 +142,7 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | Release | Overrides file | What you set there | Chart README |
 |---|---|---|---|
 | `monitoring` | `monitoring-overrides.yaml` | Alert email and Discord switches, monitoring disk StorageClass | [helm/monitoring](../helm/monitoring/README.md) |
-| `common-services` | `common-services-overrides.yaml` | `postgresql.enabled` (in-cluster Postgres when there is no RDS), `rdsRelay.enabled` | [helm/common-services](../helm/common-services/README.md) |
+| `common-services` | `common-services-overrides.yaml` | `postgresql.enabled` (in-cluster Postgres when there is no RDS), `rdsRelay.enabled`, `minio.enabled` (self-hosted S3 when there is no managed object store) | [helm/common-services](../helm/common-services/README.md) |
 | `keycloak` | `keycloak-overrides.yaml` | OTP delivery (`keycloak.smsProvider`, `otpEmailProvider`), Keycloak database role, ingress and TLS, SMTP flags | [helm/keycloak](../helm/keycloak/README.md) |
 | `notification-service` | `notification-service-overrides.yaml` | `SMS_PROVIDER` (`msg91`, `pinnacle`, `muzztech`), SMTP security | [helm/notification-service](../helm/notification-service/README.md) |
 | `signals` | `signals-overrides.yaml` | Ingress and TLS, signup mode, login channels, consent contact, map defaults, UI runtime settings | [helm/signals](../helm/signals/README.md) |

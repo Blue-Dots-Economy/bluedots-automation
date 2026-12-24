@@ -4,3 +4,46 @@ postgresql:
 
 rdsRelay:
   enabled: false
+
+# ── MinIO (common-services) ──────────────────────────────────────────────────
+# Turn on only when this environment has no managed object store (no AWS S3).
+# Root password comes from secrets.yaml (credentials.minioRootPassword), not from here.
+minio:
+  enabled: false
+  # Must equal global.s3.bucket in cloud-values.yaml.
+  buckets:
+    - name: UPDATE_THIS_VALUE
+      policy: none
+      purge: false
+
+  # Least-privilege user the apps authenticate as, instead of root.
+  policies:
+    - name: UPDATE_THIS_VALUE
+      statements:
+        - resources:
+            - 'arn:aws:s3:::UPDATE_THIS_VALUE/*'
+          actions:
+            - "s3:GetObject"
+            - "s3:PutObject"
+            - "s3:DeleteObject"
+            - "s3:AbortMultipartUpload"
+            - "s3:ListMultipartUploadParts"
+        - resources:
+            - 'arn:aws:s3:::UPDATE_THIS_VALUE'
+          actions:
+            - "s3:GetBucketLocation"
+            - "s3:ListBucket"
+            - "s3:ListBucketMultipartUploads"
+  # secretKey comes from the data-minio Secret (existingSecret), not from here.
+  users:
+    - accessKey: "UPDATE_THIS_VALUE"   # must equal global.secrets.aws.accessKeyId in secrets.yaml
+      existingSecret: data-minio
+      existingSecretKey: appSecretKey
+      policy: UPDATE_THIS_VALUE   # same name as the policy above
+
+  # Re-applies the campaign-export lifecycle rule on every upgrade (no
+  # Terraform-managed S3 lifecycle here). --expire-days must match
+  # global.campaignExportExpiryDays in global-values.yaml.
+  customCommands:
+    - command: 'ilm rule ls myminio/UPDATE_THIS_VALUE >/dev/null 2>&1 && runCommand ilm rule remove --all --force myminio/UPDATE_THIS_VALUE || true'
+    - command: 'ilm rule add --expire-days 1 --prefix "campaign-exports/" myminio/UPDATE_THIS_VALUE'
