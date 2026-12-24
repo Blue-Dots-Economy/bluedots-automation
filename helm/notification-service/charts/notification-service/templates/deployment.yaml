@@ -103,18 +103,6 @@ spec:
               mountPath: /app/seed
               readOnly: true
             {{- end }}
-      volumes:
-        - name: internal-secrets
-          secret:
-            secretName: {{ include "dpg-notification-service.internalSecretsName" . }}
-            items:
-              - key: {{ .Values.internalSecrets.fileName }}
-                path: {{ .Values.internalSecrets.fileName }}
-        {{- if .Values.content }}
-        - name: content
-          configMap:
-            name: {{ include "dpg-notification-service.fullname" . }}-content
-        {{- end }}
         {{- if .Values.pinnacleTemplates }}
         - name: pinnacle-templates
           configMap:

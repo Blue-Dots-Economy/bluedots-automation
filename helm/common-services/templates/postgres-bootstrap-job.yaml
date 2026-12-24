@@ -50,6 +50,7 @@ spec:
         app.kubernetes.io/part-of: common-services
         app.kubernetes.io/component: postgres-bootstrap
     spec:
+      {{- include "platform.imagePullSecrets" . | nindent 6 }}
       restartPolicy: Never
       containers:
         - name: postgres-bootstrap
@@ -61,7 +62,7 @@ spec:
             - name: PGPORT
               value: {{ .Values.postgres.port | quote }}
             - name: PGUSER
-              value: postgres
+              value: {{ .Values.credentials.postgresAdminUser | default "postgres" | quote }}
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
@@ -146,13 +147,19 @@ spec:
                 {{- if .Values.postgresBootstrap.campaignManagerSignalsRole.enabled }}
                 SELECT 'CREATE ROLE {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }} LOGIN'
                   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}')\gexec
-                ALTER ROLE {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }} WITH PASSWORD :'cm_signals_ro_pw';
+                -- Only when the secret has the key: an empty value would clear the
+                -- password of a role created by hand and break the export's login.
+                SELECT format('ALTER ROLE %I WITH PASSWORD %L', '{{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}', :'cm_signals_ro_pw')
+                  WHERE :'cm_signals_ro_pw' <> ''\gexec
                 ALTER ROLE {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }} SET default_transaction_read_only = on;
                 {{- end }}
                 {{- if .Values.postgresBootstrap.aggregatorExportRole.enabled }}
                 SELECT 'CREATE ROLE {{ .Values.postgresBootstrap.aggregatorExportRole.name }} LOGIN'
                   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='{{ .Values.postgresBootstrap.aggregatorExportRole.name }}')\gexec
-                ALTER ROLE {{ .Values.postgresBootstrap.aggregatorExportRole.name }} WITH PASSWORD :'agg_export_ro_password';
+                -- Only when the secret has the key: an empty value would clear the
+                -- password of a role created by hand and break the export's login.
+                SELECT format('ALTER ROLE %I WITH PASSWORD %L', '{{ .Values.postgresBootstrap.aggregatorExportRole.name }}', :'agg_export_ro_password')
+                  WHERE :'agg_export_ro_password' <> ''\gexec
                 ALTER ROLE {{ .Values.postgresBootstrap.aggregatorExportRole.name }} SET default_transaction_read_only = on;
                 {{- end }}
                 {{- if .Values.postgresBootstrap.notificationRole.enabled }}

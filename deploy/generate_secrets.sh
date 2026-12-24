@@ -12,7 +12,8 @@ SECRETS="$INSTANCE_DIR/secrets.yaml"
 [[ "$INSTANCE_DIR" != "$REPO_ROOT/deploy/template" ]] || { echo "ERROR: deploy/template is the starting copy, not an instance; copy it to deploy/<instance>" >&2; exit 1; }
 command -v openssl >/dev/null || { echo "ERROR: openssl not installed" >&2; exit 1; }
 
-# path  format (hex:<bytes> | alnum:<length> | base64:<bytes>)
+# path[,path...]  format (hex:<bytes> | alnum:<length> | base64:<bytes>)
+# A comma-separated path list generates ONE value and writes it to every listed path (e.g. a secret that must be byte-identical in several places).
 GENERATED="
 global.secrets.postgres.adminPassword hex:16
 global.secrets.postgres.signalsPassword hex:16
@@ -46,6 +47,8 @@ global.secrets.aggregator.sessionKey hex:32
 global.secrets.campaignManager.sessionSecret hex:32
 global.secrets.campaignManager.cronSecret hex:32
 prometheus.grafana.adminPassword alnum:16
+credentials.minioRootPassword hex:16
+credentials.minioAppSecretKey,global.secrets.aws.secretAccessKey,s3-export.s3.credentials.secretAccessKey hex:16
 "
 
 function generate() {
@@ -69,10 +72,13 @@ else
     cp "$SECRETS" "$WORK/plain.yaml"
 fi
 
-while read -r path fmt; do
-    [[ -n "$path" ]] || continue
-    v=$(generate "$fmt") && [[ -n "$v" ]] || { echo "ERROR: could not generate $path ($fmt)" >&2; exit 1; }
-    printf '%s\t%s\n' "$path" "$v"
+while read -r paths fmt; do
+    [[ -n "$paths" ]] || continue
+    v=$(generate "$fmt") && [[ -n "$v" ]] || { echo "ERROR: could not generate $paths ($fmt)" >&2; exit 1; }
+    IFS=',' read -ra plist <<<"$paths"
+    for path in "${plist[@]}"; do
+        printf '%s\t%s\n' "$path" "$v"
+    done
 done <<<"$GENERATED" > "$WORK/values.tsv"
 
 # Walk the YAML by indentation; fill an empty value ("", '', ~, null or none) on a listed path. Records the filled paths, never the values.

@@ -1,0 +1,92 @@
+# The Gateway: what makes Envoy actually LISTEN.
+#
+# Until this exists, a connection to this environment's public IP on 443 gets a
+# TCP RST ("connection refused") — Envoy has no listener on that port.
+#
+# SELECTOR: must match the label TCL gives you for THIS environment's Envoy
+# workload. Every OTHER Gateway on TCL's shared Istio ingress selects whatever
+# label their own tenants use — get your own label from TCL, or you'll either
+# bind to nothing or collide with someone else's listener.
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: app-gw
+  # UPDATE THIS. TCL's namespace for the shared Istio ingress gateway — confirm
+  # the exact name with TCL for THIS environment.
+  namespace: custom-istio
+spec:
+  selector:
+    # UPDATE THIS. TCL-assigned label for this environment's Envoy workload —
+    # ask TCL; do not assume it matches another environment's.
+    istio-ingressgateway: UPDATE_THIS_VALUE
+  servers:
+    # ── Port 80: plain HTTP, NOT redirected at this layer ────────────────────
+    # Deliberately no `tls.httpsRedirect: true`. Two reasons:
+    #   1. ACME HTTP-01 challenges arrive on port 80; an Istio redirect would
+    #      bounce them and the certificate would never issue.
+    #   2. Kong already owns the HTTPS redirect (forceSSLRedirect on every
+    #      app Ingress, 308 on API routes so POST bodies survive). Doing it
+    #      here too would duplicate it in a second place.
+    - port:
+        number: 80
+        name: http
+        protocol: HTTP
+      hosts:
+        # UPDATE THESE — this environment's own public hostnames.
+        - auth-purpledots.example.domain.in
+        - aggregators-purpledots.example.domain.in
+        - signals-purpledots.example.domain.in
+        - seekers-purpledots.example.domain.in
+        - services-purpledots.example.domain.in
+        # MinIO's public S3 endpoint — only needed if this environment turns on
+        # public pre-signed URLs (global.s3.publicEndpoint in
+        # global-cloud-values.yaml). Remove this line and 06/07 in this
+        # directory if it doesn't. HTTP-01 for its own certificate (below)
+        # needs port 80 too.
+        - storage-purpledots.example.domain.in
+    # ── Port 443: Envoy TERMINATES TLS ───────────────────────────────────────
+    # mode SIMPLE (not PASSTHROUGH) so Envoy decrypts and can set
+    # X-Forwarded-For / X-Forwarded-Proto. PASSTHROUGH would proxy at L4 and
+    # every request would reach Kong from the Envoy POD's IP, which (a) makes
+    # per-IP rate limiting meaningless and (b) leaves Kong seeing plain HTTP
+    # with no X-Forwarded-Proto, so its forced HTTPS redirect would loop.
+    #
+    # credentialName is a Secret NAME in THIS namespace, created by
+    # 02-certificate.yaml. Until cert-manager issues it this listener cannot
+    # serve, and Istio logs a warning — expected on first apply, and why port
+    # 80 must work first.
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        credentialName: app-tls
+      hosts:
+        - auth-purpledots.example.domain.in
+        - aggregators-purpledots.example.domain.in
+        - signals-purpledots.example.domain.in
+        - seekers-purpledots.example.domain.in
+        - services-purpledots.example.domain.in
+    # ── Port 443, second server: MinIO's public S3 endpoint ─────────────────
+    # Only needed if this environment turns on public pre-signed URLs (see the
+    # port-80 note above) — remove this server block and 06/07 if it doesn't.
+    #
+    # The storage hostname is OFTEN on a genuinely different base domain than
+    # the signals/aggregator hostnames above (it was for ALIMCO prod) — a
+    # certificate is only valid for the names in its own SAN list, so this
+    # cannot share the port-443 server/cert above even if the domain happens
+    # to match. A second `servers:` entry on the SAME port is normal Istio
+    # Gateway usage: Envoy picks the right listener/cert per-connection from
+    # the TLS SNI the client sends, before any decryption happens.
+    #
+    # credentialName -> 06-storage-certificate.yaml.
+    - port:
+        number: 443
+        name: https-storage
+        protocol: HTTPS
+      tls:
+        mode: SIMPLE
+        credentialName: storage-tls
+      hosts:
+        - storage-purpledots.example.domain.in

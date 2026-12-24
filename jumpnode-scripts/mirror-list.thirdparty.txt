@@ -1,0 +1,7 @@
+library/kong:3.9
+kong/kubernetes-ingress-controller:3.5
+library/postgres:16-alpine
+library/postgres:17-alpine
+minio/minio:RELEASE.2026-09-22T19-25-18Z docker.io/shashank04515/minio:RELEASE.2026-09-22T19-25-18Z
+minio/mc:20261101-dev docker.io/shashank04515/mc:20261101-dev
+curlimages/curl:8.24.0
