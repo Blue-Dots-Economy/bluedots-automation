@@ -34,6 +34,17 @@ data:
   S3_BUCKET: {{ .Values.global.s3.bucket | quote }}
   S3_FORCE_PATH_STYLE: {{ .Values.global.s3.forcePathStyle | quote }}
   AWS_REGION: {{ .Values.global.s3.region | quote }}
+  {{- /*
+    Explicit endpoint for S3-compatible stores (MinIO, Ceph RGW); emitted only
+    when set, so AWS keeps using the SDK's default resolution. Public is for
+    presigning only — a presigned URL encodes the host it was signed for.
+  */}}
+  {{- with .Values.global.s3.endpoint }}
+  S3_ENDPOINT: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.global.s3.publicEndpoint }}
+  S3_PUBLIC_ENDPOINT: {{ . | quote }}
+  {{- end }}
   # Campaign PII export download-link TTL (seconds), derived from the shared
   # global.campaignExportExpiryDays so the pre-signed link expires at the same time the
   # S3 lifecycle rule deletes the file (opentofu storage module). Default 1 day.

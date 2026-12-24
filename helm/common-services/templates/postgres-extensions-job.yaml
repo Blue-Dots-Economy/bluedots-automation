@@ -26,6 +26,7 @@ spec:
       labels: {{- include "platform.labels" . | nindent 8 }}
     spec:
       restartPolicy: Never
+      {{- include "platform.imagePullSecrets" . | nindent 6 }}
       containers:
         - name: ensure-extensions
           image: "{{ .Values.postgresql.image.registry }}/{{ .Values.postgresql.image.repository }}:{{ .Values.postgresql.image.tag }}"

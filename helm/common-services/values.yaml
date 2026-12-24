@@ -337,6 +337,13 @@ cert-manager:
 # global-secrets.yaml. Left blank in-repo so nothing sensitive is
 # committed; templates/secrets.yaml skips rendering when blank.
 # =============================================================================
+# Values shared with every subchart. minio/redis read this as a list of STRINGS
+# (`- name: {{ . }}`); signals reads a list of MAPS instead — do not unify them,
+# each chart keeps its own default on purpose. See repo-context for the incident.
+global:
+  imagePullSecrets:
+    - ghcr-pull
+
 credentials:
   # admin (`postgres` superuser) password
   postgresAdminPassword: ""  # PG_ADMIN_PW
@@ -351,6 +358,11 @@ credentials:
   keycloakPassword: ""  # KEYCLOAK_PG_PW
   notificationPassword: ""  # NOTIFICATION_PG_PW — filled by generate_secrets.sh
   redisPassword: ""  # REDIS_PW
+  # MinIO root password. Only consumed when `minio.enabled` is true.
+  minioRootPassword: ""  # MINIO_ROOT_PW
+  # Secret key for MinIO's non-root app user (see `minio.users`). Hand-set,
+  # not generated — must equal global.secrets.aws.secretAccessKey.
+  minioAppSecretKey: ""  # MINIO_APP_SECRET_KEY
 
 # -----------------------------------------------------------------------------
 # Managed Postgres (AWS RDS). The Bitnami subchart below is disabled
@@ -648,3 +660,32 @@ clusterAutoscaler:
   resources:
     requests: { cpu: 100m, memory: 300Mi }
     limits: { cpu: 200m, memory: 500Mi }
+
+# Self-hosted S3-compatible object storage. Disabled by default; AWS deployments
+# use real S3 + IRSA instead. Consumed by both the aggregator and s3-export
+# umbrella charts, which is why it lives here rather than in either app chart.
+minio:
+  enabled: false
+  mode: standalone
+  replicas: 1
+  existingSecret: data-minio
+  rootUser: ""
+  rootPassword: ""
+  persistence:
+    enabled: true
+    size: 20Gi
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 250m
+    limits:
+      memory: 2Gi
+      cpu: 1000m
+  consoleService:
+    type: ClusterIP
+  consoleIngress:
+    enabled: false
+  buckets: []
+  #  - name: <bucket>
+  #    policy: none
+  #    purge: false

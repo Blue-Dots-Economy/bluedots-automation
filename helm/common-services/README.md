@@ -83,6 +83,8 @@ Set in `secrets.yaml`. Empty values are filled by `bash generate_secrets.sh`, wh
 | `global.secrets.postgres.signalsPassword`, `.aggregatorPassword`, `.keycloakPassword`, `.notificationPassword` | One login per database. |
 | `global.secrets.postgres.aggregatorExportRoPassword`, `.campaignManagerSignalsRoPassword` | Read-only logins used by `platform-sync`. |
 | `global.secrets.redis.password` | Redis password. |
+| `credentials.minioRootPassword` | MinIO root password. Only consumed when `minio.enabled` is true. |
+| `credentials.minioAppSecretKey` | Secret key for MinIO's non-root app user. Hand-set, not generated — must equal `global.secrets.aws.secretAccessKey`. |
 
 The Keycloak password must be the same value the `keycloak` release reads. It is one key in `secrets.yaml`, so leave it to the script.
 
@@ -103,6 +105,10 @@ App charts reference this chart by name: `ingressClassName: kong`, the `cert-man
 ### Redis (`redis`)
 
 `redis.commonConfiguration` is pinned to `maxmemory-policy noeviction` with `maxmemory 512mb`, under the 512Mi container limit. Do not switch it to `allkeys-lru`. Evicting keys would silently drop rate-limit counters and OTP state.
+
+### MinIO (`minio`)
+
+Off by default (`minio.enabled: false`) — AWS deployments use real S3, provisioned by the opentofu `storage` module and reached with IRSA. Turn it on only where there is no managed object store; point the aggregator and `s3-export` at it with `global.s3.endpoint`/`publicEndpoint` in `cloud-values.yaml`, not inside this block. `minio.buckets`, `minio.policies` and `minio.users` must agree with `global.s3.bucket` and `global.secrets.aws.accessKeyId`/`secretAccessKey` — see the example in `common-services-overrides.yaml`.
 
 ### Cluster Autoscaler (`clusterAutoscaler`)
 
