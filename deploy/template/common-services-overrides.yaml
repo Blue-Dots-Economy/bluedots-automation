@@ -57,8 +57,10 @@ kong:
       - ghcr-pull   # must match _image_pull_secret in global-images.yaml
   env:
     real_ip_header: "X-Forwarded-For"
-    # The cluster's pod CIDR (kubectl get nodes -o wide, or kube-proxy's clusterCIDR).
-    trusted_ips: "UPDATE_THIS_VALUE"
+    # SECURITY: narrow this to the cluster's pod CIDR before a real deploy
+    # (kubectl get nodes -o wide, or kube-proxy's clusterCIDR). 0.0.0.0/0 lets
+    # any client forge X-Forwarded-For and bypass the per-IP rate limiter.
+    trusted_ips: "0.0.0.0/0"
   proxy:
     type: ClusterIP
     annotations:
