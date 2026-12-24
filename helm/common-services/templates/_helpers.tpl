@@ -47,20 +47,9 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
 {{/*
-Image pull secrets for this chart's OWN pod-producing templates (the vendored
-subcharts each have their own equivalent).
-
-WHY THIS EXISTS: these four templates previously emitted no imagePullSecrets at
-all, so on a private registry their pods pulled anonymously and failed with
-  pull access denied ... authorization failed: no basic auth credentials
-The only workaround was patching the namespace's `default` ServiceAccount by
-hand — invisible in the repo, and silently lost whenever the namespace is
-recreated. This removes the need for that.
-
-FORMAT: `global.imagePullSecrets` is a list of STRINGS here, matching this
-chart's subcharts (minio, redis). Do not switch it to the {name: x} map form —
-signals uses maps, these do not, and the two cannot share one value. See the
-comment on `global:` in values.yaml.
+Image pull secrets for this chart's own pod-producing templates (the vendored
+subcharts each have their own equivalent). List-of-strings format — see the
+`global:` comment in values.yaml.
 */}}
 {{- define "platform.imagePullSecrets" -}}
 {{- with (.Values.global).imagePullSecrets }}
