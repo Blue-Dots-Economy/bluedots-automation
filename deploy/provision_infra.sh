@@ -114,7 +114,7 @@ aws_all() {
     cd "$(aws_units)"
     case "$1" in
         plan)    terragrunt run --all init && terragrunt run --all plan ;;
-        plan-destroy) terragrunt run --all init && terragrunt run --all plan -destroy ;;
+        plan-destroy) terragrunt run --all init && terragrunt run --all -- plan -destroy ;;
         apply)   terragrunt run --all apply ;;
         destroy) aws_clear_load_balancers && terragrunt run --all destroy ;;
     esac
