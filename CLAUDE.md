@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **bluedots-automation** is the infrastructure-as-code and deployment system for the Blue Dots Economy platform. It does two things:
 
-1. **Provisions AWS EKS or Azure AKS infrastructure** using OpenTofu + Terragrunt (`infra/aws/`, `infra/azure/`), driven by `deploy/provision_infra.sh <aws|azure>`.
+1. **Provisions AWS EKS or Azure AKS infrastructure** using OpenTofu + Terragrunt (`infra/aws/`, `infra/azure/`), driven by `deploy/provision_infra.sh`, which picks the cloud from `cloud:` in the instance's `infra.yaml` (`aws` when absent).
 2. **Deploys the application stack** to Kubernetes using Helm (`helm/`), driven by `deploy/deploy_services.sh`.
 
 Each deployment is an **instance folder** (`deploy/<name>-cluster/`, git-ignored) copied from `deploy/template/`. The scripts need `INSTANCE_DIR` exported and are run from inside `deploy/` as `bash <script> ...`. See [DEPLOYMENT.md](DEPLOYMENT.md) for the guide; [docs/infra-reference.md](docs/infra-reference.md) and [docs/services-reference.md](docs/services-reference.md) document the instance files; each chart under `helm/` has a README for its values.

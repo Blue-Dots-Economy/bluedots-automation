@@ -1,5 +1,5 @@
 #!/bin/bash
-# Creates the cloud infra for one instance. Needs INSTANCE_DIR (the instance folder): export INSTANCE_DIR=deploy/<instance>; deploy/provision_infra.sh <cloud> [...]
+# Creates the cloud infra for one instance. Needs INSTANCE_DIR (the instance folder): export INSTANCE_DIR=deploy/<instance>; deploy/provision_infra.sh [<cloud>] [...]
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,7 +39,8 @@ need_secrets() {
 
 usage() {
     cat >&2 <<EOF
-Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh <cloud> [action]
+Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh [<cloud>] [action]
+  <cloud> is infra.yaml's cloud: (aws when absent); naming it here only checks that it matches.
   <cloud>                         full setup: state backend (if missing), all pieces, default StorageClass
   <cloud> plan|destroy            plan or destroy all pieces
   <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
@@ -178,20 +179,22 @@ default_sc() {
     done
 }
 
-[[ $# -ge 1 ]] || usage
-cloud="$1"; shift
+cloud="$(_yaml_get "$INSTANCE_DIR/infra.yaml" cloud)"; cloud="${cloud:-aws}"
+case "${1:-}" in aws|azure|gcp)
+    [[ "$1" == "$cloud" ]] || { echo "ERROR: you asked for $1 but $INSTANCE_DIR/infra.yaml has cloud: $cloud (aws when the key is absent)" >&2; exit 1; }
+    shift ;;
+esac
 case "$cloud" in
     aws)   STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}" ;;
     azure) STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-managed-csi-premium}" ;;  # AKS built-in class
     gcp) echo "ERROR: no infra code for $cloud yet" >&2; exit 1 ;;
-    *) usage ;;
+    *) echo "ERROR: $INSTANCE_DIR/infra.yaml has cloud: $cloud; use aws or azure" >&2; exit 1 ;;
 esac
-# infra.yaml must be in this cloud's shape, so one cloud's units never run on the other's config.
 case "${1:-}" in -h|--help) ;; *)
     if [[ "$cloud" == azure && -z "$(_yaml_get "$INSTANCE_DIR/infra.yaml" azure.subscription_id)" ]]; then
-        echo "ERROR: $INSTANCE_DIR/infra.yaml has no azure.subscription_id; an Azure instance takes the shape of deploy/template/infra.azure.yaml" >&2; exit 1
+        echo "ERROR: $INSTANCE_DIR/infra.yaml has cloud: azure but no azure.subscription_id" >&2; exit 1
     elif [[ "$cloud" == aws ]] && ! grep -q '^aws:' "$INSTANCE_DIR/infra.yaml"; then
-        echo "ERROR: $INSTANCE_DIR/infra.yaml has no aws: block; an AWS instance takes the shape of deploy/template/infra.yaml" >&2; exit 1
+        echo "ERROR: $INSTANCE_DIR/infra.yaml has no aws: block; set cloud: azure for an Azure instance" >&2; exit 1
     fi ;;
 esac
 

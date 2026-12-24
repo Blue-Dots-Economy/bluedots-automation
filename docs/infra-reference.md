@@ -12,9 +12,10 @@ Every resource is named `<name>-<environment>-...`. The cluster is `<name>-<envi
 
 | Key | Default | Meaning |
 |---|---|---|
+| `cloud` | `aws` | `aws` or `azure`; picks the infra code `provision_infra.sh` runs. |
 | `name` | required | Prefix of every resource. |
 | `environment` | required | 1-9 lowercase letters or digits. |
-| `region` | required | AWS region. |
+| `region` | required | AWS region, or Azure location. |
 
 ## network
 
@@ -121,13 +122,14 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 
 ## azure
 
-Used by `provision_infra.sh azure`; copy `deploy/template/infra.azure.yaml` over `infra.yaml`. The cloud-neutral sections keep their meaning, with these differences: `region` is an Azure location, `network.subnet_config` entries have a `type` of `public`, `aks`, `postgres` or `private` and no `availability_zone`, `backup.schedule` is an ISO 8601 repeating interval (`R/2025-01-01T18:30:00+00:00/P1D`), and the AWS-only keys (`cluster.private_endpoint`, `backup.min/max_retention_days`, windows, `include_s3`) are ignored.
+Read when `cloud: azure`; the block is in the same `infra.yaml`. The cloud-neutral sections keep their meaning, with these differences: `region` is an Azure location, the subnets come from `azure.subnet_config` (each with a `type` of `public`, `aks`, `postgres` or `private`, no `availability_zone`) and `network.subnet_config` is ignored, `cluster.storage_class` is an AKS class such as `managed-csi-premium`, `backup.schedule` is an ISO 8601 repeating interval (`R/2025-01-01T18:30:00+00:00/P1D`), and the AWS-only keys (`cluster.private_endpoint`, `backup.min/max_retention_days`, windows, `include_s3`) are ignored.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `azure.subscription_id` | required | Subscription everything is created in. |
 | `azure.resource_group` | `<name>-<environment>-rg` | Resource group of the instance. |
 | `azure.create_resource_group` | `true` | `false` when the resource group already exists. |
+| `azure.subnet_config` | none | Subnets of the VNet; needs one `aks` subnet, and a `postgres` subnet when `database.enabled`. |
 | `azure.node_vm_size` | `Standard_D4as_v5` | Node size. |
 | `azure.zones` | `[]` | Availability zones for the nodes. |
 | `azure.database_sku` | `B_Standard_B1ms` | Flexible Server size; HA (`database.multi_az`) needs General Purpose or larger. |

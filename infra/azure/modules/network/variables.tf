@@ -84,7 +84,7 @@ variable "subnet_config" {
 
   validation {
     condition     = !var.create_network || length([for v in values(var.subnet_config) : v if v.type == "aks"]) > 0
-    error_message = "subnet_config needs a subnet with type: aks for the cluster nodes (an AWS-shaped infra.yaml has none)."
+    error_message = "azure.subnet_config in infra.yaml needs a subnet with type: aks for the cluster nodes."
   }
 }
 

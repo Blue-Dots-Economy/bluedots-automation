@@ -22,7 +22,7 @@ inputs = {
   existing_postgres_subnet_id = try(local.infra.network.postgres_subnet_id, "")
 
   vnet_cidr           = try(local.infra.network.cidr, "10.0.0.0/16")
-  subnet_config       = local.infra.network.subnet_config
+  subnet_config       = try(local.infra.azure.subnet_config, {})
   nat_gateway_enabled = try(local.infra.network.nat_gateway, true)
   ingress_cidr_blocks = try(local.infra.network.ingress_cidrs, ["0.0.0.0/0"])
 }

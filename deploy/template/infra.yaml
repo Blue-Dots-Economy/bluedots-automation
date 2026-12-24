@@ -1,12 +1,13 @@
-# Cloud infrastructure for this instance, read by deploy/provision_infra.sh <cloud>.
-# Top-level sections are cloud-neutral; cloud-specific names live under the cloud's own block (aws:).
+# Cloud infrastructure for this instance, read by deploy/provision_infra.sh.
+# Top-level sections are cloud-neutral; cloud-specific names live under the cloud's own block (aws: or azure:).
 
+cloud: aws              # aws | azure; absent = aws
 name: "purple-dots"     # prefix of every cloud resource: <name>-<environment>-...
 environment: "dev"      # 1-9 lowercase letters/digits
-region: "ap-south-1"
+region: "ap-south-1"    # Azure: a location such as centralindia
 
 network:
-  create: true                # false = use an existing network (set vpc_id + subnet ids)
+  create: true                # false = use an existing network (AWS: vpc_id + subnet ids; Azure: vnet_id + aks_subnet_ids + postgres_subnet_id)
   # vpc_id: ""
   # private_subnet_ids: []
   # public_subnet_ids: []
@@ -14,7 +15,7 @@ network:
   nat_gateway: true
   # ingress_cidrs: ["0.0.0.0/0"]   # allowed HTTP/HTTPS sources
   # Each subnet defaults to /24 and cidr_netnum is its block index (/16: 0..255); with prefix_length, blocks of that size.
-  subnet_config:
+  subnet_config:              # AWS only; Azure reads azure.subnet_config
     public-a:
       type: public
       availability_zone: "a"
@@ -50,7 +51,7 @@ network:
       prefix_length: 24
 
 cluster:
-  version: "1.35"
+  version: "1.35"           # Azure: AKS minor version, "" = the AKS default
   node_disk_gb: 40
   nodes_min: 2              # 2 for multi-zone (one node per zone)
   nodes_max: 6
@@ -59,14 +60,14 @@ cluster:
   # node_subnets: ["private-eks-a"]
   public_endpoint: false    # cluster API reachable from the internet
   private_endpoint: true
-  storage_class: gp3        # made the cluster's default StorageClass; gp3 is created if missing, any other must already exist
+  storage_class: gp3        # made the cluster's default StorageClass; gp3 is created if missing, any other must already exist. Azure: managed-csi-premium
 
 database:
   enabled: true             # false = no RDS; then set postgresql.enabled: true in common-services-overrides.yaml
   version: "17"
-  storage_gb: 20
+  storage_gb: 20            # Azure rounds up to a size Flexible Server offers (min 32)
   max_storage_gb: 50        # storage autoscaling cap (0 disables)
-  multi_az: false           # true for prod HA
+  multi_az: false           # true for prod HA; Azure needs a General Purpose or Memory Optimized azure.database_sku
   backup_days: 7            # automated backups + point-in-time restore
   # deletion_protection: true
   # skip_final_snapshot: false
@@ -75,7 +76,7 @@ database:
 # Cluster backups (state + volumes; the database has its own). Prod below; dev/UAT use weekly / 7 days.
 backup:
   enabled: true
-  schedule: "cron(30 18 ? * * *)"   # UTC = 00:00 IST daily. Dev/UAT: "cron(30 18 ? * SUN *)"
+  schedule: "cron(30 18 ? * * *)"   # UTC = 00:00 IST daily. Dev/UAT: "cron(30 18 ? * SUN *)". Azure: ISO 8601, "R/2025-01-01T18:30:00+00:00/P1D"
   retention_days: 30
   min_retention_days: 7     # vault lock floor, <= retention_days
   max_retention_days: 35    # vault lock ceiling, >= retention_days
@@ -126,3 +127,34 @@ aws:
     enabled: false
     log_types: [api, controllerManager, scheduler]   # also: audit, authenticator
     log_retention_days: 30
+
+azure:
+  subscription_id: ""                 # required when cloud is azure
+  resource_group: ""                  # empty = <name>-<environment>-rg
+  create_resource_group: true         # false = the resource group already exists
+  # Subnets span every zone. type: public (VPN host) | aks (nodes + bastion) | postgres (delegated) | private
+  subnet_config:
+    public:
+      type: public
+      cidr_netnum: 1
+    aks:
+      type: aks
+      cidr_netnum: 4
+      prefix_length: 22               # Azure CNI overlay: nodes only, pods use cluster.pod_cidr
+    postgres:
+      type: postgres
+      cidr_netnum: 2
+  node_vm_size: "Standard_D4as_v5"
+  zones: ["1", "2"]                   # [] where the region has no availability zones
+  database_sku: "B_Standard_B1ms"     # GP_Standard_D2ds_v5 (+ multi_az) for prod
+  vpn_vm_size: "Standard_B2s"
+  bastion_vm_size: "Standard_B2ms"
+  storage_replication: "ZRS"          # LRS where the region has no zones
+  admin_group_object_ids: []          # Entra ID groups that get cluster admin
+  service_account_subjects:           # pods allowed to use the app identity (Blob access)
+    - "system:serviceaccount:aggregator:aggregator-api"
+    - "system:serviceaccount:aggregator:aggregator-worker"
+  monitor:
+    enabled: false                    # Container Insights + control-plane logs to Log Analytics
+    log_retention_days: 30
+  tags: {}
