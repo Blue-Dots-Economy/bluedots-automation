@@ -25,11 +25,8 @@ global:
       allowedOrigins: "https://UPDATE_THIS_VALUE"  # comma list: https://<each signals host>, plus localhost for dev
       network: "purple_dot"       # same as global-values _network
 
-# postgres.host activates the bootstrap Job; postgresBootstrap.enabled fires it.
-# Together they create the dpg/aggregator/notification/keycloak roles+databases
-# on TCL's managed Postgres host.
-postgres:
-  host: "UPDATE_THIS_VALUE"           # same value as global.cloud.postgres.host above
+# postgresBootstrap.enabled fires the bootstrap Job that creates the
+# dpg/aggregator/notification/keycloak roles+databases on global.cloud.postgres.host above.
 postgresBootstrap:
   enabled: true
 
