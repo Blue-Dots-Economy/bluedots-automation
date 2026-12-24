@@ -626,14 +626,18 @@ function preflight() {
         echo "ERROR: $SECRETS_FILE is missing, in the old format, or not generated (global.secrets.postgres.adminPassword is empty); run deploy/generate_secrets.sh from $INSTANCE_DIR." >&2
         exit 1
     }
-    test -f "$CLOUD_VALUES" || { echo "ERROR: $CLOUD_VALUES not found; run deploy/provision_infra.sh aws, or copy it from deploy/template and fill it in." >&2; exit 1; }
+    test -f "$CLOUD_VALUES" || { echo "ERROR: $CLOUD_VALUES not found; run deploy/provision_infra.sh <aws|azure>, or copy it from deploy/template and fill it in." >&2; exit 1; }
     for _rel in monitoring common-services; do   # these two carry the storage class / Postgres switch
         [[ -f "$INSTANCE_DIR/$_rel-overrides.yaml" ]] || echo "WARNING: $INSTANCE_DIR/$_rel-overrides.yaml is missing; copy it from the template or its settings fall back to chart defaults." >&2
     done
-    [[ -n "$(_yaml_get "$CLOUD_VALUES" global.s3.bucket)" ]] || {  # the template copy ships empty
-        echo "ERROR: global.s3.bucket is empty in $CLOUD_VALUES; run deploy/provision_infra.sh aws, or fill it in by hand." >&2
+    [[ -n "$(_yaml_get "$CLOUD_VALUES" global.s3.bucket)$(_yaml_get "$CLOUD_VALUES" global.cloud.azure.storage.container)" ]] || {  # the template copy ships empty
+        echo "ERROR: global.s3.bucket (AWS) or global.cloud.azure.storage.container (Azure) is empty in $CLOUD_VALUES; run deploy/provision_infra.sh <aws|azure>, or fill it in by hand." >&2
         exit 1
     }
+    _sc="$(_yaml_get "$INSTANCE_DIR/monitoring-overrides.yaml" _storage_class 2>/dev/null || true)"; _sc="${_sc##* }"  # drop the YAML anchor
+    if [[ -n "$_sc" ]] && ! kubectl get storageclass "$_sc" >/dev/null 2>&1; then
+        echo "WARNING: StorageClass \"$_sc\" (_storage_class in monitoring-overrides.yaml) is not in the cluster; monitoring volumes would stay Pending (AKS: managed-csi-premium)." >&2
+    fi
     echo "context : $(kubectl config current-context)"
     echo "secrets : $SECRETS_FILE"
     echo "cloud   : $CLOUD_VALUES"

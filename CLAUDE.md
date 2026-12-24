@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **bluedots-automation** is the infrastructure-as-code and deployment system for the Blue Dots Economy platform. It does two things:
 
-1. **Provisions AWS EKS infrastructure** using OpenTofu + Terragrunt (`infra/aws/`), driven by `deploy/provision_infra.sh`.
+1. **Provisions AWS EKS or Azure AKS infrastructure** using OpenTofu + Terragrunt (`infra/aws/`, `infra/azure/`), driven by `deploy/provision_infra.sh`, which picks the cloud from `cloud:` in the instance's `infra.yaml` (`aws` when absent).
 2. **Deploys the application stack** to Kubernetes using Helm (`helm/`), driven by `deploy/deploy_services.sh`.
 
 Each deployment is an **instance folder** (`deploy/<name>-cluster/`, git-ignored) copied from `deploy/template/`. The scripts need `INSTANCE_DIR` exported and are run from inside `deploy/` as `bash <script> ...`. See [DEPLOYMENT.md](DEPLOYMENT.md) for the guide; [docs/infra-reference.md](docs/infra-reference.md) and [docs/services-reference.md](docs/services-reference.md) document the instance files; each chart under `helm/` has a README for its values.
@@ -228,7 +228,7 @@ Also needed: AWS credentials with VPC/EKS/IAM/S3 rights; a GHCR `read:packages` 
 `.github/workflows/ci.yml` runs static checks on PRs (and develop/main pushes) that touch `helm/**`, `infra/**` or `deploy/**`, with no cluster or cloud credentials:
 
 - **helm job**: the shell and rendering assertions (`scripts/assert-realm.sh`, `assert-pull-secret.sh`, `test-image-pull-secret.sh`, `assert-generated-values.sh`, `assert-overrides.sh`, `assert-shell.sh`, the `generate_secrets.sh` check), `helm lint` on every chart, `helm template` render smoke tests with the `deploy/template/` files, promtool alert-rule tests, render assertions for notification-service and keycloak, and the DHI image checks below. `signals` renders in CI only with the network schema files that `fetch_app_configs` fetches at deploy time, which are not committed.
-- **tofu job**: `tofu fmt -check -recursive`, `terragrunt hcl fmt` and `tofu validate` on every module under `infra/aws/modules/*`. Keep the tree `tofu fmt`-clean or the job fails.
+- **tofu job**: `tofu fmt -check -recursive`, `terragrunt hcl fmt` and `tofu validate` on every module under `infra/aws/modules/*` and `infra/azure/modules/*`. Keep the tree `tofu fmt`-clean or the job fails.
 
 The helm job also runs a **DHI mirror drift check**: it renders monitoring + common-services and fails if any `ghcr.io/blue-dots-economy/dhi/*` ref is missing from `.github/dhi-mirror-images.txt`. That combination is an ImagePullBackOff at deploy time whose error text (`denied`) reads like a credentials problem, so it's worth catching in the PR.
 

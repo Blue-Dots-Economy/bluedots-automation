@@ -28,6 +28,11 @@ data:
   S3_BUCKET: {{ .Values.global.s3.bucket | quote }}
   S3_FORCE_PATH_STYLE: {{ .Values.global.s3.forcePathStyle | quote }}
   AWS_REGION: {{ .Values.global.s3.region | quote }}
+  {{- with (((.Values.global | default dict).cloud | default dict).azure | default dict).storage }}
+  AZURE_STORAGE_ACCOUNT: {{ .account | quote }}
+  AZURE_STORAGE_CONTAINER: {{ .container | quote }}
+  AZURE_STORAGE_BLOB_ENDPOINT: {{ .blobEndpoint | quote }}
+  {{- end }}
   # Campaign PII export download-link TTL (seconds), derived from the shared
   # global.campaignExportExpiryDays so the pre-signed link expires at the same time the
   # S3 lifecycle rule deletes the file (opentofu storage module). Default 1 day.
