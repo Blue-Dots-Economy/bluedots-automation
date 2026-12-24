@@ -119,6 +119,30 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 | `aws.cloudwatch.log_types` | `[api, controllerManager, scheduler]` | Also available: `audit`, `authenticator`. |
 | `aws.cloudwatch.log_retention_days` | `30` | Log retention. |
 
+## azure
+
+Used by `provision_infra.sh azure`; copy `deploy/template/infra.azure.yaml` over `infra.yaml`. The cloud-neutral sections keep their meaning, with these differences: `region` is an Azure location, `network.subnet_config` entries have a `type` of `public`, `aks`, `postgres` or `private` and no `availability_zone`, `backup.schedule` is an ISO 8601 repeating interval (`R/2025-01-01T18:30:00+00:00/P1D`), and the AWS-only keys (`cluster.private_endpoint`, `backup.min/max_retention_days`, windows, `include_s3`) are ignored.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `azure.subscription_id` | required | Subscription everything is created in. |
+| `azure.resource_group` | `<name>-<environment>-rg` | Resource group of the instance. |
+| `azure.create_resource_group` | `true` | `false` when the resource group already exists. |
+| `azure.node_vm_size` | `Standard_D4as_v5` | Node size. |
+| `azure.zones` | `[]` | Availability zones for the nodes. |
+| `azure.database_sku` | `B_Standard_B1ms` | Flexible Server size; HA (`database.multi_az`) needs General Purpose or larger. |
+| `azure.database_zone` | any | Zone of the Flexible Server. |
+| `azure.vpn_vm_size` | `Standard_B2s` | VPN host size. |
+| `azure.bastion_vm_size` | `Standard_B2ms` | Bastion size. |
+| `azure.storage_replication` | `ZRS` | App storage account replication; `LRS` in regions without zones. |
+| `azure.admin_group_object_ids` | `[]` | Entra ID groups with cluster admin. |
+| `azure.service_account_subjects` | aggregator api and worker | Service accounts federated to the app identity (Blob access). |
+| `azure.monitor.enabled` | `false` | Container Insights and control-plane logs to Log Analytics. |
+| `azure.monitor.log_retention_days` | `30` | Log retention. |
+| `azure.tags` | `{}` | Extra tags on every resource. |
+
+On Azure the parts are `network`, `aks`, `storage`, `identity` (app managed identity), `postgres`, `backup`, `bastion`, `pritunl` and `output-file`.
+
 ## Which part reads what
 
 | Part | Reads |

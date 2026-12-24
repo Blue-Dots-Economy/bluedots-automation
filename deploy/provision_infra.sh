@@ -28,9 +28,8 @@ _yaml_get() {
         }' "$1"
 }
 
-# Default StorageClass from infra.yaml cluster.storage_class (gp3 when absent).
+# Default StorageClass from infra.yaml cluster.storage_class (per-cloud default when absent, set once the cloud is known).
 STORAGE_CLASS_TYPE=$(_yaml_get "$INSTANCE_DIR/infra.yaml" cluster.storage_class)
-STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}"
 
 # The RDS password comes from secrets.yaml; only needed when infra.yaml database.enabled is not false.
 need_secrets() {
@@ -46,14 +45,16 @@ Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh <cloud> [action]
   <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
   <cloud> backend|default_sc      only the state backend, or only the default StorageClass
   aws grant_admin [<principal-arn>|--list|--dry-run]   give an IAM principal (default: you) cluster-admin on the EKS cluster
-Clouds: aws. Pieces (aws): $(aws_pieces | tr '\n' ' ')(also cluster=eks, database=rds, vpn=pritunl)
+  azure grant_admin [<object-id>|--list|--dry-run]     give an Entra ID principal (default: you) cluster-admin on the AKS cluster
+Clouds: aws, azure. Pieces (aws): $(cloud=aws pieces | tr '\n' ' ')(also cluster=eks, database=rds, vpn=pritunl)
+  Pieces (azure): $(cloud=azure pieces | tr '\n' ' ')(also cluster=aks, database=postgres, vpn=pritunl)
 Set AUTO_APPROVE=1 to skip apply/destroy prompts on a single piece.
 EOF
     exit 2
 }
 
-aws_units() { echo "$REPO_ROOT/infra/aws/units"; }
-aws_pieces() { find "$(aws_units)" -mindepth 2 -maxdepth 2 -name terragrunt.hcl | xargs -n1 dirname | xargs -n1 basename | sort; }
+units() { echo "$REPO_ROOT/infra/$cloud/units"; }
+pieces() { find "$(units)" -mindepth 2 -maxdepth 2 -name terragrunt.hcl | xargs -n1 dirname | xargs -n1 basename | sort; }
 
 # True when $1 is set to something other than 0/false/no.
 _truthy() { local v; v=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]'); [[ -n "$v" && ! "$v" =~ ^(0|false|no|n)$ ]]; }
@@ -66,32 +67,53 @@ _check_context() {
     clu="$(kubectl config view --minify -o jsonpath='{.contexts[0].context.cluster}' 2>/dev/null || true)"
     [[ "$cur $clu" == *"$want"* ]] && return 0
     _truthy "${ALLOW_CONTEXT_MISMATCH:-}" && return 0
-    echo "ERROR: kube context '$cur' is not this instance's cluster ($want). Run: aws eks update-kubeconfig --name $want --region <region>, or set ALLOW_CONTEXT_MISMATCH=1." >&2
+    if [[ "$cloud" == azure ]]; then
+        echo "ERROR: kube context '$cur' is not this instance's cluster ($want). Run: az aks get-credentials -g <resource-group> -n $want, or set ALLOW_CONTEXT_MISMATCH=1." >&2
+    else
+        echo "ERROR: kube context '$cur' is not this instance's cluster ($want). Run: aws eks update-kubeconfig --name $want --region <region>, or set ALLOW_CONTEXT_MISMATCH=1." >&2
+    fi
     return 1
 }
 
-aws_backend() {
+cloud_backend() {
     echo "Creating the state backend"
-    ( cd "$INSTANCE_DIR" && bash "$REPO_ROOT/infra/aws/scripts/create_tf_backend.sh" )
+    ( cd "$INSTANCE_DIR" && bash "$REPO_ROOT/infra/$cloud/scripts/create_tf_backend.sh" )
 }
 
-aws_env() {
-    [[ -f "$INSTANCE_DIR/tf.sh" ]] || aws_backend
+cloud_env() {
+    [[ -f "$INSTANCE_DIR/tf.sh" ]] || cloud_backend
     # shellcheck disable=SC1091
     source "$INSTANCE_DIR/tf.sh"
 }
 
-# Deletes the cluster's LoadBalancer Services (Kubernetes-made ELBs tofu does not track) so network destroy is not blocked.
-aws_clear_load_balancers() {
-    local cluster region kc svcs svc err
-    cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
+# Writes a kubeconfig for the instance cluster to $2; returns 3 when the cluster does not exist.
+_cluster_kubeconfig() {
+    local cluster="$1" kc="$2" region err rg
     region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
+    if [[ "$cloud" == azure ]]; then
+        rg="$(_yaml_get "$INSTANCE_DIR/infra.yaml" azure.resource_group)"
+        rg="${rg:-${cluster%-cluster}-rg}"
+        if ! err=$(az aks show -g "$rg" -n "$cluster" -o none 2>&1); then
+            [[ "$err" == *ResourceNotFound* || "$err" == *ResourceGroupNotFound* ]] || { echo "ERROR: cannot check cluster $cluster in $rg: $err" >&2; return 1; }
+            echo "Cluster $cluster not found in $rg; skipping LoadBalancer cleanup"; return 3
+        fi
+        az aks get-credentials -g "$rg" -n "$cluster" --file "$kc" --overwrite-existing >/dev/null && kubelogin convert-kubeconfig -l azurecli --kubeconfig "$kc"
+        return
+    fi
     if ! err=$(aws eks describe-cluster --name "$cluster" --region "$region" 2>&1 >/dev/null); then
         [[ "$err" == *ResourceNotFoundException* ]] || { echo "ERROR: cannot check cluster $cluster in $region: $err" >&2; return 1; }
-        echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 0
+        echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 3
     fi
-    kc="$(mktemp)"
     aws eks update-kubeconfig --name "$cluster" --region "$region" --kubeconfig "$kc" >/dev/null
+}
+
+# Deletes the cluster's LoadBalancer Services (Kubernetes-made load balancers tofu does not track) so network destroy is not blocked.
+clear_load_balancers() {
+    local cluster kc svcs svc rc=0
+    cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
+    kc="$(mktemp)"
+    _cluster_kubeconfig "$cluster" "$kc" || rc=$?
+    [[ $rc -eq 0 ]] || { rm -f "$kc"; [[ $rc -eq 3 ]] && return 0; return 1; }
     if ! svcs="$(kubectl --kubeconfig "$kc" get svc -A -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}')"; then
         rm -f "$kc"; echo "ERROR: cluster $cluster is unreachable (private endpoint? connect the VPN); its load balancers would block the network destroy" >&2; return 1
     fi
@@ -107,42 +129,45 @@ aws_clear_load_balancers() {
     rm -f "$kc"
 }
 
-aws_all() {
-    aws_env
-    cd "$(aws_units)"
+cloud_all() {
+    cloud_env
+    cd "$(units)"
     case "$1" in
         plan)    terragrunt run --all init && terragrunt run --all plan ;;
         apply)   terragrunt run --all apply ;;
-        destroy) aws_clear_load_balancers && terragrunt run --all destroy ;;
+        destroy) clear_load_balancers && terragrunt run --all destroy ;;
     esac
 }
 
-aws_piece() {
-    local piece="$1" action="$2"
-    case "$piece" in cluster) piece=eks ;; database) piece=rds ;; vpn) piece=pritunl ;; esac
-    [[ -f "$(aws_units)/$piece/terragrunt.hcl" ]] || { echo "ERROR: unknown aws piece '$piece'" >&2; usage; }
+cloud_piece() {
+    local piece="$1" action="$2" cluster_piece=eks
+    [[ "$cloud" == azure ]] && cluster_piece=aks
+    case "$cloud:$piece" in
+        *:cluster) piece=$cluster_piece ;; aws:database) piece=rds ;; azure:database) piece=postgres ;; *:vpn) piece=pritunl ;;
+    esac
+    [[ -f "$(units)/$piece/terragrunt.hcl" ]] || { echo "ERROR: unknown $cloud piece '$piece'" >&2; usage; }
     [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
-    aws_env
-    cd "$(aws_units)/$piece"
+    cloud_env
+    cd "$(units)/$piece"
     echo "Running $action on $piece"
     case "$action" in
         plan)    terragrunt init && terragrunt plan ;;
         apply)   terragrunt init -input=false && terragrunt apply -input=false $(_truthy "${AUTO_APPROVE:-}" && echo -auto-approve) ;;
-        destroy) { [[ "$piece" != eks ]] || aws_clear_load_balancers; } && terragrunt init -input=false && terragrunt destroy -input=false $(_truthy "${AUTO_APPROVE:-}" && echo -auto-approve) ;;
+        destroy) { [[ "$piece" != "$cluster_piece" ]] || clear_load_balancers; } && terragrunt init -input=false && terragrunt destroy -input=false $(_truthy "${AUTO_APPROVE:-}" && echo -auto-approve) ;;
     esac
 }
 
-# Makes $STORAGE_CLASS_TYPE the cluster default; creates it only when it is gp3, the one class defined here.
-aws_default_sc() {
+# Makes $STORAGE_CLASS_TYPE the cluster default; creates it only when it is gp3 on aws, the one class defined here.
+default_sc() {
     local sc="$STORAGE_CLASS_TYPE" other
     _check_context || return 1
     echo "Default StorageClass $sc on kube context: $(kubectl config current-context)"
     if kubectl get sc "$sc" >/dev/null 2>&1; then
         echo "StorageClass \"$sc\" already exists -- marking it default"
-    elif [[ "$sc" == "gp3" ]]; then
+    elif [[ "$cloud" == aws && "$sc" == "gp3" ]]; then
         kubectl apply -f "$REPO_ROOT/infra/aws/scripts/gp3-sc.yaml"
     else
-        echo "ERROR: StorageClass \"$sc\" does not exist; create it on this platform first (only gp3 can be created here)." >&2
+        echo "ERROR: StorageClass \"$sc\" does not exist; create it on this platform first (only gp3 on aws can be created here)." >&2
         return 1
     fi
     kubectl patch storageclass "$sc" -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
@@ -156,9 +181,18 @@ aws_default_sc() {
 [[ $# -ge 1 ]] || usage
 cloud="$1"; shift
 case "$cloud" in
-    aws) ;;
-    azure|gcp) echo "ERROR: no infra code for $cloud yet" >&2; exit 1 ;;
+    aws)   STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}" ;;
+    azure) STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-managed-csi-premium}" ;;  # AKS built-in class
+    gcp) echo "ERROR: no infra code for $cloud yet" >&2; exit 1 ;;
     *) usage ;;
+esac
+# infra.yaml must be in this cloud's shape, so one cloud's units never run on the other's config.
+case "${1:-}" in -h|--help) ;; *)
+    if [[ "$cloud" == azure && -z "$(_yaml_get "$INSTANCE_DIR/infra.yaml" azure.subscription_id)" ]]; then
+        echo "ERROR: $INSTANCE_DIR/infra.yaml has no azure.subscription_id; an Azure instance takes the shape of deploy/template/infra.azure.yaml" >&2; exit 1
+    elif [[ "$cloud" == aws ]] && ! grep -q '^aws:' "$INSTANCE_DIR/infra.yaml"; then
+        echo "ERROR: $INSTANCE_DIR/infra.yaml has no aws: block; an AWS instance takes the shape of deploy/template/infra.yaml" >&2; exit 1
+    fi ;;
 esac
 
 case "${1:-}" in
@@ -166,12 +200,12 @@ case "${1:-}" in
     *) need_secrets ;;
 esac
 case "${1:-}" in
-    "")          aws_env; aws_all apply; aws_default_sc ;;
-    plan|destroy) aws_all "$1" ;;
-    apply)       aws_all apply ;;
-    backend)     aws_backend ;;
-    default_sc)  aws_default_sc ;;
-    grant_admin) shift; bash "$REPO_ROOT/infra/aws/scripts/grant-cluster-admin.sh" "$@" ;;
+    "")          cloud_env; cloud_all apply; default_sc ;;
+    plan|destroy) cloud_all "$1" ;;
+    apply)       cloud_all apply ;;
+    backend)     cloud_backend ;;
+    default_sc)  default_sc ;;
+    grant_admin) shift; bash "$REPO_ROOT/infra/$cloud/scripts/grant-cluster-admin.sh" "$@" ;;
     -h|--help)   usage ;;
-    *)           aws_piece "$1" "${2:-apply}" ;;
+    *)           cloud_piece "$1" "${2:-apply}" ;;
 esac

@@ -461,7 +461,7 @@ jobs:
 
       # Blocking: formatting drift fails the check. Keep the tree `tofu fmt`-clean.
       - name: tofu fmt
-        run: tofu fmt -check -recursive infra/aws
+        run: tofu fmt -check -recursive infra/aws infra/azure
 
       - name: terragrunt hcl fmt
         env:
@@ -472,12 +472,12 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/terragrunt" "https://github.com/gruntwork-io/terragrunt/releases/download/${TERRAGRUNT_VERSION}/terragrunt_linux_amd64"
           echo "${TERRAGRUNT_SHA256}  $RUNNER_TEMP/terragrunt" | sha256sum -c -
           sudo install -m 0755 "$RUNNER_TEMP/terragrunt" /usr/local/bin/terragrunt
-          cd infra/aws && terragrunt hcl fmt --check
+          for d in infra/aws infra/azure; do (cd "$d" && terragrunt hcl fmt --check); done
 
       - name: tofu validate (all modules)
         run: |
           rc=0
-          for module in infra/aws/modules/*/; do
+          for module in infra/aws/modules/*/ infra/azure/modules/*/; do
             echo "::group::tofu validate $module"
             if ( cd "$module" && tofu init -backend=false -no-color >/dev/null && tofu validate -no-color ); then
               echo "$module OK"

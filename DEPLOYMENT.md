@@ -100,6 +100,16 @@ bash provision_infra.sh aws destroy
 
 It first deletes the cluster's LoadBalancer Services (it asks to confirm; `AUTO_APPROVE=1` skips the question), then destroys the parts that are switched on. The state bucket and the final database snapshot are not removed; delete them by hand. With `backup.force_destroy: false` (the template default) the backup part keeps its recovery points and the destroy stops at it while points remain. On throwaway instances set `force_destroy: true` and `vault_lock: false`: then destroying the backup part also deletes its recovery points, which a lock would refuse until they pass their retention. Remove the services first with `cleanup_all_services` if you want a clean teardown.
 
+## On Azure
+
+The same steps with `azure` in place of `aws`. Tools: `az` (logged in with `az login`) and `kubelogin` instead of `aws`.
+
+1. After copying the template, replace `infra.yaml` with the Azure shape: `cp template/infra.azure.yaml $INSTANCE_DIR/infra.yaml`. Set `azure.subscription_id`, `region` (an Azure location such as `centralindia`) and `bastion.authorized_keys`. In `monitoring-overrides.yaml` set `_storage_class` to `managed-csi-premium`.
+2. `bash provision_infra.sh azure plan`, then `apply`. The state storage account is created on the first run, in its own resource group.
+3. `bash provision_infra.sh azure grant_admin`, then `az aks get-credentials -g <name>-<environment>-rg -n <name>-<environment>-cluster` and `kubelogin convert-kubeconfig -l azurecli`, then `bash provision_infra.sh azure default_sc`.
+
+Parts: `network`, `aks` (or `cluster`), `storage`, `identity`, `postgres` (or `database`), `output-file`, `backup`, `bastion`, `pritunl` (or `vpn`). `cloud-values.yaml` gets the workload identity client id, the Blob storage account and container, the Postgres host and admin user, and the Kong settings Azure's load balancer needs (no PROXY protocol). The bastion fetches its kubeconfig by itself once its cluster roles apply (a few minutes after `bastion apply`; `systemctl status aks-kubeconfig` shows progress). Destroying `backup` leaves the snapshot resource group `<resource group>-backup-snapshots` if it still holds snapshots; delete them first. The aggregator and s3-export images still talk to S3 only, so bulk uploads and campaign exports do not work on Azure until those apps support Blob storage.
+
 ---
 
 # Part 2: Deploy the services

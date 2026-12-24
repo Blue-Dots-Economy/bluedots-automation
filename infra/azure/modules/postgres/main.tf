@@ -1,0 +1,81 @@
+locals {
+  environment_name = "${var.building_block}-${var.environment}"
+  name             = "${local.environment_name}-postgres"
+  common_tags = merge({
+    Environment   = var.environment
+    BuildingBlock = var.building_block
+    ManagedBy     = "Terraform"
+    CloudProvider = "Azure"
+  }, var.tags)
+
+  storage_sizes_mb = [32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4193280, 8388608, 16777216, 33553408]
+  storage_mb       = try([for s in local.storage_sizes_mb : s if s >= var.storage_gb * 1024][0], max(local.storage_sizes_mb...))
+}
+
+resource "azurerm_private_dns_zone" "postgres" {
+  name                = "${local.name}.private.postgres.database.azure.com"
+  resource_group_name = var.resource_group_name
+  tags                = local.common_tags
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "postgres" {
+  name                 = "${local.name}-vnet"
+  private_dns_zone_id  = azurerm_private_dns_zone.postgres.id
+  virtual_network_id   = var.vnet_id
+  registration_enabled = false
+  tags                 = local.common_tags
+}
+
+resource "azurerm_postgresql_flexible_server" "this" {
+  name                          = local.name
+  location                      = var.location
+  resource_group_name           = var.resource_group_name
+  version                       = var.engine_version
+  sku_name                      = var.sku_name
+  storage_mb                    = local.storage_mb
+  auto_grow_enabled             = var.auto_grow
+  zone                          = var.zone
+  delegated_subnet_id           = var.delegated_subnet_id
+  private_dns_zone_id           = azurerm_private_dns_zone.postgres.id
+  public_network_access_enabled = false
+  administrator_login           = var.admin_username
+  administrator_password        = var.admin_password
+  backup_retention_days         = var.backup_retention_days
+  geo_redundant_backup_enabled  = false
+  tags                          = local.common_tags
+
+  dynamic "high_availability" {
+    for_each = var.multi_az ? [1] : []
+    content {
+      mode = "ZoneRedundant"
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [zone, high_availability[0].standby_availability_zone] # Azure swaps them on failover
+  }
+
+  depends_on = [azurerm_private_dns_zone_virtual_network_link.postgres]
+}
+
+resource "azurerm_postgresql_flexible_server_configuration" "extensions" {
+  name      = "azure.extensions"
+  server_id = azurerm_postgresql_flexible_server.this.id
+  value     = join(",", var.extensions)
+}
+
+resource "azurerm_postgresql_flexible_server_configuration" "secure_transport" {
+  name      = "require_secure_transport"
+  server_id = azurerm_postgresql_flexible_server.this.id
+  value     = var.force_ssl ? "on" : "off"
+
+  depends_on = [azurerm_postgresql_flexible_server_configuration.extensions] # server parameters must change one at a time
+}
+
+resource "azurerm_management_lock" "postgres" {
+  count      = var.deletion_protection ? 1 : 0
+  name       = "${local.name}-no-delete"
+  scope      = azurerm_postgresql_flexible_server.this.id
+  lock_level = "CanNotDelete"
+  notes      = "infra.yaml database.deletion_protection; set it false and apply before destroying"
+}
