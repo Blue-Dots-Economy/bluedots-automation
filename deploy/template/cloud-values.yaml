@@ -1,23 +1,44 @@
-# Cloud values for this instance. deploy/provision_infra.sh aws sets the keys below in your copy of this file (comments and other keys stay);
-# when the infra already exists (provisioned by someone else), fill it in by hand. Destroying the infra leaves the file in place.
+# Cloud values for this instance. No Terraform step here (TCL provides the cluster and Postgres
+# directly) — every value below is filled in by hand instead of by `provision_infra.sh`.
 global:
   s3:
-    region: ""          # region of the app bucket
-    bucket: ""          # app bucket (bulk uploads, campaign exports)
-    forcePathStyle: false
-    # Only for a self-hosted S3-compatible store (no real/managed S3 — see
-    # minio: in common-services-overrides.yaml); forcePathStyle must be true too.
-    # endpoint: "http://<minio-service>.<namespace>.svc.cluster.local:9000"
-    # publicEndpoint: "https://<public DNS to the store>"   # browser-reachable, for pre-signing only
+    region: us-east-1                 # arbitrary on MinIO; the SDK requires some value
+    bucket: alimco-dev                # MinIO bucket name; must match common-services-overrides.yaml minio.buckets
+    forcePathStyle: true              # MinIO (and every S3-compatible store) needs path-style, not virtual-host
+    # In-cluster MinIO service — same convention as the AWS path's real S3 endpoint override.
+    endpoint: "http://common-services-minio.common-services.svc.cluster.local:9000"
+    # Browser-reachable endpoint, used ONLY for pre-signing. A pre-signed URL
+    # encodes the host it was signed against, so a link minted against the
+    # in-cluster address is unreachable from a recipient's browser. Needs a
+    # real DNS record + ingress route to MinIO before this is usable.
+    publicEndpoint: "https://UPDATE_THIS_VALUE"
   database:
-    host: "common-services-postgresql.common-services.svc.cluster.local"  # campaign-manager DB; the managed Postgres host when used
+    host: "UPDATE_THIS_VALUE"    # same value as global.cloud.postgres.host below — s3-export's DATABASE_URL/AGG_DATABASE_URL need it even with campaign-manager off
   cloud:
-    iam:
-      appRoleArn: ""    # IAM role for aggregator api/worker and s3-export (S3 + SES); remove the key off AWS
-    # postgres:
-    #   host: ""        # managed Postgres host; leave out for in-cluster Postgres
+    # No IRSA here (not AWS) — appRoleArn stays unset; aggregator-api/worker
+    # serviceAccount.create defaults to true with no annotations needed.
+    postgres:
+      host: "UPDATE_THIS_VALUE"   # TCL-managed Postgres host (a VM/CloudNativePG endpoint, not an RDS endpoint)
     signals:
-      publicHost: ""    # first host in global-values signals_public_hosts
-      hostBindings: ""  # same as global-values signals_host_bindings
-      allowedOrigins: "http://localhost:8080,http://127.0.0.1:8080,https://<each signals host>"
-      network: ""       # same as global-values network
+      publicHost: "UPDATE_THIS_VALUE"      # first entry of _signals_public_hosts in global-values.yaml
+      hostBindings: "seekers-purpledots.example.domain.in=purple_dot/seeker;services-purpledots.example.domain.in=purple_dot/provider"  # same as global-values _signals_host_bindings
+      allowedOrigins: "https://UPDATE_THIS_VALUE"  # comma list: https://<each signals host>, plus localhost for dev
+      network: "purple_dot"       # same as global-values _network
+
+# postgres.host activates the bootstrap Job; postgresBootstrap.enabled fires it.
+# Together they create the dpg/aggregator/notification/keycloak roles+databases
+# on TCL's managed Postgres host.
+postgres:
+  host: "UPDATE_THIS_VALUE"           # same value as global.cloud.postgres.host above
+postgresBootstrap:
+  enabled: true
+
+# signals s3-export subchart — same MinIO bucket as the aggregator worker above.
+s3-export:
+  s3:
+    bucket: alimco-dev                # same as global.s3.bucket above
+    region: us-east-1                 # same as global.s3.region above
+    # MinIO, not AWS S3 — without an explicit endpoint the SDK tries to resolve
+    # a real AWS regional endpoint and every upload leaves the cluster (fails).
+    endpointUrl: "http://common-services-minio.common-services.svc.cluster.local:9000"
+    forcePathStyle: true
