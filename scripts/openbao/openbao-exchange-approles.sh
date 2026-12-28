@@ -14,8 +14,10 @@
 # --bound-cidrs limits where the secret ids may log in from (the cluster's pod
 # CIDRs); without it they work from anywhere that reaches OpenBao.
 #
-# Needs a token that may write the exchange-* policies and AppRoles: from
-# openbao-login.sh --role exchange-admin, or the root token. Safe to re-run: policies and roles are rewritten, and a Secret that
+# The three policies come from openbao-configure.sh --exchange-id (root token);
+# this script only checks they are there for this exchange id. Needs a token
+# that may write the three AppRoles: from openbao-login.sh --role exchange-admin,
+# or the root token. Safe to re-run: roles are rewritten, and a Secret that
 # already exists for the same exchange id keeps its credentials unless
 # --rotate is given. A rotation revokes the secret id it replaces.
 #
@@ -43,7 +45,7 @@ done
 
 [[ -n "$exchange_id" ]] || { echo "--exchange-id is required" >&2; exit 2; }
 [[ "$exchange_id" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "--exchange-id must be a DNS name: $exchange_id" >&2; exit 2; }
-[[ -n "${BAO_TOKEN:-}" ]] || { echo "set BAO_TOKEN to a token that may write policies and auth roles (the root token)" >&2; exit 2; }
+[[ -n "${BAO_TOKEN:-}" ]] || { echo "set BAO_TOKEN (openbao-login.sh --role exchange-admin, or the root token)" >&2; exit 2; }
 
 # Same stdin-token helpers as openbao-configure.sh: the token never reaches argv.
 _bao_exec() {
@@ -64,31 +66,18 @@ if ! bao auth list -format=json | jq -e '."approle/"' >/dev/null; then
   bao auth enable approle >/dev/null
 fi
 
-echo "==> writing policy and role $adapter_role (read secret/data/keys/$exchange_id)"
-bao_in policy write "$adapter_role" - <<EOF
-path "secret/data/keys/${exchange_id}" {
-  capabilities = ["read"]
-}
-EOF
+for r in "$adapter_role" "$keygen_role" "$toolbox_role"; do
+  if ! bao policy read "$r" 2>/dev/null | grep -qF "secret/data/keys/${exchange_id}\""; then
+    echo "policy $r is missing or not for $exchange_id: run openbao-configure.sh --exchange-id $exchange_id with the root token first" >&2
+    exit 1
+  fi
+done
+
+echo "==> writing roles $adapter_role, $toolbox_role (read secret/data/keys/$exchange_id) and $keygen_role (create it)"
 bao write "auth/approle/role/$adapter_role" token_policies="$adapter_role" \
   token_ttl=5m token_max_ttl=15m ${cidr_args[@]+"${cidr_args[@]}"} >/dev/null
-
-# create without update: a keyset that exists cannot be overwritten.
-echo "==> writing policy and role $keygen_role (create secret/data/keys/$exchange_id)"
-bao_in policy write "$keygen_role" - <<EOF
-path "secret/data/keys/${exchange_id}" {
-  capabilities = ["create", "read"]
-}
-EOF
 bao write "auth/approle/role/$keygen_role" token_policies="$keygen_role" \
   token_ttl=10m token_max_ttl=10m ${cidr_args[@]+"${cidr_args[@]}"} >/dev/null
-
-echo "==> writing policy and role $toolbox_role (read secret/data/keys/$exchange_id)"
-bao_in policy write "$toolbox_role" - <<EOF
-path "secret/data/keys/${exchange_id}" {
-  capabilities = ["read"]
-}
-EOF
 bao write "auth/approle/role/$toolbox_role" token_policies="$toolbox_role" \
   token_ttl=10m token_max_ttl=10m ${cidr_args[@]+"${cidr_args[@]}"} >/dev/null
 
@@ -112,13 +101,14 @@ write_secret() {
 # One Secret per role. Kept as is when it already holds credentials for this
 # exchange id, unless --rotate.
 ensure_credentials() {
-  local name="$1" role="$2" current old_accessor role_id issued secret_id accessor
+  local name="$1" role="$2" current old_accessor old_role role_id issued secret_id accessor
   current="$(kubectl -n "$exchange_ns" get secret "$name" -o jsonpath='{.metadata.annotations.bluedots/exchange-id}' 2>/dev/null || true)"
   if [[ "$current" == "$exchange_id" && "$rotate" != true ]]; then
     echo "    $name: present for $exchange_id, kept"
     return 0
   fi
   old_accessor="$(kubectl -n "$exchange_ns" get secret "$name" -o jsonpath='{.metadata.annotations.bluedots/secret-id-accessor}' 2>/dev/null || true)"
+  old_role="$(kubectl -n "$exchange_ns" get secret "$name" -o jsonpath='{.metadata.annotations.bluedots/approle}' 2>/dev/null || true)"
   role_id="$(bao read -format=json "auth/approle/role/$role/role-id" | jq -r .data.role_id)"
   issued="$(bao write -format=json -f "auth/approle/role/$role/secret-id")"
   secret_id="$(jq -r .data.secret_id <<<"$issued")"
@@ -127,10 +117,11 @@ ensure_credentials() {
   echo "    $name: new secret id written"
   if [[ -n "$old_accessor" && "$old_accessor" != "$accessor" ]]; then
     # The old id stops working only after the Secret holds the new one.
-    bao write "auth/approle/role/$role/secret-id-accessor/destroy" \
+    # Under the role it was issued from: the adapter role was once named <id>-adapter.
+    bao write "auth/approle/role/${old_role:-$role}/secret-id-accessor/destroy" \
       secret_id_accessor="$old_accessor" >/dev/null 2>&1 &&
       echo "    $name: previous secret id revoked" ||
-      echo "    $name: previous secret id not found (already revoked?)"
+      echo "    $name: previous secret id not revoked (already gone, or role ${old_role:-$role} is outside this token; revoke it with the root token)"
   fi
 }
 

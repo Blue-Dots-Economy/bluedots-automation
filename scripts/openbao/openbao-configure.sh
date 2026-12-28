@@ -3,7 +3,8 @@
 # One-time setup of a freshly installed OpenBao, so External Secrets Operator
 # can read from it. Safe to re-run: every step checks before it acts.
 #
-#   ./scripts/openbao/openbao-configure.sh --env dev [--init-out ~/openbao-dev-init.json]
+#   ./scripts/openbao/openbao-configure.sh --env dev [--init-out ~/openbao-dev-init.json] \
+#       [--exchange-id exchange.example.org]
 #
 # What it does, in order:
 #   1. Initialises OpenBao if it is not yet. With the static seal there are no
@@ -25,10 +26,12 @@
 #      in this namespace, which it creates. That is how people write secrets
 #      after init (scripts/openbao/openbao-login.sh), so the root token is left for
 #      break-glass only.
-#   8. Enables AppRole auth and writes policy exchange-admin (the exchange-*
-#      AppRoles and their policies, nothing else) and role
-#      bluedots-<env>-exchange-admin on the same ServiceAccount, so
-#      openbao-exchange-approles.sh needs no root token either.
+#   8. With --exchange-id: enables AppRole auth, writes the policies
+#      exchange-adapter, exchange-toolbox (read secret/data/keys/<id>) and
+#      exchange-keygen (create it), and policy exchange-admin with role
+#      bluedots-<env>-exchange-admin on the same ServiceAccount: it may manage
+#      only those three AppRoles, each pinned to its own policy, so
+#      openbao-exchange-approles.sh needs no root token.
 #
 # Needs kubectl pointed at the cluster, and jq.
 set -euo pipefail
@@ -41,6 +44,7 @@ eso_sa="external-secrets"
 eso_ns="external-secrets"
 snapshot_sa="openbao-snapshot"
 operator_sa="openbao-operator"
+exchange_id=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -52,11 +56,13 @@ while [[ $# -gt 0 ]]; do
     --eso-namespace) eso_ns="$2"; shift 2 ;;
     --snapshot-sa) snapshot_sa="$2"; shift 2 ;;
     --operator-sa) operator_sa="$2"; shift 2 ;;
+    --exchange-id) exchange_id="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
 [[ -n "$env" ]] || { echo "--env is required (the instance folder name under deploy/)" >&2; exit 2; }
+[[ -z "$exchange_id" || "$exchange_id" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "--exchange-id must be a DNS name: $exchange_id" >&2; exit 2; }
 
 # The token goes over stdin, never argv: exec arguments are part of the request
 # URL, so they reach the API server audit log.
@@ -194,31 +200,70 @@ bao write "auth/kubernetes/role/bluedots-${env}-operator" \
   token_ttl=15m \
   token_max_ttl=15m >/dev/null
 
-# --- 8. exchange-admin role --------------------------------------------------
-# What openbao-exchange-approles.sh writes: the exchange-* AppRoles, their
-# secret ids and their policies. No secret data, no other auth method.
-if ! bao auth list -format=json | jq -e '."approle/"' >/dev/null; then
-  echo "==> enabling approle auth"
-  bao auth enable approle >/dev/null
-fi
-echo "==> writing policy exchange-admin and role bluedots-${env}-exchange-admin"
-bao_in policy write exchange-admin - <<EOF
-path "sys/auth" {
+# --- 8. exchange policies and the exchange-admin role ------------------------
+# The policies are written here, with the root token, so exchange-admin never
+# writes one: a role that could write policies could grant itself anything.
+# exchange-admin only manages the three named AppRoles, each pinned to its own
+# policy, and issues their secret ids (openbao-exchange-approles.sh).
+if [[ -n "$exchange_id" ]]; then
+  if ! bao auth list -format=json | jq -e '."approle/"' >/dev/null; then
+    echo "==> enabling approle auth"
+    bao auth enable approle >/dev/null
+  fi
+  echo "==> writing policies exchange-adapter, exchange-keygen, exchange-toolbox (secret/data/keys/$exchange_id)"
+  for p in exchange-adapter exchange-toolbox; do
+    bao_in policy write "$p" - <<EOF
+path "secret/data/keys/${exchange_id}" {
   capabilities = ["read"]
 }
-path "sys/policies/acl/exchange-*" {
-  capabilities = ["create", "update", "read"]
-}
-path "auth/approle/role/exchange-*" {
-  capabilities = ["create", "update", "read"]
+EOF
+  done
+  # create without update: a keyset that exists cannot be overwritten.
+  bao_in policy write exchange-keygen - <<EOF
+path "secret/data/keys/${exchange_id}" {
+  capabilities = ["create", "read"]
 }
 EOF
-bao write "auth/kubernetes/role/bluedots-${env}-exchange-admin" \
-  bound_service_account_names="$operator_sa" \
-  bound_service_account_namespaces="$namespace" \
-  token_policies=exchange-admin \
-  token_ttl=10m \
-  token_max_ttl=10m >/dev/null
+  echo "==> writing policy exchange-admin and role bluedots-${env}-exchange-admin"
+  {
+    printf 'path "sys/auth" {\n  capabilities = ["read"]\n}\n'
+    for r in exchange-adapter exchange-keygen exchange-toolbox; do
+      # "policies" is the old alias of token_policies, so it is denied outright.
+      cat <<EOF
+path "sys/policies/acl/$r" {
+  capabilities = ["read"]
+}
+path "auth/approle/role/$r" {
+  capabilities = ["create", "update", "read"]
+  allowed_parameters = {
+    "token_policies" = ["$r"]
+    "*" = []
+  }
+  denied_parameters = {
+    "policies" = []
+  }
+}
+path "auth/approle/role/$r/role-id" {
+  capabilities = ["read"]
+}
+path "auth/approle/role/$r/secret-id" {
+  capabilities = ["update"]
+}
+path "auth/approle/role/$r/secret-id-accessor/destroy" {
+  capabilities = ["update"]
+}
+EOF
+    done
+  } | bao_in policy write exchange-admin -
+  bao write "auth/kubernetes/role/bluedots-${env}-exchange-admin" \
+    bound_service_account_names="$operator_sa" \
+    bound_service_account_namespaces="$namespace" \
+    token_policies=exchange-admin \
+    token_ttl=10m \
+    token_max_ttl=10m >/dev/null
+else
+  echo "==> no --exchange-id: exchange policies and exchange-admin skipped"
+fi
 
 echo "done. For writes after this, use a short-lived operator token, not the root token:"
 echo "  export BAO_TOKEN=\"\$(./scripts/openbao/openbao-login.sh --env ${env})\""

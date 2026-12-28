@@ -55,7 +55,7 @@ CM_NS="${CM_NS:-campaign-manager}"
 S3E_NS="${S3E_NS:-s3-export}"
 SB_NS="${SB_NS:-sunbird-rc}"
 # Exchange layer (on only when _exchange_enabled is true in global-values.yaml). Not overridable:
-# OpenBao's TLS certificate, its NetworkPolicy and the ClusterSecretStore name these namespaces.
+# OpenBao's TLS certificate, its NetworkPolicy and the SecretStore name these namespaces.
 ESO_NS="external-secrets"
 BAO_NS="openbao"
 EX_NS="exchange"
@@ -566,7 +566,9 @@ function create_openbao_unseal_key() {
 # reaches an existing store only by re-running it by hand with the root token
 # (BAO_TOKEN=<root token> scripts/openbao/openbao-configure.sh --env <instance> ...).
 function configure_openbao() {
-    local initialized="" sealed="" status="" i
+    local initialized="" sealed="" status="" i exchange_id
+    exchange_id="$(_exchange_id)"
+    [[ "$exchange_id" != "exchange.domain.com" ]] || exchange_id=""
     for i in $(seq 1 30); do
         status="$(_bao_status)"
         initialized="$(jq -r .initialized <<<"$status" 2>/dev/null || true)"
@@ -579,8 +581,15 @@ function configure_openbao() {
         exit 1
     fi
     if [[ "$initialized" == true && "$sealed" == false ]] &&
-       kubectl -n "$BAO_NS" get serviceaccount openbao-operator >/dev/null; then
+       kubectl -n "$BAO_NS" get serviceaccount openbao-operator >/dev/null 2>&1; then
         echo "✔ OpenBao is initialised, unsealed and configured"
+        # A store configured before the SecretStore moved to $EX_NS still binds the
+        # external-secrets role to the old namespace, and has no exchange policies.
+        if [[ "$(kubectl -n "$EX_NS" get secretstore openbao -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" == False ]]; then
+            echo "⚠ SecretStore $EX_NS/openbao is not Ready. A store configured before it moved to $EX_NS needs" >&2
+            echo "  openbao-configure.sh once more with the root token:" >&2
+            echo "    BAO_TOKEN=<root token> $OPENBAO_SCRIPTS/openbao-configure.sh --env $OPENBAO_ENV --eso-namespace $EX_NS --exchange-id $(_exchange_id)" >&2
+        fi
         return 0
     fi
     if [[ "$initialized" == true && "$sealed" != false ]]; then
@@ -604,14 +613,15 @@ function configure_openbao() {
     echo -e "\nConfiguring OpenBao (scripts/openbao/openbao-configure.sh)"
     "$OPENBAO_SCRIPTS/openbao-configure.sh" --env "$OPENBAO_ENV" \
         --namespace "$BAO_NS" --pod "$OPENBAO_POD" \
-        --eso-namespace "$EX_NS" --init-out "$OPENBAO_INIT_OUT"
+        --eso-namespace "$EX_NS" --init-out "$OPENBAO_INIT_OUT" \
+        ${exchange_id:+--exchange-id "$exchange_id"}
     if [[ "$initialized" == false ]]; then
         echo "⚠ the root token and recovery keys are in $OPENBAO_INIT_OUT -- move that file"
         echo "  into the password manager and delete it."
     fi
 }
 
-# OpenBao, its TLS certificate and the ClusterSecretStore. NO --wait: the pod is
+# OpenBao, its TLS certificate and the SecretStore. NO --wait: the pod is
 # not Ready until the store is initialised, which configure_openbao does once the
 # pod is Running. The StatefulSet uses OnDelete, so a values change reaches the
 # pod only when it is deleted by hand.
@@ -692,8 +702,8 @@ function configure_exchange_vault() {
     fi
     if [[ -z "$root" ]]; then
         echo "ERROR: the exchange's AppRole credentials for $id do not exist yet, and creating them" >&2
-        echo "       takes an exchange-admin login (openbao-configure.sh creates that role; the login above" >&2
-        echo "       failed) or OpenBao's root token, which is not here (no BAO_TOKEN, no $OPENBAO_INIT_OUT)." >&2
+        echo "       takes an exchange-admin login (openbao-configure.sh --exchange-id creates that role; the" >&2
+        echo "       login above failed) or OpenBao's root token, which is not here (no BAO_TOKEN, no $OPENBAO_INIT_OUT)." >&2
         if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
             echo "       Run it once by hand from a machine with cluster access:" >&2
         fi
@@ -872,7 +882,7 @@ function destroy_openbao() {
 }
 
 # Its CRDs are part of the release, so this also deletes every ExternalSecret and
-# ClusterSecretStore in the cluster. The Secrets they created stay.
+# SecretStore in the cluster. The Secrets they created stay.
 function destroy_external_secrets() {
     echo -e "\nDestroying external-secrets"
     helm uninstall "$ESO_REL" -n "$ESO_NS" || true
@@ -994,7 +1004,7 @@ function dry_run() {
     if _exchange_enabled; then
         helm upgrade --install "$ESO_REL" "$ESO_DIR" -n "$ESO_NS" --create-namespace \
             -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_EXTERNAL_SECRETS:+-f "$OV_EXTERNAL_SECRETS"} $EXTRA_HELM_ARGS --dry-run --hide-secret
-        # Server-side checks need the ClusterSecretStore CRD, i.e. external-secrets installed.
+        # Server-side checks need the SecretStore CRD, i.e. external-secrets installed.
         helm upgrade --install "$BAO_REL" "$BAO_DIR" -n "$BAO_NS" --create-namespace \
             -f "$GLOBAL_RESOURCES" -f "$GLOBAL_IMAGES" -f "$GLOBAL_VALUES" ${OV_OPENBAO:+-f "$OV_OPENBAO"} $EXTRA_HELM_ARGS --dry-run --hide-secret
         helm upgrade --install "$EX_REL" "$EX_DIR" -n "$EX_NS" --create-namespace \
