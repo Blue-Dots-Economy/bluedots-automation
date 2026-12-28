@@ -124,7 +124,7 @@ EOT
   )
 
   lifecycle {
-    ignore_changes = [custom_data, source_image_reference]
+    ignore_changes = [custom_data, source_image_reference, admin_ssh_key] # keys are kept in step by the run command below
   }
 }
 
@@ -141,4 +141,24 @@ resource "azurerm_role_assignment" "bastion_cluster_admin" {
   role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
   principal_id         = azurerm_linux_virtual_machine.bastion.identity[0].principal_id
   principal_type       = "ServicePrincipal"
+}
+
+# admin_ssh_key forces a new VM, so key changes are written to the running VM instead (adds and removals).
+resource "azurerm_virtual_machine_run_command" "authorized_keys" {
+  name               = "authorized-keys"
+  location           = var.location
+  virtual_machine_id = azurerm_linux_virtual_machine.bastion.id
+  tags               = local.common_tags
+
+  source {
+    script = <<-EOT
+      set -eu
+      install -d -m 700 -o azureuser -g azureuser /home/azureuser/.ssh
+      echo '${base64encode(join("\n", var.authorized_keys))}' | base64 -d > /home/azureuser/.ssh/authorized_keys.new
+      echo >> /home/azureuser/.ssh/authorized_keys.new
+      chown azureuser:azureuser /home/azureuser/.ssh/authorized_keys.new
+      chmod 600 /home/azureuser/.ssh/authorized_keys.new
+      mv /home/azureuser/.ssh/authorized_keys.new /home/azureuser/.ssh/authorized_keys
+    EOT
+  }
 }

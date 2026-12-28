@@ -114,6 +114,26 @@ EOT
 
   # Stateful: the Pritunl config lives in MongoDB on this disk, so day-2 applies must never recreate the VM.
   lifecycle {
-    ignore_changes = [custom_data, source_image_reference, admin_ssh_key]
+    ignore_changes = [custom_data, source_image_reference, admin_ssh_key] # keys are kept in step by the run command below
+  }
+}
+
+# admin_ssh_key forces a new VM, so key changes are written to the running VM instead (adds and removals).
+resource "azurerm_virtual_machine_run_command" "authorized_keys" {
+  name               = "authorized-keys"
+  location           = var.location
+  virtual_machine_id = azurerm_linux_virtual_machine.pritunl.id
+  tags               = local.common_tags
+
+  source {
+    script = <<-EOT
+      set -eu
+      install -d -m 700 -o azureuser -g azureuser /home/azureuser/.ssh
+      echo '${base64encode(join("\n", var.authorized_keys))}' | base64 -d > /home/azureuser/.ssh/authorized_keys.new
+      echo >> /home/azureuser/.ssh/authorized_keys.new
+      chown azureuser:azureuser /home/azureuser/.ssh/authorized_keys.new
+      chmod 600 /home/azureuser/.ssh/authorized_keys.new
+      mv /home/azureuser/.ssh/authorized_keys.new /home/azureuser/.ssh/authorized_keys
+    EOT
   }
 }
