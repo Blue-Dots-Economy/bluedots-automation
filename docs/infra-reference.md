@@ -12,7 +12,7 @@ Every resource is named `<name>-<environment>-...`. The cluster is `<name>-<envi
 
 | Key | Default | Meaning |
 |---|---|---|
-| `cloud` | `aws` | `aws` or `azure`; picks the infra code `provision_infra.sh` runs. |
+| `cloud` | `aws` | `aws` or `azure`; must match the cloud passed to `provision_infra.sh <cloud>`. |
 | `name` | required | Prefix of every resource. |
 | `environment` | required | 1-9 lowercase letters or digits. |
 | `region` | required | AWS region, or Azure location. |

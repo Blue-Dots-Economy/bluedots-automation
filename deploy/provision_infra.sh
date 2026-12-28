@@ -1,5 +1,5 @@
 #!/bin/bash
-# Creates the cloud infra for one instance. Needs INSTANCE_DIR (the instance folder): export INSTANCE_DIR=deploy/<instance>; deploy/provision_infra.sh [<cloud>] [...]
+# Creates the cloud infra for one instance. Needs INSTANCE_DIR (the instance folder): export INSTANCE_DIR=deploy/<instance>; deploy/provision_infra.sh <cloud> [...]
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,8 +39,8 @@ need_secrets() {
 
 usage() {
     cat >&2 <<EOF
-Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh [<cloud>] [action]
-  <cloud> is infra.yaml's cloud: (aws when absent); naming it here only checks that it matches.
+Usage: INSTANCE_DIR=deploy/<instance> deploy/provision_infra.sh <cloud> [action]
+  <cloud> must match infra.yaml's cloud: (aws when the key is absent).
   <cloud>                         full setup: state backend (if missing), all pieces, default StorageClass
   <cloud> plan|destroy            plan or destroy all pieces
   <cloud> <piece> [plan|apply|destroy]   one piece (default: apply)
@@ -136,7 +136,7 @@ guard_db_destroy() {
     [[ "$cloud" == azure ]] || return 0
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.deletion_protection)" != "false" ]] || return 0
-    echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, run 'provision_infra.sh postgres apply', then destroy again." >&2
+    echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, run 'provision_infra.sh azure postgres apply', then destroy again." >&2
     exit 1
 }
 cloud_all() {
@@ -190,11 +190,14 @@ default_sc() {
     done
 }
 
-cloud="$(_yaml_get "$INSTANCE_DIR/infra.yaml" cloud)"; cloud="${cloud:-aws}"
-case "${1:-}" in aws|azure|gcp)
-    [[ "$1" == "$cloud" ]] || { echo "ERROR: you asked for $1 but $INSTANCE_DIR/infra.yaml has cloud: $cloud (aws when the key is absent)" >&2; exit 1; }
-    shift ;;
+case "${1:-}" in
+    ""|-h|--help) usage ;;
+    aws|azure|gcp) ;;
+    *) echo "ERROR: name the cloud first: provision_infra.sh <aws|azure> $*" >&2; exit 2 ;;
 esac
+cloud="$(_yaml_get "$INSTANCE_DIR/infra.yaml" cloud)"; cloud="${cloud:-aws}"
+[[ "$1" == "$cloud" ]] || { echo "ERROR: you asked for $1 but $INSTANCE_DIR/infra.yaml has cloud: $cloud (aws when the key is absent)" >&2; exit 1; }
+shift
 case "$cloud" in
     aws)   STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-gp3}" ;;
     azure) STORAGE_CLASS_TYPE="${STORAGE_CLASS_TYPE:-managed-csi-premium}" ;;  # AKS built-in class
