@@ -24,7 +24,7 @@ global:
     password: ""
 
 identityDbInit:
-  adminUser: postgres
+  adminUser: ""               # empty = global.cloud.postgres.adminUser, else postgres
   image:
     repository: postgres
     tag: "17-alpine"
