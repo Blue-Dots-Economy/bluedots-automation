@@ -88,7 +88,7 @@ NS accepts bearer tokens from Keycloak and signed requests (HMAC) from other ser
 
 | Key | What it is | Default |
 |---|---|---|
-| `config.NS_AUTH_ALLOWED_AZP` | Keycloak clients allowed to call NS with a bearer token. Each also needs a `notification-service` role in the realm. | `signals-api` |
+| `config.NS_AUTH_ALLOWED_AZP` | Keycloak clients allowed to call NS with a bearer token. Each also needs a `notification-service` role in the realm. | `signals-api,aggregator-notify` |
 | `global.keycloakRealm`, `global.keycloak.host`, `global.publicHost` | The issuer is built from these. If no realm or host resolves, bearer auth is off and HMAC callers still work. | set in `global-values.yaml` |
 | `global.keycloak.internalBaseUrl` | In-cluster Keycloak address used for the signing keys. | `http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth` |
 

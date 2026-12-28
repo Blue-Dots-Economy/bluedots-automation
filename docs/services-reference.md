@@ -150,7 +150,7 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | `notification-service` | `notification-service-overrides.yaml` | `SMS_PROVIDER` (`msg91`, `pinnacle`, `muzztech`), SMTP security | [helm/notification-service](../helm/notification-service/README.md) |
 | `signals` | `signals-overrides.yaml` | Ingress and TLS, signup mode, login channels, consent contact, map defaults, UI runtime settings | [helm/signals](../helm/signals/README.md) |
 | `search` | `search-overrides.yaml` | Ingress and TLS for the search API | [helm/search](../helm/search/README.md) |
-| `aggregator` | `aggregator-overrides.yaml` | Ingress and timeouts, owner self-add mode, RBAC mode, mail provider | [helm/aggregator](../helm/aggregator/README.md) |
+| `aggregator` | `aggregator-overrides.yaml` | Ingress and timeouts, owner self-add mode, RBAC mode, mail provider, email transport for the api and worker (`mailer` or `ns`) | [helm/aggregator](../helm/aggregator/README.md) |
 | `campaign-manager` | `campaign-manager-overrides.yaml` | Master switch (off by default), ingress host, the two sync jobs | [helm/campaign-manager](../helm/campaign-manager/README.md) |
 | `s3-export` | `s3-export-overrides.yaml` | `s3-export.enabled` (off by default) | [helm/s3-export](../helm/s3-export/README.md) |
 | `sunbird-rc` | `sunbird-rc-overrides.yaml` | `vault.enabled` and `identity-service.enabled` (off by default) | [helm/sunbird-rc](../helm/sunbird-rc/README.md) |

@@ -48,6 +48,7 @@ data:
   S3_FORCE_PATH_STYLE: "{{ .Values.global.s3.forcePathStyle }}"
   S3_BUCKET: "{{ .Values.global.s3.bucket }}"
   S3_REGION: "{{ .Values.global.s3.region }}"
+  EMAIL_TRANSPORT: "{{ include "aggregator.emailTransport" . }}"
 {{- /*
   Raya voice provider base URL (campaign voice channel). WORKER-ONLY — the api
   submits voice jobs but never dials out, so this does not belong in the

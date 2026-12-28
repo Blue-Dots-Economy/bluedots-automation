@@ -109,6 +109,8 @@ The aggregator only sends through an external relay. There is no in-cluster mail
 | `mail.provider` | `aggregator-overrides.yaml` | `smtp`, or `ses` (needs the app IAM role in `cloud-values.yaml`). | `smtp` |
 | `mail.smtp.host`, `.port`, `.from`, `.fromDisplay` | `global-values.yaml` (`_smtp_*` anchors) | The relay and the sender. | `smtp.gmail.com`, `587` |
 | `mail.smtp.secure`, `.starttls`, `.auth` | `aggregator-overrides.yaml` | Transport mode. | `false`, `true`, `true` |
+| `aggregator-api.emailTransport`, `worker.emailTransport` | `aggregator-overrides.yaml` | How each sends email: `mailer` (the settings above) or `ns` (through notification-service). Set separately for the api and the worker. Switch to `ns` only once notification-service holds the aggregator's templates. | `mailer` |
+| `global.notificationService.url`, `.clientId` | `global-values.yaml` | notification-service address and the Keycloak client the api and worker get its token from. Used only with `ns`. | `http://notification-service.bd-notifications.svc.cluster.local:3000`, `aggregator-notify` |
 
 ### Secrets (`secrets.yaml`)
 
@@ -122,6 +124,7 @@ These are read from `global.secrets.*`. An empty value or a `change-me` value fa
 | `global.secrets.aggregator.approvalTokenSecret`, `.sessionKey` | Signing keys for approval links and web sessions. |
 | `global.secrets.smtp.user`, `.password` | Relay login. |
 | `global.secrets.keycloak.signalstackClientSecret` | Secret of the `aggregator-dpg` Keycloak client. Required when `global.signalstack.authMode` is `bearer`; the `keycloak` release renders the same value into the realm. |
+| `global.secrets.keycloak.aggregatorNotifySecret` | Secret of the `aggregator-notify` Keycloak client, used only when `emailTransport` is `ns`. Not checked here: empty leaves `ns` without a token. The `keycloak` release requires it and renders the same value into the realm. |
 | `global.secrets.apiKeys.signalstackAdmin` | Shared admin key for Signals, used only when `global.signalstack.authMode` is `apikey`. |
 | `global.secrets.raya.apiKey` | Raya voice key. Empty or `UPDATE_THIS_VALUE` leaves the key out, so voice jobs fail at dispatch while the worker still starts. |
 

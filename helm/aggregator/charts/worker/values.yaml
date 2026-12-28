@@ -47,3 +47,5 @@ securityContext:
 
 # Raya API base URL; empty = the app default (the key is omitted, "" would fail the worker's URL check).
 rayaBaseUrl: ''
+# How the worker sends email (EMAIL_TRANSPORT): mailer (its own mailer) | ns (notification-service).
+emailTransport: mailer

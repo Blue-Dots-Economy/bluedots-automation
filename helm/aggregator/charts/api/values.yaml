@@ -93,6 +93,8 @@ adminEmails: "admin@bluedots.local"
 supportEmail: ''
 # How organisation owners join their own team (OWNER_SELF_ADD_MODE): owner | auto | off.
 ownerSelfAddMode: auto
+# How the api sends email (EMAIL_TRANSPORT): mailer (its own mailer) | ns (notification-service).
+emailTransport: mailer
 publicLinkBaseUrl: '' # empty => derived from global.publicProtocol+publicHost
 # Tables served by /v1/campaign/dump (CAMPAIGN_DUMP_FILES); each must be in the
 # s3-export manifest. global.campaignDumpFiles, when set, takes precedence.
