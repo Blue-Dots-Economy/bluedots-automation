@@ -339,12 +339,11 @@ cert-manager:
 # global-secrets.yaml. Left blank in-repo so nothing sensitive is
 # committed; templates/secrets.yaml skips rendering when blank.
 # =============================================================================
-# Values shared with every subchart. minio/redis read this as a list of STRINGS
-# (`- name: {{ . }}`); signals reads a list of MAPS instead — do not unify them,
-# each chart keeps its own default on purpose. See repo-context for the incident.
+# Values shared with every subchart. Empty by default (no-op for every existing
+# instance); set when minio.enabled on a private registry — minio/redis read
+# this as a list of STRINGS, not the per-image map form other charts use.
 global:
-  imagePullSecrets:
-    - ghcr-pull
+  imagePullSecrets: []
 
 credentials:
   # admin (`postgres` superuser) password
