@@ -95,6 +95,13 @@ variable "admin_password" {
   description = "Admin password (from secrets.yaml)"
   type        = string
   sensitive   = true
+
+  validation {
+    condition = length(var.admin_password) >= 8 && length(var.admin_password) <= 128 && length([
+      for r in ["[A-Z]", "[a-z]", "[0-9]", "[^A-Za-z0-9]"] : r if can(regex(r, var.admin_password))
+    ]) >= 3
+    error_message = "global.secrets.postgres.adminPassword in secrets.yaml must be 8-128 characters from at least 3 of: uppercase, lowercase, digits, symbols (Azure Flexible Server rule). Empty it and re-run deploy/generate_secrets.sh to get one."
+  }
 }
 
 variable "force_ssl" {
