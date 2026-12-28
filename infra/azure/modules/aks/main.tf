@@ -136,7 +136,7 @@ resource "azurerm_kubernetes_cluster" "this" {
   dynamic "api_server_access_profile" {
     for_each = var.public_endpoint && length(var.api_authorized_cidrs) > 0 ? [1] : []
     content {
-      authorized_ip_ranges = var.api_authorized_cidrs
+      authorized_ip_ranges = concat(var.api_authorized_cidrs, [for ip in var.nat_gateway_public_ips : "${ip}/32"]) # nodes reach the API from the NAT gateway
     }
   }
 
@@ -209,7 +209,7 @@ resource "azurerm_kubernetes_cluster" "this" {
 
     precondition {
       condition     = terraform_data.endpoint_mode.output == var.public_endpoint
-      error_message = "cluster.public_endpoint cannot change after the AKS cluster is created: Azure would delete and recreate the cluster. Set it back in infra.yaml."
+      error_message = "cluster.public_endpoint cannot change after the AKS cluster is created: Azure would delete and recreate the cluster. Set it back in infra.yaml. If no cluster exists yet, or a recreate is intended, run terragrunt apply -replace=terraform_data.endpoint_mode in the aks unit."
     }
   }
 

@@ -12,13 +12,14 @@ dependency "network" {
   mock_outputs_merge_strategy_with_state  = "shallow"
   mock_outputs_allowed_terraform_commands = ["validate", "plan", "init", "destroy"]
   mock_outputs = {
-    resource_group_name = "mock-rg"
-    location            = "centralindia"
-    vnet_id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mock-rg/providers/Microsoft.Network/virtualNetworks/mock-vnet"
-    vnet_cidr           = "10.0.0.0/16"
-    aks_subnet_ids      = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mock-rg/providers/Microsoft.Network/virtualNetworks/mock-vnet/subnets/aks"]
-    public_subnet_ids   = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mock-rg/providers/Microsoft.Network/virtualNetworks/mock-vnet/subnets/public"]
-    postgres_subnet_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mock-rg/providers/Microsoft.Network/virtualNetworks/mock-vnet/subnets/postgres"
+    resource_group_name    = "mock-rg"
+    location               = "centralindia"
+    vnet_id                = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mock-rg/providers/Microsoft.Network/virtualNetworks/mock-vnet"
+    vnet_cidr              = "10.0.0.0/16"
+    aks_subnet_ids         = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mock-rg/providers/Microsoft.Network/virtualNetworks/mock-vnet/subnets/aks"]
+    public_subnet_ids      = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mock-rg/providers/Microsoft.Network/virtualNetworks/mock-vnet/subnets/public"]
+    postgres_subnet_id     = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mock-rg/providers/Microsoft.Network/virtualNetworks/mock-vnet/subnets/postgres"
+    nat_gateway_public_ips = []
   }
 }
 
@@ -42,6 +43,7 @@ inputs = {
   zones                  = try(local.infra.azure.zones, [])
   public_endpoint        = try(local.infra.cluster.public_endpoint, true)
   api_authorized_cidrs   = try(local.infra.azure.api_authorized_cidrs, [])
+  nat_gateway_public_ips = try(dependency.network.outputs.nat_gateway_public_ips, [])
   admin_group_object_ids = try(local.infra.azure.admin_group_object_ids, [])
 
   monitoring_enabled        = try(local.infra.azure.monitor.enabled, false)

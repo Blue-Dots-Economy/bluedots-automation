@@ -52,14 +52,14 @@ With a private endpoint only, run `kubectl` and `helm` from the VPN or the basti
 |---|---|---|
 | `database.enabled` | `true` | `false` skips RDS. Then set `postgresql.enabled: true` in `common-services-overrides.yaml` for in-cluster Postgres. |
 | `database.version` | `17` | PostgreSQL major version. |
-| `database.storage_gb` | `20` | Initial storage. |
+| `database.storage_gb` | `20` | Initial storage. On Azure it is read at creation only; the server grows by itself after that. |
 | `database.max_storage_gb` | `0` (template `50`) | Storage autoscaling cap; `0` disables it. |
 | `database.multi_az` | `false` | `true` for high availability. |
 | `database.backup_days` | `7` | Automated backup and point-in-time-restore window. |
 | `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. On Azure, `provision_infra.sh` refuses the destroy; set `false` and apply `postgres` first. |
 | `database.skip_final_snapshot` | `false` | `true` skips the snapshot kept on destroy. |
 | `database.force_ssl` | `false` | Require TLS for connections. |
-| `database.admin_username` | `postgres` | Admin user. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |
+| `database.admin_username` | `postgres` (Azure `pgadmin`) | Admin user. On Azure it cannot change after the server is created. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |
 
 ## backup
 
@@ -137,7 +137,7 @@ Read when `cloud: azure`; the block is in the same `infra.yaml`. The cloud-neutr
 | `azure.vpn_vm_size` | `Standard_B2s` | VPN host size. |
 | `azure.bastion_vm_size` | `Standard_B2ms` | Bastion size. |
 | `azure.storage_replication` | `ZRS` | App storage account replication; `LRS` in regions without zones. |
-| `azure.api_authorized_cidrs` | `[]` | IP ranges allowed to reach the cluster API when `cluster.public_endpoint` is `true`; `[]` allows any IP. Include the NAT gateway's public IP so the nodes can reach the API. |
+| `azure.api_authorized_cidrs` | `[]` | IP ranges allowed to reach the cluster API when `cluster.public_endpoint` is `true`; `[]` allows any IP. The NAT gateway's IPs are added automatically so the nodes keep access; with an existing VNet (no NAT gateway here), add the nodes' outbound IP yourself. |
 | `azure.admin_group_object_ids` | `[]` | Entra ID groups with cluster admin and Key Vault Crypto Officer on the cluster's key vault. Everyone who runs `provision_infra.sh` (people and CI) must be a member; with `[]` only the first deployer can plan or apply `aks`. |
 | `azure.service_account_subjects` | aggregator api and worker | Service accounts federated to the app identity (Blob access). |
 | `azure.monitor.enabled` | `false` | Container Insights and control-plane logs to Log Analytics. |

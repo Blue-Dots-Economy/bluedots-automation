@@ -87,6 +87,12 @@ variable "api_authorized_cidrs" {
   default     = []
 }
 
+variable "nat_gateway_public_ips" {
+  description = "Outbound IPs of the nodes; added to api_authorized_cidrs so the nodes keep reaching the API"
+  type        = list(string)
+  default     = []
+}
+
 variable "nat_gateway_enabled" {
   description = "Outbound traffic goes through the network's NAT gateway (else the cluster load balancer)"
   type        = bool

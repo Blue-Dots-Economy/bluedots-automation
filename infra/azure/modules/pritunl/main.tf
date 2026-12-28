@@ -120,6 +120,10 @@ EOT
 }
 
 # admin_ssh_key forces a new VM, so key changes are written to the running VM instead (adds and removals).
+resource "terraform_data" "authorized_keys" {
+  input = sha256(join("\n", var.authorized_keys))
+}
+
 resource "azurerm_virtual_machine_run_command" "authorized_keys" {
   name               = "authorized-keys"
   location           = var.location
@@ -139,9 +143,11 @@ resource "azurerm_virtual_machine_run_command" "authorized_keys" {
   }
 
   lifecycle {
+    replace_triggered_by = [terraform_data.authorized_keys] # a key change runs a new command, so the result below is never a stale one
+
     postcondition {
       condition     = coalesce(try(self.instance_view[0].exit_code, null), 0) == 0 && try(self.instance_view[0].execution_state, "") != "Failed"
-      error_message = "The authorized_keys script failed on the VM, so the old keys may still work. Check the VM (disk space, azureuser home) and re-apply."
+      error_message = "The authorized_keys script failed on the VM, so the old keys may still work. Fix the VM (disk space, azureuser home), then run terragrunt apply -replace=azurerm_virtual_machine_run_command.authorized_keys in the pritunl unit; a plain re-apply does not run the script again."
     }
   }
 }
