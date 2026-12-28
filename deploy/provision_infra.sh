@@ -131,7 +131,16 @@ clear_load_balancers() {
     rm -f "$kc"
 }
 
+# Azure's delete lock lives in the same state as the server, so destroy would remove both; refuse like RDS does.
+guard_db_destroy() {
+    [[ "$cloud" == azure ]] || return 0
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.deletion_protection)" != "false" ]] || return 0
+    echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, run 'provision_infra.sh postgres apply', then destroy again." >&2
+    exit 1
+}
 cloud_all() {
+    [[ "$1" != destroy ]] || guard_db_destroy
     cloud_env
     cd "$(units)"
     case "$1" in
@@ -149,6 +158,7 @@ cloud_piece() {
     esac
     [[ -f "$(units)/$piece/terragrunt.hcl" ]] || { echo "ERROR: unknown $cloud piece '$piece'" >&2; usage; }
     [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
+    [[ "$action:$piece" != destroy:postgres ]] || guard_db_destroy
     cloud_env
     cd "$(units)/$piece"
     echo "Running $action on $piece"

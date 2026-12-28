@@ -56,7 +56,7 @@ With a private endpoint only, run `kubectl` and `helm` from the VPN or the basti
 | `database.max_storage_gb` | `0` (template `50`) | Storage autoscaling cap; `0` disables it. |
 | `database.multi_az` | `false` | `true` for high availability. |
 | `database.backup_days` | `7` | Automated backup and point-in-time-restore window. |
-| `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. |
+| `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. On Azure, `provision_infra.sh` refuses the destroy; set `false` and apply `postgres` first. |
 | `database.skip_final_snapshot` | `false` | `true` skips the snapshot kept on destroy. |
 | `database.force_ssl` | `false` | Require TLS for connections. |
 | `database.admin_username` | `postgres` | Admin user. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |
