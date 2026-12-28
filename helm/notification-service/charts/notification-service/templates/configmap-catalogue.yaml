@@ -4,7 +4,7 @@
   is what makes a real deploy fail loudly when the file is missing.
   Byte-for-byte: the catalogue's {{ "{{token}}" }} placeholders belong to NS.
 */ -}}
-{{- with .Files.Get "files/catalogue/ns-catalogue.json" }}
+{{- with include "dpg-notification-service.catalogueFiles" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -12,5 +12,7 @@ metadata:
   labels:
     {{- include "dpg-notification-service.labels" $ | nindent 4 }}
 data:
-  ns-catalogue.json: {{ . | quote }}
+  {{- range splitList "," . }}
+  {{ . }}: {{ $.Files.Get (printf "files/catalogue/%s" .) | quote }}
+  {{- end }}
 {{- end }}

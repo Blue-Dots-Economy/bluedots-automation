@@ -100,6 +100,8 @@ Network schemas, consent text, email and SMS copy, college lists and the aggrega
 
 Pin a tag or commit for production; a branch moves under the deployment. Fetch without deploying with `bash deploy_services.sh fetch_app_configs`.
 
+With `source: local`, a deploy uses the saved copy as it is, so a file the deployment newly needs (such as aggregator's notification catalogue, `ns-catalogue.aggregator.json`) arrives only when you re-run `fetch_app_configs`; until then the deploy uses the old copy.
+
 ### Maps and geocoding keys
 
 Keys go in `secrets.yaml`. A Google API key accepts only one kind of application restriction (HTTP referrers or IP addresses), so there are three:
@@ -121,7 +123,7 @@ The network, brand, consent text, email and SMS copy and the aggregator config a
 1. In `global-values.yaml` set `_network`, `_brand` (empty for the standard skin), `_signals_served_domains` (for example `<network>/provider,<network>/seeker`) and `_college_dataset`.
 2. In `signals-overrides.yaml` set `schemas.consentBrand` to the same value as `_brand` when the brand has its own consent file.
 3. In `global-images.yaml` set the `keycloak.themesInit` tag to the theme built for that network and brand.
-4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogue `ns-catalogue.json` and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off), and that `aggregator_config_*` points at that network's aggregator config.
+4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogues `ns-catalogue.json` (Signals) and `ns-catalogue.aggregator.json` (aggregator) and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off), and that `aggregator_config_*` points at that network's aggregator config.
 5. Deploy `signals`, `notification-service` and `aggregator`. Signals pods restart on a config change; `deploy_aggregator` restarts the aggregator pods itself, because they read the config once at start.
 
 ## global-images.yaml

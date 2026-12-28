@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the app configs for the network/brand in global-values.yaml into the chart files/ dirs (signals: network, consent, ns-catalogue, colleges).
+# Downloads the app configs for the network/brand in global-values.yaml into the chart files/ dirs (signals: network, consent, ns-catalogue, colleges; aggregator: consent, config, ns-catalogue.aggregator, colleges).
 #   fetch-configs.sh signals    --global-values <path> [--out <dir>] [--repo <owner/name>] [--ref <ref>]
 #   fetch-configs.sh aggregator --global-values <path> [--out <dir>] [--repo <owner/name>] [--ref <ref>]
 #        [--config-repo <r>] [--config-ref <ref>] [--config-dir <d>] [--config-file <f>]
@@ -74,6 +74,18 @@ fetch_colleges() {
     exit 1
   fi
   echo "  colleges (${COLLEGE_DATASET}) -> ${file}"
+}
+
+# fetch_catalogue <file>: a required notification-service catalogue (all email/SMS copy), the brand's file only when a brand is set.
+fetch_catalogue() {
+  local dir="$OUT_ROOT/notification-service/charts/notification-service/files/catalogue" path="${NETWORK}${BRAND:+/$BRAND}/$1"
+  command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required to check $1" >&2; exit 1; }
+  mkdir -p "$dir"
+  rm -f "$dir/$1"
+  try_fetch "$dir/$1" "${RAW}/${path}" || { echo "ERROR: ${path} is required on ${REF}" >&2; exit 1; }
+  jq -e '.version and (.templates|type=="array") and (.policies|type=="array")' "$dir/$1" >/dev/null \
+    || { rm -f "$dir/$1"; echo "ERROR: ${path} is not a catalogue" >&2; exit 1; }
+  echo "  ns catalogue -> $dir/$1"
 }
 
 # Sorted consent keys (documents, u18_documents, actions.*) of a signals consent file.
@@ -193,17 +205,7 @@ case "$TARGET" in
       fi
     fi
 
-    # notification-service catalogue (all email/SMS copy), required: the brand's file only when a brand is set.
-    command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required to check ns-catalogue.json" >&2; exit 1; }
-    CAT_DIR="$OUT_ROOT/notification-service/charts/notification-service/files/catalogue"
-    mkdir -p "$CAT_DIR"
-    rm -f "$CAT_DIR/ns-catalogue.json"
-    cat_path="${NETWORK}${BRAND:+/$BRAND}/ns-catalogue.json"
-    try_fetch "$CAT_DIR/ns-catalogue.json" "${RAW}/${cat_path}" \
-      || { echo "ERROR: ${cat_path} is required on ${REF}" >&2; exit 1; }
-    jq -e '.version and (.templates|type=="array") and (.policies|type=="array")' "$CAT_DIR/ns-catalogue.json" >/dev/null \
-      || { rm -f "$CAT_DIR/ns-catalogue.json"; echo "ERROR: ${cat_path} is not a catalogue" >&2; exit 1; }
-    echo "  ns catalogue -> $CAT_DIR/ns-catalogue.json"
+    fetch_catalogue ns-catalogue.json
 
     fetch_colleges "$OUT_ROOT/signals/charts/ui/files/reference"
     ;;
@@ -230,6 +232,8 @@ case "$TARGET" in
     cands+=("${base}/${NETWORK}/${CFG_FILE}")
     try_fetch "$out" "${cands[@]}"
     echo "  config -> ${out}"
+
+    fetch_catalogue ns-catalogue.aggregator.json
 
     fetch_colleges "$OUT_ROOT/aggregator/charts/web/files/reference"
     ;;

@@ -343,7 +343,7 @@ function use_app_configs() {
     fi
     h="$REPO_ROOT/helm"
     rm -f "$h"/signals/charts/api/files/networks/*.json "$h"/signals/charts/api/files/consent/*.json "$h"/signals/charts/api/files/config/*.json \
-          "$h"/notification-service/charts/notification-service/files/catalogue/ns-catalogue.json \
+          "$h"/notification-service/charts/notification-service/files/catalogue/ns-catalogue{,.aggregator}.json \
           "$h"/signals/charts/ui/files/reference/*.json "$h"/aggregator/charts/web/files/reference/*.json \
           "$h"/aggregator/files/consent/consent.json "$h"/aggregator/files/network-config/aggregator.config.yaml
     rm -rf "$h"/signals/charts/api/files/messages "$h"/signals/charts/api/files/sms
@@ -379,9 +379,10 @@ function deploy_notification_service() {
     [[ -f "$PINNACLE_TEMPLATES" ]] && args+=(-f "$PINNACLE_TEMPLATES")
     # A pod in this release pulls a private image: its namespace needs the pull secret.
     if helm template "$NOTIF_REL" "$NOTIF_DIR" -n "$NOTIF_NS" "${args[@]}" $EXTRA_HELM_ARGS | grep -q '^ *imagePullSecrets:'; then create_image_pull_secret "" "" "$NOTIF_NS"; fi
+    # --atomic: a failed rollout restores the previous catalogue, so no later restart boots on the bad one.
     helm upgrade --install "$NOTIF_REL" "$NOTIF_DIR" -n "$NOTIF_NS" --create-namespace "${args[@]}" \
         $EXTRA_HELM_ARGS \
-        --wait --timeout 10m
+        --atomic --wait --timeout 10m
 }
 
 function deploy_signals() {

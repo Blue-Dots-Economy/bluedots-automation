@@ -25,8 +25,8 @@ data:
   {{- if .Values.content }}
   NS_CONTENT_FILE: "/app/content/content.json"
   {{- end }}
-  {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
-  NS_SEED_FILE: "/app/seed/ns-catalogue.json"
+  {{- with include "dpg-notification-service.catalogueFiles" . }}
+  NS_SEED_FILE: {{ printf "/app/seed/%s" (replace "," ",/app/seed/" .) | quote }}
   {{- end }}
   {{- with (include "dpg-notification-service.keycloakEnv" . | trim) }}
   {{- . | nindent 2 }}

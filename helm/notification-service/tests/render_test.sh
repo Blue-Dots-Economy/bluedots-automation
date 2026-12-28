@@ -27,27 +27,34 @@ PY
 }
 render() { helm template ns "$CHART" "${BASE[@]}" "$@"; }
 
-backup=""
-if [ -f "$CAT_DIR/ns-catalogue.json" ]; then backup="$(mktemp)"; cp "$CAT_DIR/ns-catalogue.json" "$backup"; fi
+CAT_FILES=(ns-catalogue.json ns-catalogue.aggregator.json)
+BACKUP="$(mktemp -d)"
+for f in "${CAT_FILES[@]}"; do [ -f "$CAT_DIR/$f" ] && cp "$CAT_DIR/$f" "$BACKUP/"; done
 restore() {
-  rm -f "$CAT_DIR/ns-catalogue.json"
-  if [ -n "$backup" ]; then cp "$backup" "$CAT_DIR/ns-catalogue.json"; rm -f "$backup"; fi
+  for f in "${CAT_FILES[@]}"; do rm -f "$CAT_DIR/$f"; [ -f "$BACKUP/$f" ] && cp "$BACKUP/$f" "$CAT_DIR/"; done
+  rm -rf "$BACKUP"
 }
 trap restore EXIT
 
+# NS is never stopped before a new pod is ready, so a bad catalogue keeps the old pods sending
+out="$(render --show-only templates/deployment.yaml)"
+yq -o=json '.spec.strategy' <<<"$out" | jq -e '. == {"type": "RollingUpdate", "rollingUpdate": {"maxUnavailable": 0, "maxSurge": 1}}' >/dev/null \
+  || fail "rolling update with maxUnavailable 0 / maxSurge 1 is not pinned"
+
 # no file: no ConfigMap, no mount, no NS_SEED_FILE
-rm -f "$CAT_DIR/ns-catalogue.json"
+rm -f "${CAT_FILES[@]/#/$CAT_DIR/}"
 out="$(render)"
-grep -q 'ns-catalogue.json' <<<"$out" && fail "catalogue rendered without a file"
+grep -q 'ns-catalogue' <<<"$out" && fail "catalogue rendered without a file"
 grep -q 'NS_SEED_FILE' <<<"$out" && fail "NS_SEED_FILE set without a file"
 grep -q 'mountPath: /app/seed' <<<"$out" && fail "/app/seed mounted without a file"
 
-# file present: ConfigMap, mount, env, checksum
+# Signals' file only: ConfigMap, mount, env, checksum
 mkdir -p "$CAT_DIR"
 printf '{"version":"t1","templates":[],"policies":[]}' > "$CAT_DIR/ns-catalogue.json"
 out="$(render)"
 grep -q 'name: ns-dpg-notification-service-catalogue' <<<"$out" || fail "no catalogue ConfigMap"
 grep -q 'NS_SEED_FILE: "/app/seed/ns-catalogue.json"' <<<"$out" || fail "NS_SEED_FILE missing"
+grep -q 'ns-catalogue.aggregator.json' <<<"$out" && fail "aggregator catalogue rendered without its file"
 grep -q 'mountPath: /app/seed' <<<"$out" || fail "/app/seed not mounted"
 sum1="$(grep 'checksum/catalogue' <<<"$out")" || fail "no checksum/catalogue"
 
@@ -55,6 +62,18 @@ sum1="$(grep 'checksum/catalogue' <<<"$out")" || fail "no checksum/catalogue"
 printf '{"version":"t2","templates":[],"policies":[]}' > "$CAT_DIR/ns-catalogue.json"
 sum2="$(render | grep 'checksum/catalogue')"
 [ "$sum1" != "$sum2" ] || fail "checksum did not change with the file"
+
+# both files: one ConfigMap with a key each, byte-for-byte, both seeded with Signals' first
+printf '{"version":"a1","templates":[{"body":"{{token}}"}],"policies":[]}' > "$CAT_DIR/ns-catalogue.aggregator.json"
+out="$(render)"
+grep -q 'NS_SEED_FILE: "/app/seed/ns-catalogue.json,/app/seed/ns-catalogue.aggregator.json"' <<<"$out" \
+  || fail "NS_SEED_FILE does not list both files, Signals' first"
+cm="$(render --show-only templates/configmap-catalogue.yaml)"
+for f in "${CAT_FILES[@]}"; do
+  [ "$(yq ".data.\"$f\"" <<<"$cm")" = "$(cat "$CAT_DIR/$f")" ] || fail "$f is not in the catalogue ConfigMap byte-for-byte"
+done
+sum3="$(grep 'checksum/catalogue' <<<"$out")"
+[ "$sum2" != "$sum3" ] || fail "checksum did not change with the aggregator file"
 
 # render fails without EMAIL_FROM_ADDRESS (every v1 email would fail permanently)
 if helm template ns "$CHART" --namespace bd-notifications --set config.SMTP_AWS_SES=true --set postgres.host=pg.test >/dev/null 2>&1; then
