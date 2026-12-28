@@ -125,6 +125,7 @@ resource "azurerm_kubernetes_cluster" "this" {
   default_node_pool {
     name                        = "default"
     vm_size                     = var.node_vm_size
+    orchestrator_version        = var.kubernetes_version # nodes follow cluster.version; without it only the control plane upgrades
     os_disk_size_gb             = var.node_disk_size_gb
     vnet_subnet_id              = var.node_subnet_ids[0]
     zones                       = length(var.zones) > 0 ? var.zones : null

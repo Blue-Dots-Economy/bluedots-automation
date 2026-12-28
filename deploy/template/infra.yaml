@@ -51,7 +51,7 @@ network:
       prefix_length: 24
 
 cluster:
-  version: "1.35"           # Azure: AKS minor version, "" = the AKS default
+  version: "1.35"           # Azure: AKS minor version, "" = the AKS default; raising it upgrades the control plane, then the nodes
   node_disk_gb: 40
   nodes_min: 2              # 2 for multi-zone (one node per zone)
   nodes_max: 6
