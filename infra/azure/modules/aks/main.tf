@@ -189,7 +189,11 @@ resource "azurerm_kubernetes_cluster" "this" {
   }
 
   lifecycle {
-    ignore_changes = [default_node_pool[0].node_count] # the autoscaler owns it
+    ignore_changes = [
+      default_node_pool[0].node_count,     # the autoscaler owns it
+      private_cluster_enabled,             # AKS cannot switch it in place; a change would recreate the cluster
+      private_cluster_public_fqdn_enabled, # keeps the VPN kubectl name in step with the cluster as created
+    ]
   }
 
   depends_on = [time_sleep.rbac]

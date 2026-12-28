@@ -40,7 +40,7 @@ Each entry of `subnet_config` has `type` (`public` or `private`), `availability_
 | `cluster.nodes_min` / `nodes_max` | required | Node count bounds (template `2` / `6`). |
 | `cluster.nodes_desired` | unset | Starting node count. |
 | `cluster.node_subnets` | `[]` | Subnet keys to pin nodes to. Disks are zone-locked, so a single-node cluster stays in one zone. |
-| `cluster.public_endpoint` | `true` (template `false`) | Cluster API reachable from the internet. |
+| `cluster.public_endpoint` | `true` (template `false`; Azure `false`) | Cluster API reachable from the internet. On Azure it is fixed when the cluster is created and later changes are ignored; reach a private cluster over the VPN or from the bastion. |
 | `cluster.private_endpoint` | `false` (template `true`) | Cluster API reachable from inside the VPC. |
 | `cluster.storage_class` | `gp3` | StorageClass made the cluster default by `provision_infra.sh <cloud> default_sc`. `gp3` is created if missing; any other must already exist. |
 

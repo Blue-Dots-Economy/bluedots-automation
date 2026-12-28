@@ -78,7 +78,7 @@ variable "zones" {
 variable "public_endpoint" {
   description = "API server reachable from the internet (false = private cluster)"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "nat_gateway_enabled" {

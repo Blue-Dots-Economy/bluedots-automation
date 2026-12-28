@@ -40,7 +40,7 @@ inputs = {
   node_count_max         = try(local.infra.cluster.nodes_max, 6)
   node_count_desired     = try(local.infra.cluster.nodes_desired, null)
   zones                  = try(local.infra.azure.zones, [])
-  public_endpoint        = try(local.infra.cluster.public_endpoint, true)
+  public_endpoint        = try(local.infra.cluster.public_endpoint, false)
   admin_group_object_ids = try(local.infra.azure.admin_group_object_ids, [])
 
   monitoring_enabled        = try(local.infra.azure.monitor.enabled, false)
