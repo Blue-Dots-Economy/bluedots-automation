@@ -33,7 +33,7 @@ STORAGE_CLASS_TYPE=$(_yaml_get "$INSTANCE_DIR/infra.yaml" cluster.storage_class)
 
 # The RDS password comes from secrets.yaml; only needed when infra.yaml database.enabled is not false.
 need_secrets() {
-    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false"  ]] || return 0
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" || ( "$cloud" == azure && "${1:-}" =~ ^(postgres|database)$ ) ]] || return 0  # an explicit Azure postgres run needs the password
     [[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run deploy/generate_secrets.sh first" >&2; exit 1; }
 }
 
@@ -117,9 +117,9 @@ clear_load_balancers() {
 }
 
 # Azure's delete lock lives in the same state as the server, so destroy would remove both; refuse like RDS does.
-guard_db_destroy() {
+guard_db_destroy() {  # $1=piece: an explicit postgres destroy is checked even with database.enabled: false
     [[ "$cloud" == azure ]] || return 0
-    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
+    [[ "${1:-}" == postgres || "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.deletion_protection)" != "false" ]] || return 0
     echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, run 'provision_infra.sh azure postgres apply', then destroy again." >&2
     exit 1
@@ -143,7 +143,7 @@ cloud_piece() {
     esac
     [[ -f "$(units)/$piece/terragrunt.hcl" ]] || { echo "ERROR: unknown $cloud piece '$piece'" >&2; usage; }
     [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
-    [[ "$action:$piece" != destroy:postgres ]] || guard_db_destroy
+    [[ "$action:$piece" != destroy:postgres ]] || guard_db_destroy postgres
     cloud_env
     cd "$(units)/$piece"
     echo "Running $action on $piece"
@@ -199,7 +199,7 @@ esac
 
 case "${1:-}" in
     backend|default_sc|grant_admin|-h|--help) ;;
-    *) need_secrets ;;
+    *) need_secrets "${1:-}" ;;
 esac
 case "${1:-}" in
     "")          cloud_env; cloud_all apply; default_sc ;;

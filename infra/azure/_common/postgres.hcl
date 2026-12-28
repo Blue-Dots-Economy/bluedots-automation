@@ -1,8 +1,7 @@
 locals {
   c              = read_terragrunt_config("${get_terragrunt_dir()}/../../_common/locals.hcl").locals
   infra          = local.c.infra
-  db_enabled     = try(local.infra.database.enabled, true)
-  admin_password = local.db_enabled ? yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword : "" # deploy/generate_secrets.sh writes it
+  admin_password = try(yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword, "") # deploy/generate_secrets.sh writes it
 }
 
 terraform {

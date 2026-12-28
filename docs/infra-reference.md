@@ -50,7 +50,7 @@ With a private endpoint only, run `kubectl` and `helm` from the VPN or the basti
 
 | Key | Default | Meaning |
 |---|---|---|
-| `database.enabled` | `true` | `false` skips RDS. Then set `postgresql.enabled: true` in `common-services-overrides.yaml` for in-cluster Postgres. |
+| `database.enabled` | `true` | `false` skips RDS. Then set `postgresql.enabled: true` in `common-services-overrides.yaml` for in-cluster Postgres. On Azure, when moving off Flexible Server, run `provision_infra.sh azure postgres destroy` first; destroy-all skips a disabled `postgres` and the leftover server blocks the network destroy. |
 | `database.version` | `17` | PostgreSQL major version. |
 | `database.storage_gb` | `20` | Initial storage. |
 | `database.max_storage_gb` | `0` (template `50`) | Storage autoscaling cap; `0` disables it. |
