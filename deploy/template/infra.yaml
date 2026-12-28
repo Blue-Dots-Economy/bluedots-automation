@@ -58,7 +58,7 @@ cluster:
   # nodes_desired: 3
   # Pin nodes to subnet(s); disks are zone-locked, so a single-node cluster stays in one zone.
   # node_subnets: ["private-eks-a"]
-  public_endpoint: false    # cluster API reachable from the internet
+  public_endpoint: false    # cluster API reachable from the internet. Azure: fixed at creation; use the VPN or bastion
   private_endpoint: true
   storage_class: gp3        # made the cluster's default StorageClass; gp3 is created if missing, any other must already exist. Azure: managed-csi-premium
 
