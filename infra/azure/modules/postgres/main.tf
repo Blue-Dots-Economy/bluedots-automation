@@ -53,6 +53,11 @@ resource "azurerm_postgresql_flexible_server" "this" {
 
   lifecycle {
     ignore_changes = [zone, high_availability[0].standby_availability_zone] # Azure swaps them on failover
+
+    precondition {
+      condition     = nonsensitive(var.admin_password != "")
+      error_message = "global.secrets.postgres.adminPassword in secrets.yaml is empty. Run deploy/generate_secrets.sh to get one."
+    }
   }
 
   depends_on = [azurerm_private_dns_zone_virtual_network_link.postgres]

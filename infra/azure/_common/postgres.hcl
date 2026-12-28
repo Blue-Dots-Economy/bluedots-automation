@@ -1,8 +1,9 @@
 locals {
-  c              = read_terragrunt_config("${get_terragrunt_dir()}/../../_common/locals.hcl").locals
-  infra          = local.c.infra
-  db_enabled     = try(local.infra.database.enabled, true)
-  admin_password = local.db_enabled ? yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword : "" # deploy/generate_secrets.sh writes it
+  c          = read_terragrunt_config("${get_terragrunt_dir()}/../../_common/locals.hcl").locals
+  infra      = local.c.infra
+  db_enabled = try(local.infra.database.enabled, true)
+  # deploy/generate_secrets.sh writes it. With database.enabled: false the unit still runs by name (plan, destroy), so a missing value is empty.
+  admin_password = local.db_enabled ? yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword : try(yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword, "")
 }
 
 terraform {

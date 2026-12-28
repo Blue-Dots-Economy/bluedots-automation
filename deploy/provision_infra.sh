@@ -89,16 +89,19 @@ cloud_env() {
 
 # Writes a kubeconfig for the instance cluster to $2; returns 3 when the cluster does not exist.
 _cluster_kubeconfig() {
-    local cluster="$1" kc="$2" region err rg fqdn=""
+    local cluster="$1" kc="$2" region err rg fqdn="" private errf
     region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
     if [[ "$cloud" == azure ]]; then
         rg="$(_yaml_get "$INSTANCE_DIR/infra.yaml" azure.resource_group)"
         rg="${rg:-${cluster%-cluster}-rg}"
-        if ! err=$(az aks show -g "$rg" -n "$cluster" --query apiServerAccessProfile.enablePrivateCluster -o tsv 2>&1); then
+        errf="$(mktemp)"  # stderr goes to a file so az warnings do not mix with the value on stdout
+        if ! private=$(az aks show -g "$rg" -n "$cluster" --query apiServerAccessProfile.enablePrivateCluster -o tsv 2>"$errf"); then
+            err="$(<"$errf")"; rm -f "$errf"
             [[ "$err" == *ResourceNotFound* || "$err" == *ResourceGroupNotFound* ]] || { echo "ERROR: cannot check cluster $cluster in $rg: $err" >&2; return 1; }
             echo "Cluster $cluster not found in $rg; skipping LoadBalancer cleanup"; return 3
         fi
-        [[ "$err" == true ]] && fqdn=--public-fqdn  # private cluster: the private name resolves only inside the VNet
+        rm -f "$errf"
+        [[ "$private" == true ]] && fqdn=--public-fqdn  # private cluster: the private name resolves only inside the VNet
         az aks get-credentials -g "$rg" -n "$cluster" $fqdn --file "$kc" --overwrite-existing >/dev/null && kubelogin convert-kubeconfig -l azurecli --kubeconfig "$kc"
         return
     fi
@@ -132,15 +135,16 @@ clear_load_balancers() {
 }
 
 # Azure's delete lock lives in the same state as the server, so destroy would remove both; refuse like RDS does.
+# $1 = all: a full destroy skips the postgres unit when database.enabled is false, so the check is skipped too.
 guard_db_destroy() {
     [[ "$cloud" == azure ]] || return 0
-    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
+    [[ "${1:-}" != all || "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.deletion_protection)" != "false" ]] || return 0
     echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, run 'provision_infra.sh azure postgres apply', then destroy again." >&2
     exit 1
 }
 cloud_all() {
-    [[ "$1" != destroy ]] || guard_db_destroy
+    [[ "$1" != destroy ]] || guard_db_destroy all
     cloud_env
     cd "$(units)"
     case "$1" in

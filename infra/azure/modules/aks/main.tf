@@ -109,7 +109,16 @@ resource "azurerm_log_analytics_workspace" "this" {
   tags                = local.common_tags
 }
 
-#trivy:ignore:AZU-0041 private API by default (cluster.public_endpoint: false); Entra ID + Azure RBAC when public
+# Keeps the first value of cluster.public_endpoint. Azure replaces the cluster when it changes, so the cluster's precondition compares against this.
+resource "terraform_data" "endpoint_mode" {
+  input = var.public_endpoint
+
+  lifecycle {
+    ignore_changes = [input]
+  }
+}
+
+#trivy:ignore:AZU-0041 the template sets cluster.public_endpoint: false (private API); when public, access needs Entra ID + Azure RBAC and there is no IP allow-list
 resource "azurerm_kubernetes_cluster" "this" {
   name                                = local.cluster_name
   location                            = var.location
@@ -190,6 +199,11 @@ resource "azurerm_kubernetes_cluster" "this" {
 
   lifecycle {
     ignore_changes = [default_node_pool[0].node_count] # the autoscaler owns it
+
+    precondition {
+      condition     = terraform_data.endpoint_mode.output == var.public_endpoint
+      error_message = "cluster.public_endpoint cannot change after the AKS cluster is created: Azure would delete and recreate the cluster. Set it back in infra.yaml."
+    }
   }
 
   depends_on = [time_sleep.rbac]
