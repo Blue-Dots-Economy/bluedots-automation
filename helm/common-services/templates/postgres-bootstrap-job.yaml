@@ -61,7 +61,7 @@ spec:
             - name: PGPORT
               value: {{ .Values.postgres.port | quote }}
             - name: PGUSER
-              value: postgres
+              value: {{ (((.Values.global | default dict).cloud | default dict).postgres | default dict).adminUser | default "postgres" }}
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
@@ -114,7 +114,7 @@ spec:
               {{- end }}
               echo "waiting for postgres at $PGHOST:$PGPORT"
               i=0
-              until pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres >/dev/null 2>&1; do
+              until pg_isready -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" >/dev/null 2>&1; do
                 i=$((i+1)); [ "$i" -gt 60 ] && { echo "postgres not reachable" >&2; exit 1; }
                 sleep 3
               done
@@ -181,6 +181,11 @@ spec:
                 CREATE EXTENSION IF NOT EXISTS {{ . }};
                 {{- end }}
               EOSQL
+              {{- end }}
+              {{- end }}
+              {{- if .Values.postgresBootstrap.grantPublicSchema }}{{/* Flexible Server gives public to azure_pg_admin, not the owner */}}
+              {{- range .Values.postgresBootstrap.databases }}
+              psql -v ON_ERROR_STOP=1 -d {{ .name }} -c 'GRANT ALL ON SCHEMA public TO {{ .owner }}'
               {{- end }}
               {{- end }}
               {{- if .Values.postgresBootstrap.campaignManagerSignalsRole.enabled }}

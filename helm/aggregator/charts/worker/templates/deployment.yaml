@@ -26,6 +26,9 @@ spec:
     metadata:
       labels:
         {{- include "worker.selectorLabels" . | nindent 8 }}
+        {{- if ((((.Values.global | default dict).cloud | default dict).azure | default dict).workloadIdentity | default dict).clientId }}
+        azure.workload.identity/use: "true"
+        {{- end }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
