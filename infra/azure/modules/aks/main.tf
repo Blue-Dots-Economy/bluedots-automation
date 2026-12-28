@@ -44,10 +44,23 @@ resource "azurerm_key_vault" "secrets" {
   tags                       = local.common_tags
 }
 
-resource "azurerm_role_assignment" "deployer_key_officer" {
+resource "azurerm_role_assignment" "admin_group_key_officer" { # every operator in an admin group can plan/apply
+  for_each             = toset(var.admin_group_object_ids)
+  scope                = azurerm_key_vault.secrets.id
+  role_definition_name = "Key Vault Crypto Officer"
+  principal_id         = each.value
+  principal_type       = "Group"
+}
+
+resource "azurerm_role_assignment" "deployer_key_officer" { # no admin groups: only the first deployer
+  count                = length(var.admin_group_object_ids) == 0 ? 1 : 0
   scope                = azurerm_key_vault.secrets.id
   role_definition_name = "Key Vault Crypto Officer"
   principal_id         = data.azurerm_client_config.current.object_id
+
+  lifecycle {
+    ignore_changes = [principal_id] # another operator's apply must not take it over
+  }
 }
 
 resource "azurerm_role_assignment" "cluster_key_user" {
@@ -60,6 +73,7 @@ resource "azurerm_role_assignment" "cluster_key_user" {
 resource "time_sleep" "rbac" { # role assignments take a minute to reach Key Vault and ARM
   create_duration = "90s"
   depends_on = [
+    azurerm_role_assignment.admin_group_key_officer,
     azurerm_role_assignment.deployer_key_officer,
     azurerm_role_assignment.cluster_key_user,
     azurerm_role_assignment.cluster_network,

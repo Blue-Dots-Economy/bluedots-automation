@@ -100,7 +100,7 @@ variable "pod_cidr" {
 }
 
 variable "admin_group_object_ids" {
-  description = "Entra ID groups that get cluster-admin"
+  description = "Entra ID groups that get cluster-admin and Key Vault Crypto Officer (so any member can plan/apply)"
   type        = list(string)
   default     = []
 }
