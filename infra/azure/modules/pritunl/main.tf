@@ -25,13 +25,14 @@ resource "azurerm_network_security_group" "pritunl" {
   tags                = local.common_tags
 
   security_rule {
-    name                       = "openvpn"
-    priority                   = 100
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "*" # 1194 over UDP and TCP
-    source_port_range          = "*"
-    destination_port_range     = "1194"
+    name                   = "openvpn"
+    priority               = 100
+    direction              = "Inbound"
+    access                 = "Allow"
+    protocol               = "*" # 1194 over UDP and TCP
+    source_port_range      = "*"
+    destination_port_range = "1194"
+    #trivy:ignore:AZU-0047 VPN port open by design; each user's certificate is the access control
     source_address_prefixes    = var.vpn_ingress_cidrs
     destination_address_prefix = "*"
   }

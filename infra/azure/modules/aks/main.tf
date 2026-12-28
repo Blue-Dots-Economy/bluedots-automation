@@ -32,6 +32,7 @@ resource "azurerm_role_assignment" "cluster_network" {
 
 # ── Kubernetes Secrets encrypted at rest with a customer-managed key (KMS v2) ──
 
+#trivy:ignore:AZU-0013 RBAC-only vault; network rules would lock out the deployer and the AKS KMS public mode
 resource "azurerm_key_vault" "secrets" {
   name                       = local.key_vault_name
   location                   = var.location
@@ -108,6 +109,7 @@ resource "azurerm_log_analytics_workspace" "this" {
   tags                = local.common_tags
 }
 
+#trivy:ignore:AZU-0041 private API by default (cluster.public_endpoint: false); Entra ID + Azure RBAC when public
 resource "azurerm_kubernetes_cluster" "this" {
   name                                = local.cluster_name
   location                            = var.location

@@ -138,13 +138,14 @@ resource "azurerm_network_security_group" "aks" {
 
   # The ingress LB keeps the client source IP (externalTrafficPolicy: Local), so the node NSG must allow it.
   security_rule {
-    name                       = "allow-http-https"
-    priority                   = 100
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "Tcp"
-    source_port_range          = "*"
-    destination_port_ranges    = ["80", "443"]
+    name                    = "allow-http-https"
+    priority                = 100
+    direction               = "Inbound"
+    access                  = "Allow"
+    protocol                = "Tcp"
+    source_port_range       = "*"
+    destination_port_ranges = ["80", "443"]
+    #trivy:ignore:AZU-0047 Kong's public 80/443; narrow with network.ingress_cidrs
     source_address_prefixes    = var.ingress_cidr_blocks
     destination_address_prefix = "*"
   }

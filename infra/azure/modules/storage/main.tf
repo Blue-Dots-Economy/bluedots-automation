@@ -17,6 +17,7 @@ locals {
 
 data "azurerm_client_config" "current" {}
 
+#trivy:ignore:AZU-0012 shared keys off, Entra ID only; network rules would also lock out the deployer
 resource "azurerm_storage_account" "this" {
   name                            = local.account_name
   location                        = var.location

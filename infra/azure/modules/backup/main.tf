@@ -45,6 +45,7 @@ resource "azurerm_resource_group" "snapshots" {
   tags     = local.common_tags
 }
 
+#trivy:ignore:AZU-0012 shared keys off, Entra ID only; network rules would also lock out the deployer
 resource "azurerm_storage_account" "backup" {
   name                            = local.account_name
   location                        = var.location
