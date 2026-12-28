@@ -82,7 +82,7 @@ resource "azurerm_kubernetes_cluster_extension" "backup" {
 
 resource "azurerm_role_assignment" "extension_storage" {
   scope                = azurerm_storage_account.backup.id
-  role_definition_name = "Storage Account Contributor"
+  role_definition_name = "Storage Blob Data Contributor" # writes the backup blobs with its Entra ID identity
   principal_id         = azurerm_kubernetes_cluster_extension.backup.aks_assigned_identity[0].principal_id
   principal_type       = "ServicePrincipal"
 }
@@ -104,6 +104,20 @@ resource "azurerm_role_assignment" "vault_cluster_reader" {
 resource "azurerm_role_assignment" "vault_snapshots_reader" {
   scope                = azurerm_resource_group.snapshots.id
   role_definition_name = "Reader"
+  principal_id         = azurerm_data_protection_backup_vault.this.identity[0].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "vault_snapshots_contributor" {
+  scope                = azurerm_resource_group.snapshots.id
+  role_definition_name = "Disk Snapshot Contributor"
+  principal_id         = azurerm_data_protection_backup_vault.this.identity[0].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+resource "azurerm_role_assignment" "vault_storage_reader" {
+  scope                = azurerm_storage_account.backup.id
+  role_definition_name = "Storage Blob Data Reader"
   principal_id         = azurerm_data_protection_backup_vault.this.identity[0].principal_id
   principal_type       = "ServicePrincipal"
 }
@@ -138,6 +152,8 @@ resource "time_sleep" "rbac" { # let the role assignments apply before the vault
     azurerm_kubernetes_cluster_trusted_access_role_binding.backup,
     azurerm_role_assignment.vault_cluster_reader,
     azurerm_role_assignment.vault_snapshots_reader,
+    azurerm_role_assignment.vault_snapshots_contributor,
+    azurerm_role_assignment.vault_storage_reader,
     azurerm_role_assignment.cluster_snapshots_contributor,
   ]
 }
