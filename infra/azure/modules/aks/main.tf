@@ -95,17 +95,18 @@ resource "azurerm_log_analytics_workspace" "this" {
 }
 
 resource "azurerm_kubernetes_cluster" "this" {
-  name                      = local.cluster_name
-  location                  = var.location
-  resource_group_name       = var.resource_group_name
-  dns_prefix                = local.cluster_name
-  kubernetes_version        = var.kubernetes_version
-  node_resource_group       = "${var.resource_group_name}-nodes"
-  private_cluster_enabled   = !var.public_endpoint
-  oidc_issuer_enabled       = true
-  workload_identity_enabled = true
-  local_account_disabled    = true # Entra ID sign-in only; access is granted with Azure RBAC roles
-  tags                      = local.common_tags
+  name                                = local.cluster_name
+  location                            = var.location
+  resource_group_name                 = var.resource_group_name
+  dns_prefix                          = local.cluster_name
+  kubernetes_version                  = var.kubernetes_version
+  node_resource_group                 = "${var.resource_group_name}-nodes"
+  private_cluster_enabled             = !var.public_endpoint
+  private_cluster_public_fqdn_enabled = !var.public_endpoint # public DNS name -> private IP, so kubectl works over the VPN
+  oidc_issuer_enabled                 = true
+  workload_identity_enabled           = true
+  local_account_disabled              = true # Entra ID sign-in only; access is granted with Azure RBAC roles
+  tags                                = local.common_tags
 
   default_node_pool {
     name                        = "default"

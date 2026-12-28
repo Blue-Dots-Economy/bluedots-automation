@@ -44,4 +44,4 @@ for role in "${roles[@]}"; do
     echo "✓ assigned \"$role\" to $principal"
   fi
 done
-[[ "$mode" == dry ]] || echo "Then: az aks get-credentials -g $rg -n $cluster && kubelogin convert-kubeconfig -l azurecli"
+[[ "$mode" == dry ]] || echo "Then: az aks get-credentials -g $rg -n $cluster [--public-fqdn for a private cluster] && kubelogin convert-kubeconfig -l azurecli"

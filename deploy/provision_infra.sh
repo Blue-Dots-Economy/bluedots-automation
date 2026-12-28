@@ -69,7 +69,7 @@ _check_context() {
     [[ "$cur $clu" == *"$want"* ]] && return 0
     _truthy "${ALLOW_CONTEXT_MISMATCH:-}" && return 0
     if [[ "$cloud" == azure ]]; then
-        echo "ERROR: kube context '$cur' is not this instance's cluster ($want). Run: az aks get-credentials -g <resource-group> -n $want, or set ALLOW_CONTEXT_MISMATCH=1." >&2
+        echo "ERROR: kube context '$cur' is not this instance's cluster ($want). Run: az aks get-credentials -g <resource-group> -n $want (add --public-fqdn for a private cluster), or set ALLOW_CONTEXT_MISMATCH=1." >&2
     else
         echo "ERROR: kube context '$cur' is not this instance's cluster ($want). Run: aws eks update-kubeconfig --name $want --region <region>, or set ALLOW_CONTEXT_MISMATCH=1." >&2
     fi
@@ -89,16 +89,17 @@ cloud_env() {
 
 # Writes a kubeconfig for the instance cluster to $2; returns 3 when the cluster does not exist.
 _cluster_kubeconfig() {
-    local cluster="$1" kc="$2" region err rg
+    local cluster="$1" kc="$2" region err rg fqdn=""
     region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
     if [[ "$cloud" == azure ]]; then
         rg="$(_yaml_get "$INSTANCE_DIR/infra.yaml" azure.resource_group)"
         rg="${rg:-${cluster%-cluster}-rg}"
-        if ! err=$(az aks show -g "$rg" -n "$cluster" -o none 2>&1); then
+        if ! err=$(az aks show -g "$rg" -n "$cluster" --query apiServerAccessProfile.enablePrivateCluster -o tsv 2>&1); then
             [[ "$err" == *ResourceNotFound* || "$err" == *ResourceGroupNotFound* ]] || { echo "ERROR: cannot check cluster $cluster in $rg: $err" >&2; return 1; }
             echo "Cluster $cluster not found in $rg; skipping LoadBalancer cleanup"; return 3
         fi
-        az aks get-credentials -g "$rg" -n "$cluster" --file "$kc" --overwrite-existing >/dev/null && kubelogin convert-kubeconfig -l azurecli --kubeconfig "$kc"
+        [[ "$err" == true ]] && fqdn=--public-fqdn  # private cluster: the private name resolves only inside the VNet
+        az aks get-credentials -g "$rg" -n "$cluster" $fqdn --file "$kc" --overwrite-existing >/dev/null && kubelogin convert-kubeconfig -l azurecli --kubeconfig "$kc"
         return
     fi
     if ! err=$(aws eks describe-cluster --name "$cluster" --region "$region" 2>&1 >/dev/null); then
