@@ -9,7 +9,7 @@ locals {
     "global.database.host"                         = local.managed_pg ? var.postgres_host : "common-services-postgresql.common-services.svc.cluster.local"
     "global.cloud.postgres.host"                   = local.managed_pg ? var.postgres_host : null
     "global.cloud.postgres.adminUser"              = local.managed_pg ? var.postgres_admin_user : null
-    "postgresBootstrap.grantPublicSchema"          = local.managed_pg ? true : null
+    "postgresBootstrap.grantPublicSchema"          = local.managed_pg # false, not null: a bare top-level key would wipe the chart block
     "global.cloud.azure.workloadIdentity.clientId" = var.workload_identity_client_id
     "global.cloud.azure.storage.account"           = var.storage_account_name
     "global.cloud.azure.storage.container"         = var.storage_container
