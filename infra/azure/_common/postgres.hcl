@@ -12,7 +12,7 @@ terraform {
   # The delete lock is in this unit's state, so destroy would remove the lock and then the server. This stops it first.
   before_hook "deletion_protection" {
     commands = ["destroy"]
-    execute  = ["bash", "-c", try(local.infra.database.deletion_protection, true) ? "echo 'ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. Set it to false in infra.yaml, apply the postgres unit, then destroy again.' >&2; exit 1" : "true"]
+    execute  = ["bash", "-c", try(local.infra.database.deletion_protection, true) ? "echo 'ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. Set it to false in infra.yaml, then destroy again.' >&2; exit 1" : "true"]
   }
 }
 

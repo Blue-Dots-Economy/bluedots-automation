@@ -141,7 +141,7 @@ guard_db_destroy() {
     [[ "$cloud" == azure ]] || return 0
     [[ "${1:-}" != all || "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.deletion_protection)" != "false" ]] || return 0
-    echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, run 'provision_infra.sh azure postgres apply', then destroy again." >&2
+    echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, then destroy again (destroy removes the delete lock itself)." >&2
     exit 1
 }
 cloud_all() {

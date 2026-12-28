@@ -56,7 +56,7 @@ With a private endpoint only, run `kubectl` and `helm` from the VPN or the basti
 | `database.max_storage_gb` | `0` (template `50`) | Storage autoscaling cap; `0` disables it. |
 | `database.multi_az` | `false` | `true` for high availability. |
 | `database.backup_days` | `7` | Automated backup and point-in-time-restore window. |
-| `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. On Azure, `provision_infra.sh` refuses the destroy; set `false` and apply `postgres` first. |
+| `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. On Azure, `provision_infra.sh` and a direct `terragrunt destroy` of `postgres` refuse the destroy; set `false` and destroy again. If Azure still reports the delete lock, wait a minute and retry. |
 | `database.skip_final_snapshot` | `false` | `true` skips the snapshot kept on destroy. |
 | `database.force_ssl` | `false` | Require TLS for connections. |
 | `database.admin_username` | `postgres` (Azure `pgadmin`) | Admin user. On Azure it cannot change after the server is created. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |

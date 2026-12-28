@@ -97,5 +97,5 @@ resource "azurerm_management_lock" "postgres" {
   name       = "${local.name}-no-delete"
   scope      = azurerm_postgresql_flexible_server.this.id
   lock_level = "CanNotDelete"
-  notes      = "infra.yaml database.deletion_protection; set it false and apply before destroying"
+  notes      = "infra.yaml database.deletion_protection; set it false before destroying"
 }
