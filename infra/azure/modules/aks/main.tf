@@ -118,7 +118,7 @@ resource "terraform_data" "endpoint_mode" {
   }
 }
 
-#trivy:ignore:AZU-0041 the template sets cluster.public_endpoint: false (private API); when public, access needs Entra ID + Azure RBAC and there is no IP allow-list
+#trivy:ignore:AZU-0041 the template sets cluster.public_endpoint: false (private API); when public, access needs Entra ID + Azure RBAC and azure.api_authorized_cidrs can limit the source IPs
 resource "azurerm_kubernetes_cluster" "this" {
   name                                = local.cluster_name
   location                            = var.location
@@ -132,6 +132,13 @@ resource "azurerm_kubernetes_cluster" "this" {
   workload_identity_enabled           = true
   local_account_disabled              = true # Entra ID sign-in only; access is granted with Azure RBAC roles
   tags                                = local.common_tags
+
+  dynamic "api_server_access_profile" {
+    for_each = var.public_endpoint && length(var.api_authorized_cidrs) > 0 ? [1] : []
+    content {
+      authorized_ip_ranges = var.api_authorized_cidrs
+    }
+  }
 
   default_node_pool {
     name                        = "default"

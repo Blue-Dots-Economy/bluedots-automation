@@ -137,6 +137,7 @@ Read when `cloud: azure`; the block is in the same `infra.yaml`. The cloud-neutr
 | `azure.vpn_vm_size` | `Standard_B2s` | VPN host size. |
 | `azure.bastion_vm_size` | `Standard_B2ms` | Bastion size. |
 | `azure.storage_replication` | `ZRS` | App storage account replication; `LRS` in regions without zones. |
+| `azure.api_authorized_cidrs` | `[]` | IP ranges allowed to reach the cluster API when `cluster.public_endpoint` is `true`; `[]` allows any IP. Include the NAT gateway's public IP so the nodes can reach the API. |
 | `azure.admin_group_object_ids` | `[]` | Entra ID groups with cluster admin and Key Vault Crypto Officer on the cluster's key vault. Everyone who runs `provision_infra.sh` (people and CI) must be a member; with `[]` only the first deployer can plan or apply `aks`. |
 | `azure.service_account_subjects` | aggregator api and worker | Service accounts federated to the app identity (Blob access). |
 | `azure.monitor.enabled` | `false` | Container Insights and control-plane logs to Log Analytics. |

@@ -150,6 +150,7 @@ azure:
   vpn_vm_size: "Standard_B2s"
   bastion_vm_size: "Standard_B2ms"
   storage_replication: "ZRS"          # LRS where the region has no zones
+  # api_authorized_cidrs: []            # IP ranges allowed to reach a public cluster API; empty = any IP
   admin_group_object_ids: []          # Entra ID groups that get cluster admin + key vault access; put every operator and CI in one
   service_account_subjects:           # pods allowed to use the app identity (Blob access)
     - "system:serviceaccount:aggregator:aggregator-api"

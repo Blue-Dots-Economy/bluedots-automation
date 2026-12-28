@@ -161,4 +161,11 @@ resource "azurerm_virtual_machine_run_command" "authorized_keys" {
       mv /home/azureuser/.ssh/authorized_keys.new /home/azureuser/.ssh/authorized_keys
     EOT
   }
+
+  lifecycle {
+    postcondition {
+      condition     = coalesce(try(self.instance_view[0].exit_code, null), 0) == 0 && try(self.instance_view[0].execution_state, "") != "Failed"
+      error_message = "The authorized_keys script failed on the VM, so the old keys may still work. Check the VM (disk space, azureuser home) and re-apply."
+    }
+  }
 }

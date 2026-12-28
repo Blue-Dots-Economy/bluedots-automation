@@ -81,6 +81,12 @@ variable "public_endpoint" {
   default     = true
 }
 
+variable "api_authorized_cidrs" {
+  description = "IP ranges allowed to reach a public API server; empty = any IP. Not used by a private cluster."
+  type        = list(string)
+  default     = []
+}
+
 variable "nat_gateway_enabled" {
   description = "Outbound traffic goes through the network's NAT gateway (else the cluster load balancer)"
   type        = bool
