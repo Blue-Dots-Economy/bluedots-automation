@@ -33,7 +33,7 @@ STORAGE_CLASS_TYPE=$(_yaml_get "$INSTANCE_DIR/infra.yaml" cluster.storage_class)
 
 # The RDS password comes from secrets.yaml; only needed when infra.yaml database.enabled is not false.
 need_secrets() {
-    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false"  ]] || return 0
     [[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run deploy/generate_secrets.sh first" >&2; exit 1; }
 }
 
@@ -87,35 +87,20 @@ cloud_env() {
     source "$INSTANCE_DIR/tf.sh"
 }
 
-# Writes a kubeconfig for the instance cluster to $2; returns 3 when the cluster does not exist.
-_cluster_kubeconfig() {
-    local cluster="$1" kc="$2" region err rg fqdn=""
-    region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
-    if [[ "$cloud" == azure ]]; then
-        rg="$(_yaml_get "$INSTANCE_DIR/infra.yaml" azure.resource_group)"
-        rg="${rg:-${cluster%-cluster}-rg}"
-        if ! err=$(az aks show -g "$rg" -n "$cluster" --query apiServerAccessProfile.enablePrivateCluster -o tsv 2>&1); then
-            [[ "$err" == *ResourceNotFound* || "$err" == *ResourceGroupNotFound* ]] || { echo "ERROR: cannot check cluster $cluster in $rg: $err" >&2; return 1; }
-            echo "Cluster $cluster not found in $rg; skipping LoadBalancer cleanup"; return 3
-        fi
-        [[ "$err" == true ]] && fqdn=--public-fqdn  # private cluster: the private name resolves only inside the VNet
-        az aks get-credentials -g "$rg" -n "$cluster" $fqdn --file "$kc" --overwrite-existing >/dev/null && kubelogin convert-kubeconfig -l azurecli --kubeconfig "$kc"
-        return
+# Deletes the cluster's LoadBalancer Services (Kubernetes-made ELBs tofu does not track) so network destroy is not blocked.
+clear_load_balancers() {
+    local cluster region kc svcs svc err
+    if [[ "$cloud" == azure ]]; then  # AKS deletes its load balancers and IPs with the node resource group
+        echo "Skipping LoadBalancer cleanup on Azure"; return 0
     fi
+    cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
+    region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
     if ! err=$(aws eks describe-cluster --name "$cluster" --region "$region" 2>&1 >/dev/null); then
         [[ "$err" == *ResourceNotFoundException* ]] || { echo "ERROR: cannot check cluster $cluster in $region: $err" >&2; return 1; }
-        echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 3
+        echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 0
     fi
-    aws eks update-kubeconfig --name "$cluster" --region "$region" --kubeconfig "$kc" >/dev/null
-}
-
-# Deletes the cluster's LoadBalancer Services (Kubernetes-made load balancers tofu does not track) so network destroy is not blocked.
-clear_load_balancers() {
-    local cluster kc svcs svc rc=0
-    cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
     kc="$(mktemp)"
-    _cluster_kubeconfig "$cluster" "$kc" || rc=$?
-    [[ $rc -eq 0 ]] || { rm -f "$kc"; [[ $rc -eq 3 ]] && return 0; return 1; }
+    aws eks update-kubeconfig --name "$cluster" --region "$region" --kubeconfig "$kc" >/dev/null
     if ! svcs="$(kubectl --kubeconfig "$kc" get svc -A -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}')"; then
         rm -f "$kc"; echo "ERROR: cluster $cluster is unreachable (private endpoint? connect the VPN); its load balancers would block the network destroy" >&2; return 1
     fi
