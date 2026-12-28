@@ -78,7 +78,19 @@ variable "zones" {
 variable "public_endpoint" {
   description = "API server reachable from the internet (false = private cluster)"
   type        = bool
-  default     = false
+  default     = true
+}
+
+variable "api_authorized_cidrs" {
+  description = "IP ranges allowed to reach a public API server; empty = any IP. Not used by a private cluster."
+  type        = list(string)
+  default     = []
+}
+
+variable "nat_gateway_public_ips" {
+  description = "Outbound IPs of the nodes; added to api_authorized_cidrs so the nodes keep reaching the API"
+  type        = list(string)
+  default     = []
 }
 
 variable "nat_gateway_enabled" {

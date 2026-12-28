@@ -109,7 +109,16 @@ resource "azurerm_log_analytics_workspace" "this" {
   tags                = local.common_tags
 }
 
-#trivy:ignore:AZU-0041 private API by default (cluster.public_endpoint: false); Entra ID + Azure RBAC when public
+# Keeps the first value of cluster.public_endpoint. Azure replaces the cluster when it changes, so the cluster's precondition compares against this.
+resource "terraform_data" "endpoint_mode" {
+  input = var.public_endpoint
+
+  lifecycle {
+    ignore_changes = [input]
+  }
+}
+
+#trivy:ignore:AZU-0041 the template sets cluster.public_endpoint: false (private API); when public, access needs Entra ID + Azure RBAC and azure.api_authorized_cidrs can limit the source IPs
 resource "azurerm_kubernetes_cluster" "this" {
   name                                = local.cluster_name
   location                            = var.location
@@ -123,6 +132,13 @@ resource "azurerm_kubernetes_cluster" "this" {
   workload_identity_enabled           = true
   local_account_disabled              = true # Entra ID sign-in only; access is granted with Azure RBAC roles
   tags                                = local.common_tags
+
+  dynamic "api_server_access_profile" {
+    for_each = var.public_endpoint && length(var.api_authorized_cidrs) > 0 ? [1] : []
+    content {
+      authorized_ip_ranges = concat(var.api_authorized_cidrs, [for ip in var.nat_gateway_public_ips : "${ip}/32"]) # nodes reach the API from the NAT gateway
+    }
+  }
 
   default_node_pool {
     name                        = "default"
@@ -189,11 +205,12 @@ resource "azurerm_kubernetes_cluster" "this" {
   }
 
   lifecycle {
-    ignore_changes = [
-      default_node_pool[0].node_count,     # the autoscaler owns it
-      private_cluster_enabled,             # AKS cannot switch it in place; a change would recreate the cluster
-      private_cluster_public_fqdn_enabled, # keeps the VPN kubectl name in step with the cluster as created
-    ]
+    ignore_changes = [default_node_pool[0].node_count] # the autoscaler owns it
+
+    precondition {
+      condition     = terraform_data.endpoint_mode.output == var.public_endpoint
+      error_message = "cluster.public_endpoint cannot change after the AKS cluster is created: Azure would delete and recreate the cluster. Set it back in infra.yaml. If no cluster exists yet, or a recreate is intended, run terragrunt apply -replace=terraform_data.endpoint_mode in the aks unit."
+    }
   }
 
   depends_on = [time_sleep.rbac]

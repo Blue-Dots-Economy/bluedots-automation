@@ -40,7 +40,7 @@ Each entry of `subnet_config` has `type` (`public` or `private`), `availability_
 | `cluster.nodes_min` / `nodes_max` | required | Node count bounds (template `2` / `6`). |
 | `cluster.nodes_desired` | unset | Starting node count. |
 | `cluster.node_subnets` | `[]` | Subnet keys to pin nodes to. Disks are zone-locked, so a single-node cluster stays in one zone. |
-| `cluster.public_endpoint` | `true` (template `false`; Azure `false`) | Cluster API reachable from the internet. On Azure it is fixed when the cluster is created and later changes are ignored; reach a private cluster over the VPN or from the bastion. |
+| `cluster.public_endpoint` | `true` (template `false`) | Cluster API reachable from the internet. On Azure it cannot change after the cluster is created (Azure would recreate the cluster); plan and apply stop with an error. |
 | `cluster.private_endpoint` | `false` (template `true`) | Cluster API reachable from inside the VPC. |
 | `cluster.storage_class` | `gp3` | StorageClass made the cluster default by `provision_infra.sh <cloud> default_sc`. `gp3` is created if missing; any other must already exist. |
 
@@ -50,16 +50,16 @@ With a private endpoint only, run `kubectl` and `helm` from the VPN or the basti
 
 | Key | Default | Meaning |
 |---|---|---|
-| `database.enabled` | `true` | `false` skips RDS. Then set `postgresql.enabled: true` in `common-services-overrides.yaml` for in-cluster Postgres. On Azure, when moving off Flexible Server, run `provision_infra.sh azure postgres destroy` first; destroy-all skips a disabled `postgres` and the leftover server blocks the network destroy. |
+| `database.enabled` | `true` | `false` skips RDS. Then set `postgresql.enabled: true` in `common-services-overrides.yaml` for in-cluster Postgres. |
 | `database.version` | `17` | PostgreSQL major version. |
-| `database.storage_gb` | `20` | Initial storage. |
+| `database.storage_gb` | `20` | Initial storage. On Azure it is read at creation only; the server grows by itself after that. |
 | `database.max_storage_gb` | `0` (template `50`) | Storage autoscaling cap; `0` disables it. |
 | `database.multi_az` | `false` | `true` for high availability. |
 | `database.backup_days` | `7` | Automated backup and point-in-time-restore window. |
-| `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. On Azure, `provision_infra.sh` refuses the destroy; set `false` and apply `postgres` first. |
+| `database.deletion_protection` | `true` | Set `false` on throwaway instances or the database cannot be destroyed. On Azure, `provision_infra.sh` and a direct `terragrunt destroy` of `postgres` refuse the destroy; set `false` and destroy again. If Azure still reports the delete lock, wait a minute and retry. |
 | `database.skip_final_snapshot` | `false` | `true` skips the snapshot kept on destroy. |
 | `database.force_ssl` | `false` | Require TLS for connections. |
-| `database.admin_username` | `postgres` | Admin user. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |
+| `database.admin_username` | `postgres` (Azure `pgadmin`) | Admin user. On Azure it cannot change after the server is created. The admin password is `global.secrets.postgres.adminPassword` in `secrets.yaml`. |
 
 ## backup
 
@@ -137,6 +137,7 @@ Read when `cloud: azure`; the block is in the same `infra.yaml`. The cloud-neutr
 | `azure.vpn_vm_size` | `Standard_B2s` | VPN host size. |
 | `azure.bastion_vm_size` | `Standard_B2ms` | Bastion size. |
 | `azure.storage_replication` | `ZRS` | App storage account replication; `LRS` in regions without zones. |
+| `azure.api_authorized_cidrs` | `[]` | IP ranges allowed to reach the cluster API when `cluster.public_endpoint` is `true`; `[]` allows any IP. The NAT gateway's IPs are added automatically so the nodes keep access; with an existing VNet (no NAT gateway here), add the nodes' outbound IP yourself. |
 | `azure.admin_group_object_ids` | `[]` | Entra ID groups with cluster admin and Key Vault Crypto Officer on the cluster's key vault. Everyone who runs `provision_infra.sh` (people and CI) must be a member; with `[]` only the first deployer can plan or apply `aks`. |
 | `azure.service_account_subjects` | aggregator api and worker | Service accounts federated to the app identity (Blob access). |
 | `azure.monitor.enabled` | `false` | Container Insights and control-plane logs to Log Analytics. |

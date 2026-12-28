@@ -33,7 +33,7 @@ STORAGE_CLASS_TYPE=$(_yaml_get "$INSTANCE_DIR/infra.yaml" cluster.storage_class)
 
 # The RDS password comes from secrets.yaml; only needed when infra.yaml database.enabled is not false.
 need_secrets() {
-    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" || ( "$cloud" == azure && "${1:-}" =~ ^(postgres|database)$ ) ]] || return 0  # an explicit Azure postgres run needs the password
+    [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
     [[ -f "$INSTANCE_DIR/secrets.yaml" ]] || { echo "ERROR: no secrets.yaml in $INSTANCE_DIR (the database password comes from it); run deploy/generate_secrets.sh first" >&2; exit 1; }
 }
 
@@ -87,20 +87,39 @@ cloud_env() {
     source "$INSTANCE_DIR/tf.sh"
 }
 
-# Deletes the cluster's LoadBalancer Services (Kubernetes-made ELBs tofu does not track) so network destroy is not blocked.
-clear_load_balancers() {
-    local cluster region kc svcs svc err
-    if [[ "$cloud" == azure ]]; then  # AKS deletes its load balancers and IPs with the node resource group
-        echo "Skipping LoadBalancer cleanup on Azure"; return 0
-    fi
-    cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
+# Writes a kubeconfig for the instance cluster to $2; returns 3 when the cluster does not exist.
+_cluster_kubeconfig() {
+    local cluster="$1" kc="$2" region err rg fqdn="" private errf sub
     region="$(_yaml_get "$INSTANCE_DIR/infra.yaml" region)"
+    if [[ "$cloud" == azure ]]; then
+        rg="$(_yaml_get "$INSTANCE_DIR/infra.yaml" azure.resource_group)"
+        rg="${rg:-${cluster%-cluster}-rg}"
+        sub="$(_yaml_get "$INSTANCE_DIR/infra.yaml" azure.subscription_id)"  # az defaults to its own current subscription
+        errf="$(mktemp)"  # stderr goes to a file so az warnings do not mix with the value on stdout
+        if ! private=$(az aks show --subscription "$sub" -g "$rg" -n "$cluster" --query apiServerAccessProfile.enablePrivateCluster -o tsv 2>"$errf"); then
+            err="$(<"$errf")"; rm -f "$errf"
+            [[ "$err" == *ResourceNotFound* || "$err" == *ResourceGroupNotFound* ]] || { echo "ERROR: cannot check cluster $cluster in $rg: $err" >&2; return 1; }
+            echo "Cluster $cluster not found in $rg; skipping LoadBalancer cleanup"; return 3
+        fi
+        rm -f "$errf"
+        [[ "$private" == true ]] && fqdn=--public-fqdn  # private cluster: the private name resolves only inside the VNet
+        az aks get-credentials --subscription "$sub" -g "$rg" -n "$cluster" $fqdn --file "$kc" --overwrite-existing >/dev/null && kubelogin convert-kubeconfig -l azurecli --kubeconfig "$kc"
+        return
+    fi
     if ! err=$(aws eks describe-cluster --name "$cluster" --region "$region" 2>&1 >/dev/null); then
         [[ "$err" == *ResourceNotFoundException* ]] || { echo "ERROR: cannot check cluster $cluster in $region: $err" >&2; return 1; }
-        echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 0
+        echo "Cluster $cluster not found in $region; skipping LoadBalancer cleanup"; return 3
     fi
-    kc="$(mktemp)"
     aws eks update-kubeconfig --name "$cluster" --region "$region" --kubeconfig "$kc" >/dev/null
+}
+
+# Deletes the cluster's LoadBalancer Services (Kubernetes-made load balancers tofu does not track) so network destroy is not blocked.
+clear_load_balancers() {
+    local cluster kc svcs svc rc=0
+    cluster="$(_yaml_get "$INSTANCE_DIR/infra.yaml" name)-$(_yaml_get "$INSTANCE_DIR/infra.yaml" environment)-cluster"
+    kc="$(mktemp)"
+    _cluster_kubeconfig "$cluster" "$kc" || rc=$?
+    [[ $rc -eq 0 ]] || { rm -f "$kc"; [[ $rc -eq 3 ]] && return 0; return 1; }
     if ! svcs="$(kubectl --kubeconfig "$kc" get svc -A -o jsonpath='{range .items[?(@.spec.type=="LoadBalancer")]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}')"; then
         rm -f "$kc"; echo "ERROR: cluster $cluster is unreachable (private endpoint? connect the VPN); its load balancers would block the network destroy" >&2; return 1
     fi
@@ -117,15 +136,16 @@ clear_load_balancers() {
 }
 
 # Azure's delete lock lives in the same state as the server, so destroy would remove both; refuse like RDS does.
-guard_db_destroy() {  # $1=piece: an explicit postgres destroy is checked even with database.enabled: false
+# $1 = all: a full destroy skips the postgres unit when database.enabled is false, so the check is skipped too.
+guard_db_destroy() {
     [[ "$cloud" == azure ]] || return 0
-    [[ "${1:-}" == postgres || "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
+    [[ "${1:-}" != all || "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.enabled)" != "false" ]] || return 0
     [[ "$(_yaml_get "$INSTANCE_DIR/infra.yaml" database.deletion_protection)" != "false" ]] || return 0
-    echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, run 'provision_infra.sh azure postgres apply', then destroy again." >&2
+    echo "ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. To delete it and all its databases: set database.deletion_protection: false in infra.yaml, then destroy again (destroy removes the delete lock itself)." >&2
     exit 1
 }
 cloud_all() {
-    [[ "$1" != destroy ]] || guard_db_destroy
+    [[ "$1" != destroy ]] || guard_db_destroy all
     cloud_env
     cd "$(units)"
     case "$1" in
@@ -143,7 +163,7 @@ cloud_piece() {
     esac
     [[ -f "$(units)/$piece/terragrunt.hcl" ]] || { echo "ERROR: unknown $cloud piece '$piece'" >&2; usage; }
     [[ "$action" =~ ^(plan|apply|destroy)$ ]] || usage
-    [[ "$action:$piece" != destroy:postgres ]] || guard_db_destroy postgres
+    [[ "$action:$piece" != destroy:postgres ]] || guard_db_destroy
     cloud_env
     cd "$(units)/$piece"
     echo "Running $action on $piece"
@@ -199,7 +219,7 @@ esac
 
 case "${1:-}" in
     backend|default_sc|grant_admin|-h|--help) ;;
-    *) need_secrets "${1:-}" ;;
+    *) need_secrets ;;
 esac
 case "${1:-}" in
     "")          cloud_env; cloud_all apply; default_sc ;;

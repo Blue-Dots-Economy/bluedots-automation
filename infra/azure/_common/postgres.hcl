@@ -1,11 +1,19 @@
 locals {
-  c              = read_terragrunt_config("${get_terragrunt_dir()}/../../_common/locals.hcl").locals
-  infra          = local.c.infra
-  admin_password = try(yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword, "") # deploy/generate_secrets.sh writes it
+  c          = read_terragrunt_config("${get_terragrunt_dir()}/../../_common/locals.hcl").locals
+  infra      = local.c.infra
+  db_enabled = try(local.infra.database.enabled, true)
+  # deploy/generate_secrets.sh writes it. With database.enabled: false the unit still runs by name (plan, destroy), so a missing value is empty.
+  admin_password = local.db_enabled ? yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword : try(yamldecode(file("${get_env("INSTANCE_DIR")}/secrets.yaml")).global.secrets.postgres.adminPassword, "")
 }
 
 terraform {
   source = "../../modules//postgres/"
+
+  # The delete lock is in this unit's state, so destroy would remove the lock and then the server. This stops it first.
+  before_hook "deletion_protection" {
+    commands = ["destroy"]
+    execute  = ["bash", "-c", try(local.infra.database.deletion_protection, true) ? "echo 'ERROR: database.deletion_protection is on, so the Postgres server is not destroyed. Set it to false in infra.yaml, then destroy again.' >&2; exit 1" : "true"]
+  }
 }
 
 dependency "network" {

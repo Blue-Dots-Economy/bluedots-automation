@@ -144,6 +144,10 @@ resource "azurerm_role_assignment" "bastion_cluster_admin" {
 }
 
 # admin_ssh_key forces a new VM, so key changes are written to the running VM instead (adds and removals).
+resource "terraform_data" "authorized_keys" {
+  input = sha256(join("\n", var.authorized_keys))
+}
+
 resource "azurerm_virtual_machine_run_command" "authorized_keys" {
   name               = "authorized-keys"
   location           = var.location
@@ -160,5 +164,14 @@ resource "azurerm_virtual_machine_run_command" "authorized_keys" {
       chmod 600 /home/azureuser/.ssh/authorized_keys.new
       mv /home/azureuser/.ssh/authorized_keys.new /home/azureuser/.ssh/authorized_keys
     EOT
+  }
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.authorized_keys] # a key change runs a new command, so the result below is never a stale one
+
+    postcondition {
+      condition     = coalesce(try(self.instance_view[0].exit_code, null), 0) == 0 && try(self.instance_view[0].execution_state, "") != "Failed"
+      error_message = "The authorized_keys script failed on the VM, so the old keys may still work. Fix the VM (disk space, azureuser home), then run terragrunt apply -replace=azurerm_virtual_machine_run_command.authorized_keys in the bastion unit; a plain re-apply does not run the script again."
+    }
   }
 }

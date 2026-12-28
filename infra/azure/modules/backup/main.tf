@@ -45,7 +45,7 @@ resource "azurerm_resource_group" "snapshots" {
   tags     = local.common_tags
 }
 
-#trivy:ignore:AZU-0012 shared keys off, Entra ID only; network rules would also lock out the deployer
+#trivy:ignore:AZU-0012 private container, TLS 1.2; network rules would also lock out the deployer. Shared keys stay on.
 resource "azurerm_storage_account" "backup" {
   name                            = local.account_name
   location                        = var.location
@@ -82,7 +82,15 @@ resource "azurerm_kubernetes_cluster_extension" "backup" {
 
 resource "azurerm_role_assignment" "extension_storage" {
   scope                = azurerm_storage_account.backup.id
-  role_definition_name = "Storage Blob Data Contributor" # writes the backup blobs with its Entra ID identity
+  role_definition_name = "Storage Account Contributor"
+  principal_id         = azurerm_kubernetes_cluster_extension.backup.aks_assigned_identity[0].principal_id
+  principal_type       = "ServicePrincipal"
+}
+
+# The extension writes blobs with Entra ID auth, which needs a data role; the role above covers the account only.
+resource "azurerm_role_assignment" "extension_blob_data" {
+  scope                = azurerm_storage_account.backup.id
+  role_definition_name = "Storage Blob Data Contributor"
   principal_id         = azurerm_kubernetes_cluster_extension.backup.aks_assigned_identity[0].principal_id
   principal_type       = "ServicePrincipal"
 }
@@ -149,6 +157,7 @@ resource "time_sleep" "rbac" { # let the role assignments apply before the vault
   create_duration = "90s"
   depends_on = [
     azurerm_role_assignment.extension_storage,
+    azurerm_role_assignment.extension_blob_data,
     azurerm_kubernetes_cluster_trusted_access_role_binding.backup,
     azurerm_role_assignment.vault_cluster_reader,
     azurerm_role_assignment.vault_snapshots_reader,
