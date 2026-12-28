@@ -194,11 +194,12 @@ openbao:
 openbao-cluster-secret-store:
   name: openbao
   server: https://openbao.openbao.svc.cluster.local:8200
+  # A SecretStore takes its CA from its own namespace only: the copy that
+  # deploy_services.sh configure_exchange_vault keeps in exchange.
   caProvider:
-    type: Secret
-    name: openbao-server-tls
+    type: ConfigMap
+    name: openbao-ca
     key: ca.crt
-    namespace: openbao
   path: secret
   version: v2
   # A SecretStore in the exchange namespace, the only one External Secrets

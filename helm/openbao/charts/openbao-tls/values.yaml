@@ -10,7 +10,7 @@
 #
 # openbao-server-tls holds tls.crt, tls.key and ca.crt. OpenBao serves the
 # first two; everything that calls it trusts ca.crt -- ESO through the
-# ClusterSecretStore's caProvider, the bao CLI in the pod through BAO_CACERT,
+# SecretStore's caProvider (a copy in exchange), the bao CLI in the pod through BAO_CACERT,
 # raft peers through leader_ca_cert_file.
 #
 # cert-manager renews the server certificate on its own; OpenBao reads it only

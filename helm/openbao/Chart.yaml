@@ -2,9 +2,9 @@ apiVersion: v2
 name: openbao-platform
 description: >-
   OpenBao, the store the exchange's signing keys live in, plus its TLS
-  certificate (from cert-manager) and the ClusterSecretStore External Secrets
+  certificate (from cert-manager) and the SecretStore External Secrets
   reads it through. Release and namespace `openbao`. Needs common-services
-  (cert-manager) and external-secrets (the ClusterSecretStore CRD) first.
+  (cert-manager) and external-secrets (the SecretStore CRD) first.
 type: application
 version: 0.1.0
 appVersion: "v2.6.3"
