@@ -102,6 +102,8 @@ It first deletes the cluster's LoadBalancer Services (it asks to confirm; `AUTO_
 
 ## On Azure
 
+Step-by-step guide for a new adopter: [docs/azure-deployment.md](docs/azure-deployment.md).
+
 The same steps with `azure` in place of `aws`. Tools: `az` (logged in with `az login`) and `kubelogin` instead of `aws`. Whoever runs `provision_infra.sh` needs Contributor plus Owner, User Access Administrator or Role Based Access Control Administrator on the subscription (the code creates role assignments), and must be in a group listed in `azure.admin_group_object_ids`, or only the first person to apply can manage the cluster's key vault.
 
 1. In `infra.yaml` set `cloud: azure`, `azure.subscription_id`, `region` (an Azure location such as `centralindia`), `cluster.storage_class: managed-csi-premium`, `bastion.authorized_keys`, and, with backup on, an ISO 8601 `backup.schedule`. The subnets come from `azure.subnet_config`. In `monitoring-overrides.yaml` set `_storage_class` to `managed-csi-premium`.
