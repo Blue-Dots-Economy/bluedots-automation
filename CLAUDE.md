@@ -85,7 +85,7 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
-## ⚠️ CRITICAL: Directory vs Chart vs Release vs Namespace
+## Directory vs Chart vs Release vs Namespace
 
 Release name matches the directory name. Namespace usually does too; the exceptions are `keycloak`, `notification-service` and `search` (see the table). The Helm **chart name** (`name:` in `Chart.yaml`) differs for the app charts: when `helm list`, logs or templates say **`dpg`**, that is the **Signals** chart in `helm/signals/`.
 
@@ -190,7 +190,7 @@ Two kinds: **trunk** branches that integrate work, and **per-deployment** branch
 
 **Trunk (promotion chain):** `<your-feature-branch>` → `feature` → `develop` → `main`. `main` is canonical (cut new deployment branches from here); `develop` is pre-release integration; `feature` collects in-progress work (usually the newest — check it for the latest unreleased changes).
 
-**Per-deployment branches:** each live deployment has its own long-lived branch (from trunk), carrying only that deployment's config — network JSON schemas, image tags, public hostnames, its own instance folder. **Never deploy a customer environment from `main`; use its branch.** The set drifts over time — treat `git ls-remote --heads origin` as the source of truth, not a hardcoded list here. As of 2026-07 the prod/live deployment branches are `blue-dots-prod`, `orange-dot-prod`, and `private-cluster` (`purple-dots-prod`, on the old `helmcharts/` layout, has been retired from the remote).
+**Per-deployment branches:** each live deployment has its own long-lived branch (from trunk), carrying only that deployment's config — network JSON schemas, image tags, public hostnames, its own instance folder. **Never deploy a customer environment from `main`; use its branch.** The set drifts over time — treat `git ls-remote --heads origin` as the source of truth, not a hardcoded list here.
 
 ## Commit messages
 
