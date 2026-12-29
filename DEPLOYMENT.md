@@ -143,7 +143,7 @@ bash deploy_services.sh preflight     # tools, cluster, secrets and cloud-values
 bash deploy_services.sh deploy_all_services
 ```
 
-This runs `preflight`, creates the namespaces and the image pull secret, then deploys releases 1 to 9 above in order, and finishes with `fix_acme_issuer_uri`. `s3-export` is not part of it: `bash deploy_services.sh deploy_s3_exporter`.
+This runs `preflight`, creates the namespaces and the image pull secret, then deploys every release in the deploy order (monitoring through sunbird-rc), and finishes with `fix_acme_issuer_uri`. `s3-export` is not part of it: `bash deploy_services.sh deploy_s3_exporter`. With `_exchange_enabled: true` it also runs `deploy_exchange_layer` after search; OpenBao's first bring-up must be done by hand once, as `helm/exchange/README.md` describes, so do that before the first `deploy_all_services` of an exchange instance.
 
 ## 3. Point DNS at the cluster
 
@@ -182,7 +182,7 @@ curl -sI https://<your-signals-host>/ | head -1
 bash deploy_services.sh deploy_signals
 ```
 
-Also: `deploy_monitoring`, `deploy_common_services`, `deploy_keycloak`, `deploy_notification_service`, `deploy_search`, `deploy_aggregator`, `deploy_campaign_manager`, `deploy_sunbird_rc`, `deploy_s3_exporter`. Functions can be chained in one call. To change one value for one run: `EXTRA_HELM_ARGS="--set api.image.tag=sha-abc1234" bash deploy_services.sh deploy_signals`.
+Also: `deploy_monitoring`, `deploy_common_services`, `deploy_keycloak`, `deploy_notification_service`, `deploy_search`, `deploy_aggregator`, `deploy_campaign_manager`, `deploy_sunbird_rc`, `deploy_s3_exporter`, `deploy_exchange_layer` (or its steps: `deploy_external_secrets`, `deploy_openbao`, `configure_exchange_vault`, `deploy_exchange`). Functions can be chained in one call. To change one value for one run: `EXTRA_HELM_ARGS="--set api.image.tag=sha-abc1234" bash deploy_services.sh deploy_signals`.
 
 ## Change a running instance
 
@@ -211,7 +211,7 @@ Some releases change data that lives outside the charts and have their own runbo
 bash deploy_services.sh cleanup_all_services
 ```
 
-This uninstalls aggregator, search, signals, notification-service, keycloak, common-services and monitoring and deletes their namespaces, including the databases and volumes inside them. It shows the kube context and asks you to type `yes` first (`AUTO_APPROVE=1` skips the question); the `destroy_<release>` functions ask the same. `campaign-manager` and `s3-export` are not covered; remove them with `helm uninstall`.
+This uninstalls aggregator, exchange, openbao (release only; its namespace, volume and unseal key are kept), external-secrets, search, signals, notification-service, keycloak, common-services and monitoring and deletes their namespaces, including the databases and volumes inside them. It shows the kube context and asks you to type `yes` first (`AUTO_APPROVE=1` skips the question); the `destroy_<release>` functions ask the same. `campaign-manager` and `s3-export` are not covered; remove them with `helm uninstall`.
 
 ## Troubleshooting
 
@@ -234,4 +234,4 @@ This uninstalls aggregator, search, signals, notification-service, keycloak, com
 
 ## Overridable variables
 
-Set before the script: `SECRETS_FILE`, `CLOUD_VALUES`, `GLOBAL_VALUES`, `GLOBAL_IMAGES`, `GLOBAL_RESOURCES`, `PINNACLE_TEMPLATES`, `EXTRA_HELM_ARGS`; namespaces `CS_NS`, `KC_NS`, `NOTIF_NS`, `SIGNALS_NS`, `SEARCH_NS`, `AGG_NS`, `MON_NS`, `CM_NS`, `S3E_NS`; release names `CS_REL`, `KC_REL`, `NOTIF_REL`, `SIGNALS_REL`, `SEARCH_REL`, `AGG_REL`, `MON_REL`, `CM_REL`, `S3E_REL`.
+Set before the script: `SECRETS_FILE`, `CLOUD_VALUES`, `GLOBAL_VALUES`, `GLOBAL_IMAGES`, `GLOBAL_RESOURCES`, `PINNACLE_TEMPLATES`, `EXTRA_HELM_ARGS`; namespaces `CS_NS`, `KC_NS`, `NOTIF_NS`, `SIGNALS_NS`, `SEARCH_NS`, `AGG_NS`, `MON_NS`, `CM_NS`, `S3E_NS` (the exchange layer's `external-secrets`, `openbao` and `exchange` namespaces are fixed); release names `CS_REL`, `KC_REL`, `NOTIF_REL`, `SIGNALS_REL`, `SEARCH_REL`, `AGG_REL`, `MON_REL`, `CM_REL`, `S3E_REL`, `EX_REL` (`external-secrets` and `openbao` are fixed); OpenBao `OPENBAO_POD`, `OPENBAO_ENV` (default: the instance folder name), `OPENBAO_UNSEAL_KEY_FILE`, `OPENBAO_INIT_OUT`.

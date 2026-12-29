@@ -1,0 +1,52 @@
+{{- if .Values.networkPolicy.enabled }}
+# The registry has no auth and the adapter signs with this exchange's key, so
+# only this exchange's own pods may reach them; the front door is the public entry.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-registry
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: registry
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: adapter
+              app.kubernetes.io/instance: {{ .Release.Name }}
+        # The toolbox sidecar runs the handshake, which writes the registry.
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: frontdoor
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - port: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-adapter
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: adapter
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: frontdoor
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - port: http
+{{- end }}

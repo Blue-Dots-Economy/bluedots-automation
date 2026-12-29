@@ -1,0 +1,11 @@
+apiVersion: v2
+name: adapter
+description: >-
+  Blue Dots exchange adapter: signs this exchange's outbound calls, verifies
+  inbound ones against the exchange's registry, and runs the sync job that
+  copies admitted exchanges' records into signals-search.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+sources:
+  - https://github.com/Blue-Dots-Economy/exchange-adapter

@@ -101,6 +101,9 @@ Release name matches the directory name. Namespace usually does too; the excepti
 | `helm/campaign-manager/` | `campaign-manager` | `campaign-manager` | `campaign-manager` | Campaign Manager (app, raya-sync, platform-sync); **off by default** (`global.enabled` in `campaign-manager-overrides.yaml`) |
 | `helm/s3-export/` | `s3-export` | `s3-export` | `s3-export` | Scheduled export to S3; **off by default** |
 | `helm/sunbird-rc/` | `sunbird-rc` | `sunbird-rc` | `sunbird-rc` | Sunbird RC identity service and Vault for profile verification; **off by default** (`sunbird-rc-overrides.yaml`) |
+| `helm/external-secrets/` | `external-secrets` | `external-secrets` | `external-secrets` | External Secrets Operator for the exchange layer; **off unless `_exchange_enabled`** |
+| `helm/openbao/` | `openbao` | `openbao` | `openbao` | OpenBao, the store for the exchange's signing keys; **off unless `_exchange_enabled`** |
+| `helm/exchange/` | `exchange` | `exchange` | `exchange` | Exchange adapter, its Sunbird RC registry and the public front door; **off unless `_exchange_enabled`** (see `helm/exchange/README.md`) |
 
 Namespaces, release names and file paths are overridable with environment variables (`CS_NS`, `NOTIF_NS`, `SEARCH_NS`, `CS_REL`, `GLOBAL_VALUES`, ...); the full list is at the top of `deploy/deploy_services.sh` and in [DEPLOYMENT.md](DEPLOYMENT.md#overridable-variables).
 
@@ -116,9 +119,10 @@ Namespaces, release names and file paths are overridable with environment variab
 4. **`notification-service`**: needs its own `notification` database (created by the common-services bootstrap job) and Keycloak for bearer auth.
 5. **`signals`**: connects to the shared databases in `common-services`. Its api asserts Keycloak config at boot (`AUTH_PROVIDER=keycloak` is the only supported value), hence keycloak first.
 6. **`search`**: calls Signals and Keycloak.
-7. **`aggregator`**: same shared databases; needs the `actingOrgId` manual step after signals (see `helm/CLAUDE.md`).
-8. **`campaign-manager`**: renders nothing unless enabled.
-9. **`sunbird-rc`**: renders nothing unless enabled; never deletes its namespace, which holds Vault's unseal keys.
+7. **exchange layer** (`external-secrets`, `openbao`, `exchange`): only when `_exchange_enabled` is true, via `deploy_exchange_layer`. After search, because the adapter syncs into it; the registry's database comes from the common-services bootstrap Job. OpenBao's first bring-up needs a human (see `helm/CLAUDE.md`).
+8. **`aggregator`**: same shared databases; needs the `actingOrgId` manual step after signals (see `helm/CLAUDE.md`).
+9. **`campaign-manager`**: renders nothing unless enabled.
+10. **`sunbird-rc`**: renders nothing unless enabled; never deletes its namespace, which holds Vault's unseal keys.
 
 `s3-export` is not in `deploy_all_services`; deploy it with `deploy_s3_exporter`. Each `deploy_*` runs `helm upgrade --install ... --wait`, so it blocks on its own pods but does **not** verify cross-namespace dependencies: confirm common-services Postgres/Redis are Ready before deploying the app releases.
 

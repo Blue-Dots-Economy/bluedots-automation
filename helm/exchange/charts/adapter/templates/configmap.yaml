@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "adapter.fullname" . }}-config
+  labels:
+    {{- include "adapter.labels" . | nindent 4 }}
+data:
+  exchange.yaml: |
+    {{- include "adapter.config" . | nindent 4 }}
+  caller.yaml: |
+    {{- include "adapter.routing" . | nindent 4 }}

@@ -1,0 +1,24 @@
+apiVersion: v2
+name: external-secrets-platform
+description: >-
+  External Secrets Operator. Copies credentials from OpenBao into Kubernetes
+  Secrets. Its own release and namespace (external-secrets) because the
+  OpenBao policy, NetworkPolicy and the OAN scripts all name that ServiceAccount
+  and namespace, and because the openbao release creates a ClusterSecretStore,
+  a kind whose CRD this release installs.
+type: application
+version: 0.1.0
+appVersion: "v0.10.7"
+keywords:
+  - external-secrets
+  - umbrella
+maintainers:
+  - name: sanketika
+sources:
+  - https://github.com/external-secrets/external-secrets
+  - https://github.com/OpenAgriNet/helmcharts
+dependencies:
+  # Upstream chart, committed unmodified (as vendored by OpenAgriNet/helmcharts).
+  - name: external-secrets
+    version: 0.10.7
+    repository: file://charts/external-secrets

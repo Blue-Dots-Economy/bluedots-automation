@@ -1,0 +1,183 @@
+# =============================================================================
+# exchange umbrella chart — defaults
+#
+# Images:     <instance>/global-images.yaml     (keyed by subchart alias)
+# Resources:  <instance>/global-resources.yaml  (keyed by subchart alias)
+# Secrets:    <instance>/secrets.yaml           (global.secrets.*, from deploy/generate_secrets.sh)
+#
+# Subchart aliases are prefixed `exchange-` because global-images.yaml and
+# global-resources.yaml are keyed at the root by alias, shared with every other
+# release.
+# =============================================================================
+
+global:
+  # A pre-created Secret holding the keys below instead of rendering one from
+  # `secrets`. Also what static renders (helm lint/template in CI) set to skip
+  # the empty-password guard.
+  existingSecret: ""
+  # Shared Postgres (common-services), as in the keycloak chart. The registry
+  # uses global.cloud.postgres.host when set (managed Postgres, cloud-values.yaml),
+  # then postgresHost, else the in-cluster service.
+  dataPlatform:
+    namespace: common-services
+    postgresHost: ""
+    postgresService: common-services-postgresql
+
+# Rendered into the `<release>-secrets` Secret. global.secrets.postgres.registryPassword,
+# global.secrets.redis.password and global.secrets.apiKeys.exchangeAdapter (secrets.yaml)
+# win over these; an empty value fails the render.
+secrets:
+  # Password of the `registry` Postgres role, created by common-services'
+  # postgres-bootstrap Job. Distinct key name: the `secrets:` root is shared
+  # with the aggregator and keycloak charts.
+  exchangeRegistryPostgresPassword: ""
+  # The shared Redis password (same root key the aggregator reads), for the
+  # adapter's registry lookup cache.
+  redisPassword: ""
+  # The adapter's signals-search api key (the exchange-adapter service user).
+  exchangeAdapterApiKey: ""
+
+# -----------------------------------------------------------------------------
+# Sunbird RC registry — one per exchange, no auth, shared Postgres.
+# -----------------------------------------------------------------------------
+# Ingress to the registry only from the adapter and the front door, and to the
+# adapter only from the front door. Enforced only where the cluster's CNI
+# enforces NetworkPolicies (on EKS, the VPC CNI with network policy enabled).
+networkPolicy:
+  enabled: true
+
+exchange-registry:
+  # Resource names become <release>-registry (exchange-registry), not
+  # <release>-exchange-registry.
+  nameOverride: registry
+
+  image:
+    registry: ghcr.io
+    repository: sunbird-rc/sunbird-rc-core
+    tag: "v2.1.0"
+
+  database:
+    # Empty: taken from global.cloud.postgres.host / global.dataPlatform like
+    # the other charts, else the in-cluster postgresService. Set it only to point the registry somewhere else.
+    host: ""
+    port: 5432
+    name: registry
+    user: registry
+    sslMode: disable
+    passwordSecret:
+      # The umbrella's <release>-secrets Secret (templates/secrets.yaml), or
+      # global.existingSecret when that is set; rendered with tpl.
+      name: '{{ .Values.global.existingSecret | default (printf "%s-secrets" .Release.Name) }}'
+      key: exchangeRegistryPostgresPassword
+
+  # No Keycloak: the registry checks no token, and anything that can reach it
+  # can write. Its ingress therefore stays off.
+  authenticationEnabled: false
+  keycloakUserSetPassword: false
+  waitFor:
+    keycloak: false
+
+  ingress:
+    enabled: false
+
+  envConfig:
+    swagger_title: Blue Dots Exchange Registry
+    # v2.1.0's application.yml has no default for these, so startup fails on
+    # the unresolved placeholder even with search on Postgres and auth off.
+    elastic_search_password: ""
+    sunbird_keycloak_user_password: ""
+    sunbird_sso_publickey: ""
+    sunbird_sso_realm: ""
+    sunbird_sso_url: ""
+    # A removed exchange can be admitted again only if its record is really
+    # deleted (R1.1 K27); a soft delete keeps the unique index.
+    hard_delete_enabled: "true"
+
+  # The image runs as root by default; as uid 1000 with a read-only root it
+  # needs these four paths writable (checked against sunbird-rc-core v2.1.0).
+  podSecurityContext:
+    enabled: true
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    enabled: true
+    readOnlyRootFilesystem: true
+  serviceAccount:
+    automountServiceAccountToken: false
+  extraVolumes:
+    - name: logs
+      emptyDir: {}
+    - name: tmp
+      emptyDir: {}
+    - name: audit-logs
+      emptyDir: {}
+    - name: metrics-log
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: logs
+      mountPath: /logs
+    - name: tmp
+      mountPath: /tmp
+    - name: audit-logs
+      mountPath: /audit_logs
+    - name: metrics-log
+      mountPath: /metrics_log
+
+# -----------------------------------------------------------------------------
+# Exchange adapter: receiver, caller, the sync job. Config from global.exchange.
+# -----------------------------------------------------------------------------
+exchange-adapter:
+  # Resource names become <release>-adapter (exchange-adapter).
+  nameOverride: adapter
+
+# Keyset generator: a pre-install/pre-upgrade hook Job on the adapter image.
+exchange-keygen:
+  enabled: true
+  credentialsSecret: exchange-keygen-vault
+  # Whole Job, retries included.
+  activeDeadlineSeconds: 180
+  resources: {}            # set in global-resources.yaml
+
+# -----------------------------------------------------------------------------
+# Front door: nginx + the handshake toolbox, on the exchange host (the exchange
+# id). Images in global-images.yaml, resources in global-resources.yaml.
+# -----------------------------------------------------------------------------
+exchange-frontdoor:
+  enabled: true
+  ingress:
+    enabled: true
+    className: kong
+    # Off when the exchange id is a host another Ingress already holds a
+    # certificate for (e.g. a Signals host): Kong serves that certificate by
+    # hostname, and a second one for the same name can conflict.
+    tls: true
+    clusterIssuer: letsencrypt-prod
+    tlsSecret: exchange-frontdoor-tls
+    plugin: rl-exchange          # KongClusterPlugin tier (common-services)
+    forceSSLRedirect: true
+    httpsRedirectStatusCode: 308
+    hsts:
+      enabled: true
+      maxAge: 31536000
+      includeSubDomains: false
+      preload: false
+  persistence:
+    size: 1Gi
+    storageClass: ""             # cluster default (gp3)
+  nginx:
+    image: {}
+    resources: {}
+  toolbox:
+    # Off only until the toolbox image is published; nginx then serves
+    # /discover but no documents.
+    enabled: true
+    operatingProfile: BlueDots/v0.1
+    # Read-only AppRole on this exchange's keyset (scripts/openbao/openbao-exchange-approles.sh).
+    credentialsSecret: exchange-toolbox-vault
+    image: {}
+    resources: {}
+  # Mapping files served at /mappings/<peerId>/<file>:
+  #   <peerId>:
+  #     job_posting_1.0.yaml: |
+  #       ...
+  mappings: {}

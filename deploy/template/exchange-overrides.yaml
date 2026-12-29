@@ -1,0 +1,19 @@
+# exchange release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
+# The exchange id, name and on/off switch are anchors in global-values.yaml.
+global:
+  exchange:
+    crawler:
+      refreshSeconds: 900        # how often each admitted source is synced
+      pageSize: 100
+      refreshPerExchange: {}     # <exchangeId>: seconds
+
+exchange-frontdoor:
+  ingress:
+    # false when the exchange id is a host another Ingress already has a certificate for (e.g. a Signals host)
+    tls: true
+    clusterIssuer: letsencrypt-prod
+  # Mapping files served at /mappings/<peerId>/<file>, for peers admitted with `handshake.py admit --map`:
+  #   <peerId>:
+  #     job_posting_2.0.yaml: |
+  #       ...
+  mappings: {}
