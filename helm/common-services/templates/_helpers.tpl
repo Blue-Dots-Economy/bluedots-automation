@@ -30,7 +30,9 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{/* credentials (list ctx out): .Values.credentials with global.secrets taking precedence. */}}
 {{- define "platform.credentials" -}}
 {{- $ctx := index . 0 -}}
-{{- $_ := include "platform.globalSecrets" (list (index . 1) $ctx.Values.credentials $ctx.Values.global (dict "postgresAdminPassword" "postgres.adminPassword" "aggregatorPassword" "postgres.aggregatorPassword" "dpgPassword" "postgres.signalsPassword" "aggregatorExportRoPassword" "postgres.aggregatorExportRoPassword" "campaignManagerSignalsRoPassword" "postgres.campaignManagerSignalsRoPassword" "keycloakPassword" "postgres.keycloakPassword" "notificationPassword" "postgres.notificationPassword" "registryPassword" "postgres.registryPassword" "redisPassword" "redis.password")) -}}
+{{- $map := dict "postgresAdminPassword" "postgres.adminPassword" "aggregatorPassword" "postgres.aggregatorPassword" "dpgPassword" "postgres.signalsPassword" "aggregatorExportRoPassword" "postgres.aggregatorExportRoPassword" "campaignManagerSignalsRoPassword" "postgres.campaignManagerSignalsRoPassword" "keycloakPassword" "postgres.keycloakPassword" "notificationPassword" "postgres.notificationPassword" "redisPassword" "redis.password" }}
+{{- if (($ctx.Values.postgresBootstrap | default dict).registryRole | default dict).enabled }}{{ $_ := set $map "registryPassword" "postgres.registryPassword" }}{{ end }}{{/* only with the exchange on */}}
+{{- $_ := include "platform.globalSecrets" (list (index . 1) $ctx.Values.credentials $ctx.Values.global $map) -}}
 {{- end -}}
 
 {{/* postgresHost: global.cloud.postgres.host when set, else postgres.host. */}}
