@@ -1,6 +1,6 @@
 # Deploying Blue Dots on Azure
 
-This guide takes a new adopter from an empty Azure subscription to a running Blue Dots instance. It uses the same scripts and instance folder as AWS; only the `infra.yaml` settings and a few commands differ. For every `infra.yaml` key see [infra-reference.md](infra-reference.md); for the app settings see [services-reference.md](services-reference.md).
+This guide is for anyone who wants to create the Blue Dots infrastructure on Azure and deploy the services on it, starting from an empty subscription. It uses the same scripts and instance folder as AWS; only the `infra.yaml` settings and a few commands differ. For every `infra.yaml` key see [infra-reference.md](infra-reference.md); for the app settings see [services-reference.md](services-reference.md).
 
 ## What gets created
 
