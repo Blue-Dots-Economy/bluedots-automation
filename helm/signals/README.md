@@ -73,6 +73,7 @@ kubectl -n signals get pods,svc,ingress
 | `api.schemas.networks`, `.consentNetwork`, `.consentBrand` | `global-values.yaml` (`_network`), `signals-overrides.yaml` | Network schemas and consent copy delivered from `app-configs`. | `[]`, `""`, `""` |
 | `api.config.SELF_SIGNUP_MODE` | `signals-overrides.yaml` | `gated` turns public self-signup off; `allowed` turns it on. | `gated` |
 | `api.config.LOGIN_CHANNELS` | `signals-overrides.yaml` | OTP channels: `email`, `phone` or both. | `phone,email` |
+| `api.config.DEFAULT_AGGREGATORS` | `signals-overrides.yaml` | Who owns people who sign up on their own, per domain: `<network>/<domain>=<organisation id>:<coordinator id>`, comma-separated. Both are aggregator ids (`organisations.id`, `users.id`). Name a coordinator who can sign in. Empty leaves such people with no owner; a malformed entry stops the api from starting. | `""` |
 | `api.config.PEER_AUTH_MODE` | `signals-overrides.yaml` | `enforced` needs the same `INSTANCE_SHARED_SECRET` on peer environments. | `enforced` |
 | `api.config.SUPPORT_EMAIL`, `.CONSENT_SUPPORT_EMAIL` | `global-values.yaml`, `signals-overrides.yaml` | Contact address, and the address put into consent text. | `""` |
 | `api.config.PII_LOCATION_JITTER_MIN_METERS`, `.MAX_METERS` | `signals-overrides.yaml` | Location blur, 50 to 1000. Min must not exceed max. | `100`, `250` |

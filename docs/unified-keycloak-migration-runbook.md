@@ -204,7 +204,7 @@ Unchanged by this work and easy to miss on a first install.
 `global.signalstack.actingOrgId` only exists after the signals migrate-job seeds
 the `organization` table. After `deploy_signals`, run
 `./get-signalstack-org-id.sh`, set the value, then `deploy_aggregator`. Skip it
-and aggregator login fails with `SIGNALSTACK_ORG_NOT_REGISTERED`.
+and campaigns sent by the network admin fail.
 
 ### 5.4 Confirm
 
