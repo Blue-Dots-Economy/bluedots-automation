@@ -430,7 +430,7 @@ The api also rejects a **caller-supplied** coordinate outside the country with `
 
 ## Email and SMS copy live in notification-service
 
-All email and SMS copy (subjects, bodies, DLT template ids, the variable contract) lives in notification-service. NS seeds it from the cluster's `ns-catalogue.json` (see "NS catalogue rides fetch-configs" above), and live copy is edited through the NS admin API. The signals `-schemas` ConfigMap carries network configs and consent only, and `schemas.consentNetwork`/`consentBrand` select consent only.
+All email and SMS copy (subjects, bodies, DLT template ids, the variable contract) lives in notification-service. NS seeds it from the cluster's catalogues, Signals' `ns-catalogue.json` and aggregator's `ns-catalogue.aggregator.json` (see "NS catalogue rides fetch-configs" above), and live copy is edited through the NS admin API. The signals `-schemas` ConfigMap carries network configs and consent only, and `schemas.consentNetwork`/`consentBrand` select consent only.
 
 Signals authenticates to NS with a bearer token from its Keycloak `signals-api` client (`KEYCLOAK_API_CLIENT_ID`/`KEYCLOAK_API_CLIENT_SECRET`) and posts to `NOTIFICATION_SERVICE_ENDPOINT`. Sender identity is NS's own (`EMAIL_FROM_ADDRESS`/`EMAIL_FROM_NAME`). `fetch-configs.sh signals` clears `charts/api/files/{messages,sms}/` left by earlier deploys, so the chart directory holds only what the current deploy fetched.
 

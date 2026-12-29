@@ -83,7 +83,7 @@ fetch_catalogue() {
   mkdir -p "$dir"
   rm -f "$dir/$1"
   try_fetch "$dir/$1" "${RAW}/${path}" || { echo "ERROR: ${path} is required on ${REF}" >&2; exit 1; }
-  jq -e '.version and (.templates|type=="array") and (.policies|type=="array")' "$dir/$1" >/dev/null \
+  jq -e '(.version|type=="string" and length>0) and (.templates|type=="array") and (.policies|type=="array")' "$dir/$1" >/dev/null \
     || { rm -f "$dir/$1"; echo "ERROR: ${path} is not a catalogue" >&2; exit 1; }
   echo "  ns catalogue -> $dir/$1"
 }

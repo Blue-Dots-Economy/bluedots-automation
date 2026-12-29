@@ -40,6 +40,9 @@ trap restore EXIT
 out="$(render --show-only templates/deployment.yaml)"
 yq -o=json '.spec.strategy' <<<"$out" | jq -e '. == {"type": "RollingUpdate", "rollingUpdate": {"maxUnavailable": 0, "maxSurge": 1}}' >/dev/null \
   || fail "rolling update with maxUnavailable 0 / maxSurge 1 is not pinned"
+# and a failed rollout is rolled back, restoring the previous catalogue
+sed -n '/^function deploy_notification_service()/,/^}/p' ../../../deploy/deploy_services.sh | grep -Eq '^[^#]*--atomic( |$)' \
+  || fail "deploy_notification_service lost helm upgrade --atomic"
 
 # no file: no ConfigMap, no mount, no NS_SEED_FILE
 rm -f "${CAT_FILES[@]/#/$CAT_DIR/}"
@@ -62,6 +65,16 @@ sum1="$(grep 'checksum/catalogue' <<<"$out")" || fail "no checksum/catalogue"
 printf '{"version":"t2","templates":[],"policies":[]}' > "$CAT_DIR/ns-catalogue.json"
 sum2="$(render | grep 'checksum/catalogue')"
 [ "$sum1" != "$sum2" ] || fail "checksum did not change with the file"
+
+# aggregator's file only: ConfigMap, mount, checksum, and NS_SEED_FILE lists just that file
+rm -f "$CAT_DIR/ns-catalogue.json"
+printf '{"version":"a0","templates":[],"policies":[]}' > "$CAT_DIR/ns-catalogue.aggregator.json"
+out="$(render)"
+grep -q 'name: ns-dpg-notification-service-catalogue' <<<"$out" || fail "no catalogue ConfigMap for aggregator's file alone"
+grep -q 'NS_SEED_FILE: "/app/seed/ns-catalogue.aggregator.json"' <<<"$out" || fail "NS_SEED_FILE is not aggregator's file alone"
+grep -q 'mountPath: /app/seed' <<<"$out" || fail "/app/seed not mounted for aggregator's file alone"
+grep -q 'checksum/catalogue' <<<"$out" || fail "no checksum/catalogue for aggregator's file alone"
+printf '{"version":"t2","templates":[],"policies":[]}' > "$CAT_DIR/ns-catalogue.json"
 
 # both files: one ConfigMap with a key each, byte-for-byte, both seeded with Signals' first
 printf '{"version":"a1","templates":[{"body":"{{token}}"}],"policies":[]}' > "$CAT_DIR/ns-catalogue.aggregator.json"

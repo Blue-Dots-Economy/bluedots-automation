@@ -341,6 +341,8 @@ function use_app_configs() {
         echo "ERROR: $APP_CONFIGS_DIR was fetched for another network/brand/college dataset than global-values.yaml; run: deploy/deploy_services.sh fetch_app_configs" >&2
         return 1
     fi
+    [[ -f "$APP_CONFIGS_DIR/notification-service/charts/notification-service/files/catalogue/ns-catalogue.aggregator.json" ]] \
+        || echo "WARNING: $APP_CONFIGS_DIR has no ns-catalogue.aggregator.json, so notification-service will not load aggregator's templates; run: deploy/deploy_services.sh fetch_app_configs" >&2
     h="$REPO_ROOT/helm"
     rm -f "$h"/signals/charts/api/files/networks/*.json "$h"/signals/charts/api/files/consent/*.json "$h"/signals/charts/api/files/config/*.json \
           "$h"/notification-service/charts/notification-service/files/catalogue/ns-catalogue{,.aggregator}.json \
