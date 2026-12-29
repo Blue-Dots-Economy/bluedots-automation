@@ -44,6 +44,8 @@ spec:
               value: "http://127.0.0.1:8200"
             - name: SKIP_SETCAP
               value: "true"
+            - name: SKIP_CHOWN  # fsGroup already owns the volume; CAP_CHOWN is dropped below
+              value: "true"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
