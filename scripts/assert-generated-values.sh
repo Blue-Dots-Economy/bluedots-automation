@@ -37,7 +37,7 @@ print(json.dumps({"global.s3.region": m("cloud_storage_region"), "global.s3.buck
 
 base=(-f "$R" -f "$T/global-images.yaml" -f "$T/global-values.yaml" -f "$tmp/cloud.yaml" -f "$tmp/secrets.yaml")
 render() { helm template "$1" "helm/$1" "${base[@]}" "${@:2}" > "$tmp/$1.out"; }
-render common-services --set postgresBootstrap.registryRole.enabled=true
+render common-services --set postgresBootstrap.registryRole.enabled=true --set minio.enabled=true
 render monitoring --set alerting.discord.enabled=true
 render keycloak --set global.keycloakRealm=x --set keycloak.smsProvider=http
 render signals --set-json 'api.schemas.networks=[]' --set ui.reference.enabled=false --set notification-service.postgres.host=h \
