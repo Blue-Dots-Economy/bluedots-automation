@@ -117,7 +117,7 @@ aws:
   vpn_instance_type: "t3.small"             # MongoDB needs ~1 GB RAM
   bastion_instance_type: "t3.medium"        # runs helm/kubectl; smaller OOMs on helm template
   # key_pair_name: "my-key-pair"            # optional; not needed with bastion.authorized_keys
-  # Service accounts allowed to use the app IAM role (S3 + SES).
+  # Service accounts allowed to use the app IAM role (S3).
   service_account_subjects:
     - "system:serviceaccount:aggregator:aggregator-api"
     - "system:serviceaccount:aggregator:aggregator-worker"

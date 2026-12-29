@@ -19,10 +19,3 @@ aggregator-api:
   ownerSelfAddMode: auto
   rbac:
     mode: "off"  # off | log | enforce; log/enforce need an api image with aggregator-dpg #910 (docs/aggregator-rbac-opa-plan.md)
-
-mail:
-  provider: smtp  # smtp | ses
-  smtp:
-    secure: false
-    starttls: true
-    auth: true
