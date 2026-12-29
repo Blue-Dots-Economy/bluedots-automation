@@ -97,7 +97,6 @@ spec:
                 secretKeyRef:
                   name: {{ include "worker.secretName" . }}
                   key: NOTIFY_CLIENT_SECRET
-                  optional: true
             - name: HEALTH_PORT
               value: {{ .Values.healthPort | quote }}
             - name: SMTP_USER

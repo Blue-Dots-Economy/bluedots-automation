@@ -290,7 +290,6 @@ env:
       secretKeyRef:
         name: {{ include "api.secretName" . }}
         key: NOTIFY_CLIENT_SECRET
-        optional: true
 {{- end -}}
 
 {{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}

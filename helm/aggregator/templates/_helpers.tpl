@@ -231,12 +231,3 @@ hostAliases:
 {{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
 {{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}
-
-{{/* A subchart's EMAIL_TRANSPORT: mailer | ns; anything else fails the render. */}}
-{{- define "aggregator.emailTransport" -}}
-{{- $transport := toString .Values.emailTransport -}}
-{{- if not (has $transport (list "mailer" "ns")) -}}
-{{- fail (printf "%s.emailTransport must be mailer or ns (got %q)" .Chart.Name $transport) -}}
-{{- end -}}
-{{- $transport -}}
-{{- end -}}

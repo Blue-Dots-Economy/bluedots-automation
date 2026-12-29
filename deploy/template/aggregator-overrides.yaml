@@ -19,10 +19,6 @@ aggregator-api:
   ownerSelfAddMode: auto
   rbac:
     mode: "off"  # off | log | enforce; log/enforce need an api image with aggregator-dpg #910 (docs/aggregator-rbac-opa-plan.md)
-  emailTransport: mailer  # mailer | ns; ns sends through notification-service once its aggregator templates are seeded
-
-worker:
-  emailTransport: mailer  # mailer | ns; set apart from the api's
 
 mail:
   provider: smtp  # smtp | ses

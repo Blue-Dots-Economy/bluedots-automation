@@ -65,7 +65,6 @@ data:
   S3_FORCE_PATH_STYLE: "{{ .Values.global.s3.forcePathStyle }}"
   ORG_HIERARCHY_ENABLED: "{{ .Values.global.orgHierarchyEnabled }}"
   SUPPORT_EMAIL: "{{ .Values.supportEmail }}"
-  EMAIL_TRANSPORT: "{{ include "aggregator.emailTransport" . }}"
   # Token `azp` allow-lists. Both are FAIL-OPEN in the api — an empty list means
   # "gate disabled", not "deny everything" — so they are rendered
   # unconditionally with real defaults in values.yaml rather than omitted when

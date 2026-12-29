@@ -177,8 +177,8 @@ global:
     url: ''
     didHost: ''
   signalstackBaseUrl: 'http://signals-api.signals.svc.cluster.local:2742'
-  # notification-service, used by api + worker only when their emailTransport is
-  # ns. They get its token from the Keycloak client clientId, whose secret is
+  # notification-service, which api + worker send email through. They get its
+  # token from the Keycloak client clientId, whose secret is
   # global.secrets.keycloak.aggregatorNotifySecret (NOTIFY_CLIENT_SECRET).
   notificationService:
     url: 'http://notification-service.bd-notifications.svc.cluster.local:3000'
@@ -233,7 +233,7 @@ secrets:
   # signals helm release Secret `AGGREGATOR_DPG_API_KEY`.
   signalstackAdminKey: ''
   # Secret of the `aggregator-notify` Keycloak client (NOTIFY_CLIENT_SECRET), from
-  # global.secrets.keycloak.aggregatorNotifySecret. Read only with emailTransport=ns.
+  # global.secrets.keycloak.aggregatorNotifySecret. Required.
   aggregatorNotifySecret: ''
   # Raya API key — the OUTBOUND voice credential (worker → Raya's hosted API).
   # A real third-party secret: it can neither be committed nor generated.

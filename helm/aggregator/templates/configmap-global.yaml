@@ -29,8 +29,8 @@ data:
   OIDC_SCOPE: {{ .Values.global.oidc.scope | quote }}
   KEYCLOAK_ADMIN_CLIENT_ID: {{ default "aggregator-api" .Values.global.keycloakAdminClientId | quote }}
 
-  # ─── notification-service (api + worker, when EMAIL_TRANSPORT=ns) ────
-  NOTIFICATION_SERVICE_ENDPOINT: {{ (.Values.global.notificationService | default dict).url | default "" | quote }}
+  # ─── notification-service (api + worker) ─────────────────────────────
+  NOTIFICATION_SERVICE_ENDPOINT: {{ required "global.notificationService.url must be set: the api and worker send all email through notification-service" (.Values.global.notificationService | default dict).url | quote }}
   NOTIFY_CLIENT_ID: {{ (.Values.global.notificationService | default dict).clientId | default "aggregator-notify" | quote }}
 
   # ─── S3 ──────────────────────────────────────────────────────────────
