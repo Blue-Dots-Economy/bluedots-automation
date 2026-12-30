@@ -160,6 +160,15 @@ NS_KEYCLOAK_JWKS_URI: {{ printf "%s/realms/%s/protocol/openid-connect/certs" (tr
 {{- if $net }}{{ $_ := set (index . 1) "NS_NETWORK" $net }}{{ end -}}
 {{- end -}}
 
+{{/* catalogueFiles: the fetched catalogue files present under files/catalogue/, comma-separated, Signals' first. */}}
+{{- define "dpg-notification-service.catalogueFiles" -}}
+{{- $present := list }}
+{{- range list "ns-catalogue.json" "ns-catalogue.aggregator.json" }}
+{{- if $.Files.Get (printf "files/catalogue/%s" .) }}{{ $present = append $present . }}{{ end }}
+{{- end }}
+{{- join "," $present }}
+{{- end -}}
+
 {{/* postgresHost: global.cloud.postgres.host when set, else postgres.host. */}}
 {{- define "dpg-notification-service.postgresHost" -}}
 {{- (((.Values.global | default dict).cloud | default dict).postgres | default dict).host | default .Values.postgres.host -}}
