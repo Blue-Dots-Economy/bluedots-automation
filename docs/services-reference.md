@@ -171,5 +171,6 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | Secret | `secrets.yaml` | `deploy_<release>` for each release that reads it |
 | Hostnames | `_signals_public_hosts`, `_aggregator_host`, `_grafana_host` | `bash provision_infra.sh aws output-file apply`, plus `bash provision_infra.sh aws storage apply` when `_aggregator_host` changed (S3 CORS). Then `deploy_keycloak deploy_signals deploy_search deploy_aggregator` (and `deploy_monitoring` for `_grafana_host`) |
 | Infrastructure | `infra.yaml` | See [infra.yaml reference](infra-reference.md) |
+| Realm setting (for example the sign-in languages, `supportedLocales`) | `helm/keycloak/charts/keycloak/files/realm.json`, for new instances | Keycloak imports the realm only when it does not exist yet, so an existing realm keeps its old value. Set it once by hand: Admin console → Realm settings → Localization (for languages: Internationalization on, supported locales en, hi, mr, kn, te, or, default en), or `kcadm.sh update realms/<realm> -s internationalizationEnabled=true -s 'supportedLocales=["en","hi","mr","kn","te","or"]' -s defaultLocale=en` |
 
 Roll back a release with `helm -n <namespace> rollback <release> <revision>`, then restore the edited file so the next deploy does not reapply the change.
