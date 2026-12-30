@@ -214,7 +214,7 @@ spec:
                 GRANT USAGE ON SCHEMA public TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }};
                 -- Only the columns platform-sync and s3-export read: the non-personal
                 -- account columns of users (exported as `user`), items, item_actions,
-                -- organization (id, type) for the aggregator_onboarded scope, and the
+                -- organization (id, type) for the aggregator_onboarded scope, and two
                 -- org_id_rollover* tables (ids only) for the organisation id columns.
                 DO $grant$
                 BEGIN
@@ -229,12 +229,6 @@ spec:
                     EXECUTE 'GRANT SELECT (item_network, item_domain, item_type, item_id, lifecycle_status, '
                       || 'created_by, item_locations, created_at, updated_at, item_state) ON items TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
                   END IF;
-                  -- The custodian columns arrive with a later Signals migration.
-                  IF (SELECT count(*) FROM information_schema.columns
-                      WHERE table_schema = 'public' AND table_name = 'items'
-                        AND column_name IN ('custodian_org_id', 'custodian_coordinator_id')) = 2 THEN
-                    EXECUTE 'GRANT SELECT (custodian_org_id, custodian_coordinator_id) ON items TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
-                  END IF;
                   IF to_regclass('public.item_actions') IS NOT NULL THEN
                     EXECUTE 'GRANT SELECT (action_id, partition_network, action_type, action_status, update_count, '
                       || 'source_item_network, source_item_domain, source_item_type, source_item_id, source_item_owner, '
@@ -244,11 +238,19 @@ spec:
                   IF to_regclass('public.organization') IS NOT NULL THEN
                     EXECUTE 'GRANT SELECT (id, type) ON organization TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
                   END IF;
+                  -- The coordinator columns arrive with a later Signals migration.
+                  IF EXISTS (SELECT FROM information_schema.columns
+                             WHERE table_schema = 'public' AND table_name = 'users'
+                               AND column_name = 'onboarded_by_coordinator_id') THEN
+                    EXECUTE 'GRANT SELECT (onboarded_by_coordinator_id) ON users TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
+                  END IF;
+                  IF EXISTS (SELECT FROM information_schema.columns
+                             WHERE table_schema = 'public' AND table_name = 'item_actions'
+                               AND column_name = 'performed_by_coordinator_id') THEN
+                    EXECUTE 'GRANT SELECT (performed_by_coordinator_id) ON item_actions TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
+                  END IF;
                   -- Created by the organisation id conversion (signals-org-coordinator-ids);
                   -- re-run common-services after it.
-                  IF to_regclass('public.org_id_rollover') IS NOT NULL THEN
-                    EXECUTE 'GRANT SELECT ON org_id_rollover TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
-                  END IF;
                   IF to_regclass('public.org_id_rollover_rows') IS NOT NULL THEN
                     EXECUTE 'GRANT SELECT ON org_id_rollover_rows TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
                   END IF;

@@ -73,7 +73,7 @@ Re-run `deploy_common_services` after Signals and the aggregator are deployed, s
 
 #### Moving the exports to the new organisation and coordinator ids
 
-`platform-sync` and `s3-export` read the Signals `items` custodian columns and three `org_id_rollover*` tables. The columns come with a Signals migration and the tables with the conversion (`signals-org-coordinator-ids` in adhoc-scripts). The bootstrap Job skips the grants for whatever does not exist yet, so it has to run again after the conversion. Run the conversion on every instance, also one with no old organisations, because both exports need the tables.
+`platform-sync` and `s3-export` read `users.onboarded_by_coordinator_id`, `item_actions.performed_by_coordinator_id` and the tables `org_id_rollover_rows` and `org_id_rollover_coordinators` in the Signals database. The columns come with a Signals migration and the tables with the conversion (`signals-org-coordinator-ids` in adhoc-scripts). The bootstrap Job skips the grants for whatever does not exist yet, so it has to run again after the conversion. Run the conversion on every instance, also one with no old organisations, because both exports need the tables.
 
 1. Pause both exports and let a running job finish. The two charts may be in different namespaces, and `s3-export` makes one CronJob per instance, so list them first and repeat the patch for each one:
 
