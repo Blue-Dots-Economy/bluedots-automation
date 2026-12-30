@@ -214,6 +214,27 @@ case "$TARGET" in
       fi
     fi
 
+    # Consent translations (signals-dpg#1277): locales/consent.<lang>.json beside the consent.json
+    # that is served as the network's (the brand folder when its consent is complete), into the same
+    # folder as the labels; the api reads both from locales/. Optional per language.
+    consent_src="${NETWORK}"
+    [ -n "$BRAND" ] && [ ! -f "$FILES/consent/${NETWORK}.${BRAND}.json" ] && consent_src="${NETWORK}/${BRAND}"
+    for lang in $langs; do
+      if fetch_optional "$WORK/consent-${lang}.json" "${RAW}/${consent_src}/locales/consent.${lang}.json"; then
+        mkdir -p "$LOC_DIR"
+        jq -c . "$WORK/consent-${lang}.json" > "$LOC_DIR/consent.${lang}.json" \
+          || { echo "ERROR: locales/consent.${lang}.json on ${REF} is not valid JSON" >&2; exit 1; }
+        echo "  consent (${lang}) -> $LOC_DIR/consent.${lang}.json"
+      fi
+    done
+    # The -locales ConfigMap holds this whole folder; Kubernetes rejects one over 1 MiB at apply time.
+    if [ -d "$LOC_DIR" ]; then
+      loc_bytes="$(cat "$LOC_DIR"/*.json | wc -c | tr -d ' ')"
+      [ "$loc_bytes" -le 1000000 ] \
+        || { echo "ERROR: locales for ${NETWORK} are ${loc_bytes} bytes, over the ConfigMap limit; ship fewer languages" >&2; exit 1; }
+      echo "  locales total: ${loc_bytes} bytes"
+    fi
+
     # notification-service catalogue (all email/SMS copy), required: the brand's file only when a brand is set.
     command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required to check ns-catalogue.json" >&2; exit 1; }
     CAT_DIR="$OUT_ROOT/notification-service/charts/notification-service/files/catalogue"
