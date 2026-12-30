@@ -184,8 +184,8 @@ case "$TARGET" in
       langs="$(jq -r '(.languages.supported // [])[] | select(test("^[a-z]{2,3}$")) | select(. != "en")' "$tmp")"
     fi
     for lang in $langs; do
-      mkdir -p "$LOC_DIR"
       if fetch_optional "$WORK/locale-${lang}.json" "${cands[0]%/network.json}/locales/${lang}.json"; then
+        mkdir -p "$LOC_DIR"
         jq -c . "$WORK/locale-${lang}.json" > "$LOC_DIR/${lang}.json" \
           || { echo "ERROR: locales/${lang}.json on ${REF} is not valid JSON" >&2; exit 1; }
         echo "  labels (${lang}) -> $LOC_DIR/${lang}.json"
