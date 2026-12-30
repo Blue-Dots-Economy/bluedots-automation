@@ -26,6 +26,9 @@ podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1000
   fsGroup: 1000
+  # null renders no seccompProfile.
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
   allowPrivilegeEscalation: false
@@ -52,6 +55,21 @@ ingress:
   tls: []
 
 resources: {}
+
+# preStop sleep on the main container, rendered on Kubernetes 1.34 and later.
+# 0 renders no hook and no terminationGracePeriodSeconds.
+shutdown:
+  preStopSleepSeconds: 10
+  terminationGracePeriodSeconds: 40   # keep above preStopSleepSeconds
+
+# In-place resize policy for the main container, rendered on 1.35 and later.
+# Memory restarts the container: the Node.js heap is sized at start.
+# [] renders none.
+resizePolicy:
+  - resourceName: cpu
+    restartPolicy: NotRequired
+  - resourceName: memory
+    restartPolicy: RestartContainer
 
 # Compose has no healthcheck for notification-service → default to TCP probe.
 livenessProbe:

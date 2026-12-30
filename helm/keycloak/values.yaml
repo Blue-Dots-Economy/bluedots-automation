@@ -60,6 +60,12 @@ init:
     portalUrl: http://aggregator-web.aggregator.svc.cluster.local:3000/api/auth/backchannel-logout
     signalsUrl: http://signals-api.signals.svc.cluster.local:2742/api/v1/auth/session/backchannel-logout
 
+# Realm-reconciliation Job policy, rendered on Kubernetes 1.34 and later.
+# Failed: a replacement pod starts only after the old pod has fully stopped.
+# "" renders none.
+jobs:
+  podReplacementPolicy: Failed
+
 # ─── SMTP (non-secret half; creds live in the Secret) ─────────────────────────
 # Emitted both into the release ConfigMap and the init Job env. Keys are the
 # names apply-user-profile.sh and render-realm.sh expect.

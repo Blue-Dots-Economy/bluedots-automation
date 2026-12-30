@@ -108,6 +108,23 @@ App charts reference this chart by name: `ingressClassName: kong`, the `cert-man
 
 Off by default (`clusterAutoscaler.enabled: false`). To turn it on, set `clusterAutoscaler.enabled`, `clusterAutoscaler.clusterName`, `clusterAutoscaler.awsRegion` (default `ap-south-1`) and the IAM role in `clusterAutoscaler.serviceAccount.roleArn`.
 
+### Kubernetes feature fields
+
+Fields that need a recent Kubernetes render only when the cluster is at the version shown. Set a value to its "off" form in `common-services-overrides.yaml` to remove the field.
+
+| Key | What it is | Default | Off |
+|---|---|---|---|
+| `rdsRelay.shutdown.preStopSleepSeconds` | preStop sleep on the socat container (1.34 and later). | `10` | `0` |
+| `rdsRelay.shutdown.terminationGracePeriodSeconds` | Pod grace period, rendered only when the sleep is above `0`. Keep it above the sleep. | `40` | — |
+| `rdsRelay.resizePolicy` | In-place resize policy on the socat container (1.35 and later). | CPU `NotRequired`, memory `RestartContainer` | `[]` |
+| `clusterAutoscaler.podSecurityContext.seccompProfile` | Pod seccomp profile. | `{type: RuntimeDefault}` | `null` |
+| `clusterAutoscaler.shutdown.preStopSleepSeconds`, `.terminationGracePeriodSeconds` | As for `rdsRelay`. | `0` (no hook), `40` | `0` |
+| `clusterAutoscaler.resizePolicy` | As for `rdsRelay`. | CPU `NotRequired`, memory `RestartContainer` | `[]` |
+| `jobs.podReplacementPolicy` | On the postgres-bootstrap and pg-ensure-extensions hook Jobs (1.34 and later): a new pod starts only after the old one has stopped. | `Failed` | `""` |
+| `jobs.podFailurePolicy.enabled` | On the same Jobs: an eviction does not count against the retry limit. Rendered only while `jobs.podReplacementPolicy` is `Failed`. | `true` | `false` |
+
+The rds-relay pod already sets `seccompProfile: RuntimeDefault` in its template; that has no value. A map value is turned off with `null`, not `{}`: Helm merges `{}` into the default and keeps it.
+
 ## Uninstall
 
 ```bash
