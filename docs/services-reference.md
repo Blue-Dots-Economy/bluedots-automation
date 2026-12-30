@@ -121,7 +121,7 @@ The network, brand, consent text, email and SMS copy and the aggregator config a
 1. In `global-values.yaml` set `_network`, `_brand` (empty for the standard skin), `_signals_served_domains` (for example `<network>/provider,<network>/seeker`) and `_college_dataset`.
 2. In `signals-overrides.yaml` set `schemas.consentBrand` to the same value as `_brand` when the brand has its own consent file.
 3. In `global-images.yaml` set the `keycloak.themesInit` tag to the theme built for that network and brand.
-4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogue `ns-catalogue.json` and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off), and that `aggregator_config_*` points at that network's aggregator config.
+4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogue `ns-catalogue.json` and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off) and `locales/<lang>.json` for each language in `network.json`'s `languages.supported` (translated form and card text, signals-dpg#809; a missing file shows English, and the UI offers only the languages in `VITE_ENABLED_LANGUAGES`), and that `aggregator_config_*` points at that network's aggregator config.
 5. Deploy `signals`, `notification-service` and `aggregator`. Signals pods restart on a config change; `deploy_aggregator` restarts the aggregator pods itself, because they read the config once at start.
 
 ## global-images.yaml

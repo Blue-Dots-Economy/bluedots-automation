@@ -173,6 +173,27 @@ case "$TARGET" in
       echo "  feature config: none beside network.json on ${REF}, every feature stays off"
     fi
 
+    # Network labels (signals-dpg#809): locales/<lang>.json beside network.json, one per language in
+    # its `languages.supported` except English (the api builds English from network.json). A missing
+    # file means that language shows English. Minified: the largest sets are ~400 KB pretty-printed.
+    LOC_DIR="$FILES/locales/${NETWORK}"
+    rm -rf "$LOC_DIR"
+    langs=""
+    if grep -q '"languages"' "$tmp"; then
+      command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required to read languages from network.json" >&2; exit 1; }
+      langs="$(jq -r '(.languages.supported // [])[] | select(test("^[a-z]{2,3}$")) | select(. != "en")' "$tmp")"
+    fi
+    for lang in $langs; do
+      mkdir -p "$LOC_DIR"
+      if fetch_optional "$WORK/locale-${lang}.json" "${cands[0]%/network.json}/locales/${lang}.json"; then
+        jq -c . "$WORK/locale-${lang}.json" > "$LOC_DIR/${lang}.json" \
+          || { echo "ERROR: locales/${lang}.json on ${REF} is not valid JSON" >&2; exit 1; }
+        echo "  labels (${lang}) -> $LOC_DIR/${lang}.json"
+      else
+        echo "  labels (${lang}): none beside network.json on ${REF}, ${lang} shows English"
+      fi
+    done
+
     try_fetch "$FILES/consent/${NETWORK}.json" "${RAW}/${NETWORK}/consent.json"
     normalize_support_email "$FILES/consent/${NETWORK}.json"
     echo "  consent -> $FILES/consent/${NETWORK}.json"
