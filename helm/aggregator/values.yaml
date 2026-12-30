@@ -116,14 +116,14 @@ global:
   # Signal-stack integration. Used by api/worker to call the signal-stack
   # admin API (POST /api/v1/admin/aggregator/upsert, etc.).
   #   - actingOrgId: signal-stack `organization` row of type `network_service`
-  #     that represents aggregator-dpg itself. Sent as `x-acting-org-id` on
-  #     every admin call. Read from signal-stack DB after install — match the
+  #     that represents aggregator-dpg itself. Sent as `x-acting-org-id` for
+  #     campaigns sent by the network admin. Read from signal-stack DB after install — match the
   #     SLUG too, since every integrating service (signals-search-client,
   #     raya-voice-bot, …) also has type `network_service`:
   #       SELECT id FROM organization WHERE type='network_service' AND slug='aggregator-dpg';
   #   - baseUrl + adminKey are wired via secret/configmap elsewhere.
   signalstack:
-    actingOrgId: '' # REQUIRED before login; otherwise SIGNALSTACK_ORG_NOT_REGISTERED
+    actingOrgId: '' # required for campaigns sent by the network admin
     # How api + worker authenticate to Signals. bearer (default): a Keycloak
     # client-credentials token for clientId, with global.secrets.keycloak.signalstackClientSecret;
     # Signals must list clientId in KEYCLOAK_SERVICE_CLIENT_IDS. apikey: the shared

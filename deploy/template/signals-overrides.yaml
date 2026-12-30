@@ -7,6 +7,7 @@ api:
   config:
     INSTANCE_NAME: "dpg"  # email sign-off; match EMAIL_SIGNOFF in aggregator-dpg/config/<network>/keycloak.env
     SELF_SIGNUP_MODE: "gated"           # gated (default) = public self-signup OFF; allowed = on
+    DEFAULT_AGGREGATORS: ""             # owner of self sign-ups: <network>/<domain>=<organisation id>:<coordinator id>,... (aggregator ids)
     LOGIN_CHANNELS: "phone,email"       # allowed OTP channels; subset of: email, phone
     PEER_AUTH_MODE: "enforced"  # enforced needs INSTANCE_SHARED_SECRET to match across peer environments (generated per environment)
     CONSENT_SUPPORT_EMAIL: "hello@bluedotseconomy.org"  # rendered into T&C/Privacy/Grievances consent copy at load

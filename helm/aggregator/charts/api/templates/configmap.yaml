@@ -59,9 +59,8 @@ data:
   AGGREGATOR_BRAND: "{{ .Values.global.aggregatorBrand }}"
   PHONE_COUNTRIES: "{{ .Values.global.phoneCountries | default "" }}"
   SIGNALSTACK_BASE_URL: "{{ .Values.global.signalstackBaseUrl }}"
-  # network_service org id in signal-stack DB; sent as `x-acting-org-id` on
-  # admin calls. Without it the login-time upsert fallback fails with
-  # SIGNALSTACK_CONFIG_MISSING and dashboard returns SIGNALSTACK_ORG_NOT_REGISTERED.
+  # network_service org id in the Signals database; sent as `x-acting-org-id`
+  # for campaigns sent by the network admin, which fail without it.
   SIGNALSTACK_ACTING_ORG_ID: "{{ .Values.global.signalstack.actingOrgId }}"
   S3_FORCE_PATH_STYLE: "{{ .Values.global.s3.forcePathStyle }}"
   ORG_HIERARCHY_ENABLED: "{{ .Values.global.orgHierarchyEnabled }}"

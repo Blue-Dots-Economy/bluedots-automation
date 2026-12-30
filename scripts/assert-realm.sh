@@ -200,7 +200,7 @@ fi
 # They feed the portal gate and token claims the apps act on, and only service
 # accounts write them through the admin API. build-realm.sh forces these
 # declarations (H4); this catches a realm.json edited or built without it.
-for attr in user_id decision_made aggregator_type signalstack_org_id; do
+for attr in user_id decision_made aggregator_type org_id signalstack_org_id; do
   if jq -e --arg a "$attr" '
        .attributes."kc.user.profile.config" // "{}" | fromjson
        | [.attributes[]? | select(.name == $a)]
@@ -294,7 +294,8 @@ done
 # ── A15. The portal token is accepted on Signals' forwarded-token path ───────
 # aggregator-dpg forwards the coordinator's portal token to Signals. Signals
 # needs `signals-api` in `aud` and exactly one org in `signals_acting_orgs`
-# (from signalstack_org_id, single value). aggregator-dpg#1279.
+# (from org_id, the coordinator's organisations.id, single value). signals-ui
+# maps the same claim.
 if jq -e '
      [.clients[] | select(.clientId == "aggregator-portal") | .protocolMappers[]?
       | select(.protocolMapper == "oidc-audience-mapper"
@@ -305,17 +306,19 @@ if jq -e '
 else
   fail "aggregator-portal does not add the signals-api audience"
 fi
-if jq -e '
-     [.clients[] | select(.clientId == "aggregator-portal") | .protocolMappers[]?
-      | select(.config["claim.name"] == "signals_acting_orgs"
-               and .config["user.attribute"] == "signalstack_org_id"
-               and .config.multivalued == "false"
-               and .config["access.token.claim"] == "true")] | length == 1
-   ' "$REALM_FILE" >/dev/null 2>&1; then
-  pass "aggregator-portal maps signals_acting_orgs (single value)"
-else
-  fail "aggregator-portal does not map signals_acting_orgs from signalstack_org_id"
-fi
+for client in aggregator-portal signals-ui; do
+  if jq -e --arg c "$client" '
+       [.clients[] | select(.clientId == $c) | .protocolMappers[]?
+        | select(.config["claim.name"] == "signals_acting_orgs"
+                 and .config["user.attribute"] == "org_id"
+                 and .config.multivalued == "false"
+                 and .config["access.token.claim"] == "true")] | length == 1
+     ' "$REALM_FILE" >/dev/null 2>&1; then
+    pass "$client maps signals_acting_orgs from org_id (single value)"
+  else
+    fail "$client does not map signals_acting_orgs from org_id"
+  fi
+done
 
 # ── A16. Offline sessions are bounded and refresh tokens are not rotated ─────
 # A coordinator's offline token is stored with a bulk job and refreshed by

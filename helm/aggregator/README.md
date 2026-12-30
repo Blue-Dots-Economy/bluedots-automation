@@ -15,7 +15,7 @@ Keycloak is not part of this chart. It is the separate `keycloak` release in the
 ## Before you configure
 
 - `common-services` and `keycloak` are deployed (Kong, `letsencrypt-prod` issuer, shared Postgres and Redis).
-- `signals` is deployed, so its migrate Job has created the `network_service` organisation. Get its id, then set `global.signalstack.actingOrgId` (see below). Without it, login fails with `SIGNALSTACK_ORG_NOT_REGISTERED`.
+- `signals` is deployed, so its migrate Job has created the `network_service` organisation. Get its id, then set `global.signalstack.actingOrgId` (see below). Without it, campaigns sent by the network admin fail.
 - A DNS record for the aggregator host pointing at the Kong load balancer.
 - The instance folder exists (`deploy/<name>-cluster/`, copied from `deploy/template/`) with `cloud-values.yaml` filled in and `secrets.yaml` generated (`bash generate_secrets.sh`).
 - `<instance>/aggregator-overrides.yaml` exists (copy it from `deploy/template/`; the deploy stops without it).
@@ -61,7 +61,7 @@ kubectl -n aggregator get certificate    # READY=True once the certificate is is
 | `global.keycloakRealm` | `global-values.yaml` (`_keycloak_realm`) | Realm name. Must match the `keycloak` release and Signals. | `aggregator` |
 | `global.aggregatorNetwork` | `global-values.yaml` (`_network`) | Active network. Selects the config and theme. | `purple_dot` |
 | `global.aggregatorBrand` | `global-values.yaml` (`_brand`) | Brand skin over the network. Empty means the standard dots. | `''` |
-| `global.signalstack.actingOrgId` | `global-values.yaml`, after Signals is deployed | Id of the `network_service` organisation seeded by Signals. Required before login. | `''` |
+| `global.signalstack.actingOrgId` | `global-values.yaml`, after Signals is deployed | Id of the `network_service` organisation seeded by Signals. Used by the api and worker for campaigns sent by the network admin. | `''` |
 | `global.signalstack.authMode` | `global-values.yaml` | How the api and worker sign in to Signals: `bearer` (a Keycloak service token) or `apikey` (the shared admin key, kept only to roll back). | `bearer` |
 | `global.signalstack.clientId` | `global-values.yaml` | Keycloak client for `bearer`. It must match the Signals service organisation's slug and be listed in the Signals api's `KEYCLOAK_SERVICE_CLIENT_IDS`. | `aggregator-dpg` |
 | `global.s3.bucket`, `.region` | `cloud-values.yaml` | App bucket for bulk uploads and exports. Written by the infra step. | `aggregator-bulk-uploads`, `ap-south-1` |

@@ -155,7 +155,7 @@ Create a CNAME for each hostname in `global-values.yaml` pointing at that addres
 
 ## 4. Set the aggregator org id
 
-The aggregator refuses logins (`SIGNALSTACK_ORG_NOT_REGISTERED`) until this is set. The id exists only after signals has seeded its database.
+Campaigns sent by the network admin fail until this is set. The id exists only after signals has seeded its database.
 
 ```bash
 bash ../scripts/get-signalstack-org-id.sh
@@ -229,7 +229,7 @@ This uninstalls aggregator, exchange, openbao (release only; its namespace, volu
 | Certificate stuck, DNS correct | cert-manager issue #7846 | `bash deploy_services.sh fix_acme_issuer_uri` |
 | Pod `Pending`, `volume node affinity conflict` | The disk is in a different zone from the node | Pin nodes with `cluster.node_subnets` (see the [infra.yaml reference](docs/infra-reference.md)) |
 | `helm upgrade` times out | A pod never became healthy | `kubectl -n <namespace> get pods` while it waits; the real error is there |
-| Aggregator login fails with `SIGNALSTACK_ORG_NOT_REGISTERED` | `actingOrgId` not set | Part 2, step 4 |
+| Campaigns sent by the network admin fail | `actingOrgId` not set | Part 2, step 4 |
 | `aws destroy` fails deleting the VPC or subnets | A load balancer or its security group made by Kubernetes is left | Delete the LoadBalancer Services first (`destroy` does this when the cluster is reachable), then remove the leftover `k8s-elb-*` security group |
 
 ## Overridable variables

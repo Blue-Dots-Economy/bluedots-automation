@@ -52,7 +52,7 @@ event settings. Diff the result and port back anything it drops.
   addresses, so the in-cluster init Job keeps working over plain HTTP while
   external callers must use HTTPS. A `kubectl port-forward` session comes from a
   non-private address and gets `403 HTTPS required` — expected, not a fault.
-- `user_id`, `decision_made`, `aggregator_type` and `signalstack_org_id` are
+- `user_id`, `decision_made`, `aggregator_type`, `org_id` and `signalstack_org_id` are
   declared **admin-only** in the user profile. Only
   service accounts write them, through the admin API, and they feed token claims
   the apps act on. `build-realm.sh` forces the declarations (H4),
@@ -60,6 +60,10 @@ event settings. Diff the result and port back anything it drops.
   them to existing realms and fails the init Job unless all of them are
   admin-only. `unmanagedAttributePolicy` stays `ENABLED` for every other
   attribute.
+- `org_id` is the coordinator's `organisations.id`, written by the aggregator API.
+  `aggregator-portal` and `signals-ui` map it to the `signals_acting_orgs` claim
+  Signals checks (`assert-realm.sh` A15); `apply-user-profile.sh` updates the mapper
+  on an existing realm.
 - `user_id` is the coordinator's `users.id` and the only id the apps read; it
   replaces `aggregator_id`. `aggregator-portal` and `campaign-manager` map it,
   no client maps `aggregator_id` (`assert-realm.sh` A12, A13), and the realm
@@ -333,7 +337,7 @@ ACME http-01 is unaffected — cert-manager's own solver Ingress serves the chal
 
 ## actingOrgId — a manual step between signals and aggregator
 
-`aggregator` values' `global.signalstack.actingOrgId` only exists **after** the signals migrate-job seeds the `organization` table. After deploying signals, run `bash scripts/get-signalstack-org-id.sh` (queries shared Postgres for the `network_service` org id), set it as `global.signalstack.actingOrgId` in the instance's `global-values.yaml`, then deploy aggregator. The script handles **both backends**: it reads the host from the signals API's own ConfigMap, then execs into the in-cluster Postgres StatefulSet, or — when that host is RDS, where the Bitnami subchart is disabled and no such pod exists — into **`rds-relay`'s `psql` sidecar** (`default` ns; the relay template pins that namespace even though it ships in the common-services chart). Same shape either way, just a different pod. With no relay deployed it falls back to a throwaway pod on an EKS node, the route the `postgresBootstrap` Job uses. It keys off the API's configured host rather than which Postgres happens to be deployed, so a half-migrated cluster can't silently return a stale id from the old database. Skip it and aggregator login fails with `SIGNALSTACK_ORG_NOT_REGISTERED`. This is why the deploy order (signals before aggregator) is strict, not just conventional.
+`aggregator` values' `global.signalstack.actingOrgId` only exists **after** the signals migrate-job seeds the `organization` table. After deploying signals, run `bash scripts/get-signalstack-org-id.sh` (queries shared Postgres for the `network_service` org id), set it as `global.signalstack.actingOrgId` in the instance's `global-values.yaml`, then deploy aggregator. The script handles **both backends**: it reads the host from the signals API's own ConfigMap, then execs into the in-cluster Postgres StatefulSet, or — when that host is RDS, where the Bitnami subchart is disabled and no such pod exists — into **`rds-relay`'s `psql` sidecar** (`default` ns; the relay template pins that namespace even though it ships in the common-services chart). Same shape either way, just a different pod. With no relay deployed it falls back to a throwaway pod on an EKS node, the route the `postgresBootstrap` Job uses. It keys off the API's configured host rather than which Postgres happens to be deployed, so a half-migrated cluster can't silently return a stale id from the old database. The aggregator api and worker use it for campaigns sent by the network admin; without it those campaigns fail.
 
 ## Signals schema — applied from the api image (no vendored `schema.sql`)
 
