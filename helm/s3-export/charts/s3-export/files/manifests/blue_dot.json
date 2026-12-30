@@ -155,7 +155,8 @@
             "event_location",
             "tags",
             "created_at",
-            "updated_at"
+            "updated_at",
+            "coordinator_id"
           ]
         }
       }
