@@ -111,15 +111,6 @@ app.kubernetes.io/instance: {{ $top.Release.Name }}
 {{- end -}}
 
 {{/*
-  SMTP host. Must be set by the operator (mail.smtp.host) — no in-cluster
-  mailcatcher ships with the chart. Empty value surfaces as an empty env
-  var so callers can fail fast.
-*/}}
-{{- define "aggregator.smtpHost" -}}
-{{- .Values.mail.smtp.host -}}
-{{- end -}}
-
-{{/*
   Postgres host. Prefers global.cloud.postgres.host, then global.dataPlatform.postgresHost (full endpoint, e.g. an
   RDS hostname) when set; otherwise falls back to the in-cluster cross-namespace
   FQDN built from postgresService + namespace.
@@ -222,7 +213,7 @@ hostAliases:
 {{/* secrets (list ctx out): .Values.secrets with global.secrets taking precedence. */}}
 {{- define "aggregator.secrets" -}}
 {{- $ctx := index . 0 -}}
-{{- $_ := include "aggregator.globalSecrets" (list (index . 1) $ctx.Values.secrets $ctx.Values.global (dict "postgresPassword" "postgres.aggregatorPassword" "redisPassword" "redis.password" "keycloakAdminClientSecret" "keycloak.adminClientSecret" "oidcClientSecret" "keycloak.oidcClientSecret" "approvalTokenSecret" "aggregator.approvalTokenSecret" "sessionKey" "aggregator.sessionKey" "smtpUser" "smtp.user" "smtpPassword" "smtp.password" "signalstackAdminKey" "apiKeys.signalstackAdmin" "signalstackClientSecret" "keycloak.signalstackClientSecret" "rayaApiKey" "raya.apiKey" "awsAccessKeyId" "aws.accessKeyId" "awsSecretAccessKey" "aws.secretAccessKey")) -}}
+{{- $_ := include "aggregator.globalSecrets" (list (index . 1) $ctx.Values.secrets $ctx.Values.global (dict "postgresPassword" "postgres.aggregatorPassword" "redisPassword" "redis.password" "keycloakAdminClientSecret" "keycloak.adminClientSecret" "oidcClientSecret" "keycloak.oidcClientSecret" "approvalTokenSecret" "aggregator.approvalTokenSecret" "sessionKey" "aggregator.sessionKey" "signalstackAdminKey" "apiKeys.signalstackAdmin" "signalstackClientSecret" "keycloak.signalstackClientSecret" "aggregatorNotifySecret" "keycloak.aggregatorNotifySecret" "rayaApiKey" "raya.apiKey" "awsAccessKeyId" "aws.accessKeyId" "awsSecretAccessKey" "aws.secretAccessKey")) -}}
 {{- end -}}
 
 {{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}

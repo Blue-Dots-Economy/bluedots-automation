@@ -131,6 +131,11 @@ spec:
                 secretKeyRef:
                   name: {{ include "keycloak.secretName" . }}
                   key: SIGNALS_SEARCH_CLIENT_SECRET
+            - name: AGGREGATOR_NOTIFY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "keycloak.secretName" . }}
+                  key: AGGREGATOR_NOTIFY_SECRET
             - name: SMTP_HOST
               valueFrom:
                 configMapKeyRef:
