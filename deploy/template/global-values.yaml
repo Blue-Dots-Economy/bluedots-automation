@@ -151,8 +151,11 @@ global:
     password: ""                 # set by secrets.yaml
   rayaApiKey: ""                 # set by secrets.yaml
 
-  # ── exchange release (helm/exchange); read only by that chart ──
+  # ── exchange release (helm/exchange); enabled and adapterUrl also read by the aggregator chart ──
   exchange:
+    enabled:      *exchange_enabled
+    # The adapter's in-cluster address (release exchange, namespace exchange): the aggregator console calls it.
+    adapterUrl:   "http://exchange-adapter.exchange.svc.cluster.local:8081"
     exchangeId:   *exchange_id
     exchangeName: *exchange_name
     network:      *network
@@ -226,6 +229,8 @@ api:
     VERIFICATION_DID_HOST: *verification_did_host
     VERIFICATION_DID_FETCH_BASE_URL: ""
     EXCHANGE_NETWORK_ID: *network
+    # Actions on other exchanges' records, through the exchange adapter (R2.6 D12): on with the exchange.
+    EXCHANGE_ACTIONS_ENABLED: *exchange_enabled
   schemas:
     networks:
       - *network
@@ -240,13 +245,12 @@ ui:
     VITE_GEO_COUNTRY: *geo_country
     VITE_PHONE_COUNTRIES: *phone_countries
 
-# ── search release: exchange settings. With EXCHANGE_ENABLED on, search refuses to start until the signals migrate Job
-# has applied 0021 and provisioned the exchange-adapter account, so it rides the same switch as the exchange release.
+# ── search release: exchange settings, on the same switch as the exchange release. The adapter's calls carry a Keycloak
+# token from client exchange-adapter; the chart derives KEYCLOAK_ISSUER_URL and KEYCLOAK_JWKS_URL from global.keycloak.
 search:
   config:
     EXCHANGE_ENABLED: *exchange_enabled
     EXCHANGE_ID: *exchange_id
-    EXCHANGE_ADAPTER_USER_ID: "e0000000-0000-7000-8000-000000000001"
     EXCHANGE_NETWORK_ID: *network
     DISCOVER_RESULT_ORDER: "merged"
 

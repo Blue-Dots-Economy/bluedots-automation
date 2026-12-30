@@ -1,3 +1,6 @@
+{{- /* Off when the umbrella runs the adapter in the exchange pod with the
+front door (exchange-adapter.deployment.enabled=false, R2.6 D10). */ -}}
+{{- if .Values.deployment.enabled }}
 apiVersion: {{ include "common.deployment.apiVersion" . }}
 kind: Deployment
 metadata:
@@ -111,3 +114,4 @@ spec:
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- end }}

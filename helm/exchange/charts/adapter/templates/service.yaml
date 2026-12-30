@@ -9,7 +9,11 @@ spec:
   ports:
     - name: http
       port: {{ .Values.port }}
-      targetPort: http
+      targetPort: {{ .Values.port }}
       protocol: TCP
   selector:
+    {{- if .Values.podSelector }}
+    {{- tpl (toYaml .Values.podSelector) . | nindent 4 }}
+    {{- else }}
     {{- include "adapter.selectorLabels" . | nindent 4 }}
+    {{- end }}

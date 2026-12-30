@@ -62,6 +62,12 @@ data:
   # network_service org id in the Signals database; sent as `x-acting-org-id`
   # for campaigns sent by the network admin, which fail without it.
   SIGNALSTACK_ACTING_ORG_ID: "{{ .Values.global.signalstack.actingOrgId }}"
+  {{- $exchange := .Values.global.exchange | default dict }}
+  {{- if eq (toString $exchange.enabled) "true" }}
+  # This instance's exchange adapter: the Operator APIs behind the console's
+  # Exchange pages (R2.10), called with the aggregator-dpg client's token.
+  EXCHANGE_ADAPTER_URL: {{ required "global.exchange.adapterUrl is required when global.exchange.enabled" $exchange.adapterUrl | quote }}
+  {{- end }}
   S3_FORCE_PATH_STYLE: "{{ .Values.global.s3.forcePathStyle }}"
   ORG_HIERARCHY_ENABLED: "{{ .Values.global.orgHierarchyEnabled }}"
   SUPPORT_EMAIL: "{{ .Values.supportEmail }}"

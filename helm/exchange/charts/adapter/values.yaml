@@ -1,6 +1,7 @@
 # Exchange adapter. The config file is rendered from these values in the shape
-# of exchange-adapter deploy/exchange/config/exchange-a.yaml; the exchange id,
-# network and signals URLs come from global.exchange (global-values.yaml).
+# of exchange-adapter deploy/exchange/config/exchange.yaml; the exchange id,
+# network and signals URLs come from global.exchange, Keycloak from
+# global.keycloak (global-values.yaml).
 
 image:
   registry: ghcr.io
@@ -12,9 +13,19 @@ image:
 # One replica, always: the sync job's schedule runs in-process, so a second
 # replica would sync every exchange twice (R1.7 F7).
 replicaCount: 1
+# Its own Deployment. The umbrella turns it off and runs the adapter in the
+# exchange pod beside the front door, which serves what the adapter writes
+# (R2.6 D10); the Service then selects that pod (podSelector, rendered with tpl).
+deployment:
+  enabled: true
+podSelector: {}
 
 port: 8081
 logLevel: info
+# Where the Operator API writes the published documents (Publish, R2.10 D21):
+# the volume the front door serves, in the exchange pod.
+publishDir: /srv/data/pub
+operatingProfile: BlueDots/v0.1
 
 # This release's registry. cacheTTL caches participant lookups in Redis.
 registry:
@@ -46,7 +57,7 @@ caller:
 secrets:
   name: '{{ .Values.global.existingSecret | default (printf "%s-secrets" .Release.Name) }}'
   redisPasswordKey: redisPassword
-  signalsSearchApiKeyKey: exchangeAdapterApiKey
+  clientSecretKey: exchangeAdapterClientSecret
 
 podSecurityContext:
   enabled: true

@@ -28,25 +28,41 @@ spec:
       ports:
         - port: http
 ---
+# The exchange pod (adapter, front door, toolbox; R2.6 D10). Its adapter port
+# also serves the caller (unsigned requests signed with this exchange's key),
+# /crawl/ and the Operator APIs, so only these may reach it:
+#   front door (nginx)  <- the ingress controller (Kong)
+#   adapter             <- Kong (the API host's action paths, actions-ingress.yaml)
+#                       <- the aggregator (Operator APIs for the console)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ .Release.Name }}-adapter
+  name: {{ .Release.Name }}-exchange-pod
   labels:
     app.kubernetes.io/instance: {{ .Release.Name }}
     app.kubernetes.io/managed-by: {{ .Release.Service }}
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: adapter
+      app.kubernetes.io/name: frontdoor
       app.kubernetes.io/instance: {{ .Release.Name }}
   policyTypes: [Ingress]
   ingress:
     - from:
-        - podSelector:
+        {{- range .Values.networkPolicy.ingressControllerNamespaces }}
+        - namespaceSelector:
             matchLabels:
-              app.kubernetes.io/name: frontdoor
-              app.kubernetes.io/instance: {{ .Release.Name }}
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
       ports:
-        - port: http
+        - port: 8080
+        - port: {{ index .Values "exchange-adapter" "port" }}
+    - from:
+        {{- range .Values.networkPolicy.operatorNamespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+      ports:
+        - port: {{ index .Values "exchange-adapter" "port" }}
 {{- end }}
