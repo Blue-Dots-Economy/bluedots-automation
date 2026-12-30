@@ -38,6 +38,7 @@ common-services redis_password 1
 keycloak keycloak_adminClientSecret 2
 keycloak keycloak_bootstrapAdminPassword 1
 keycloak keycloak_campaignManagerClientSecret 1
+keycloak keycloak_exchangeAdapterClientSecret 1
 keycloak keycloak_oidcClientSecret 1
 keycloak keycloak_signalsApiClientSecret 1
 keycloak keycloak_signalsSearchClientSecret 1
@@ -81,7 +82,6 @@ search keycloak_signalsSearchClientSecret 1
 search postgres_host 1
 search postgres_signalsPassword 1
 search redis_password 1
-signals apiKeys_exchangeAdapter 2
 signals apiKeys_rayaVoiceBot 2
 signals apiKeys_signalsSearch 2
 signals apiKeys_signalstackAdmin 2

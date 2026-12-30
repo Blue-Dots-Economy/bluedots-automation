@@ -199,11 +199,25 @@ jobs:
                   --set global.secrets.postgres.adminPassword=ci-smoke >/dev/null
                 ;;
               exchange)
-                helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
+                # global-values.yaml for the Keycloak issuer and in-cluster URL the adapter config needs.
+                out=$(helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml \
                   -f deploy/template/global-images.yaml \
+                  -f deploy/template/global-values.yaml \
                   -f deploy/template/exchange-overrides.yaml \
                   --set global.existingSecret=ci-smoke \
-                  --set global.exchange.exchangeId=ci-smoke.invalid >/dev/null
+                  --set global.exchange.exchangeId=ci-smoke.invalid)
+                # What R2 needs from the chart (R2.6 H12): every message path on the front door, the API host's
+                # action paths, the nine adapter modules, and the first-start init in the exchange pod.
+                for p in /discover /confirm /on_status /update /cancel /exchange/v1/handshake/request \
+                         /exchange/v1/handshake/accepted /exchange/v1/handshake/withdrawn \
+                         /api/v1/action/perform /api/v1/action/perform/bulk /api/v1/action/update-status; do
+                  grep -q "path: $p$" <<<"$out" || { echo "::error::exchange: no ingress path $p"; exit 1; }
+                done
+                for m in exchangeReceiver exchangeCaller actionEntry actionEntryBulk actionEntryStatus \
+                         actionEntryInternal crawl operatorApi handshake; do
+                  grep -q -- "- name: $m$" <<<"$out" || { echo "::error::exchange: adapter module $m missing"; exit 1; }
+                done
+                grep -q -- "- name: exchange-init$" <<<"$out" || { echo "::error::exchange: no exchange-init"; exit 1; }
                 ;;
               *)
                 helm template "$chart" "helm/$chart" -f deploy/template/global-resources.yaml >/dev/null
