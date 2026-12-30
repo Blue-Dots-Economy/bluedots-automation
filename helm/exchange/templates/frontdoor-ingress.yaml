@@ -1,9 +1,9 @@
 {{- /*
-The exchange's public surface (R1.7 W8, C89): only the four contract paths on
-the exchange host. Everything else on the host reaches nothing; the adapter's
+The exchange's public surface (R1.7 W8, C89; R2.1, R2.5, R2.10): only the
+contract paths on the exchange host. Everything else on the host reaches nothing; the adapter's
 caller and /crawl/ stay cluster-only. Force-SSL, HSTS and a rate-limit tier
-as every Kong Ingress here (helm/CLAUDE.md). 308 rather than 301: /discover is
-a POST, which a 301 lets clients replay as a GET.
+as every Kong Ingress here (helm/CLAUDE.md). 308 rather than 301: the message
+paths are POSTs, which a 301 lets clients replay as a GET.
 */ -}}
 {{- $fd := index .Values "exchange-frontdoor" -}}
 {{- if and $fd.enabled $fd.ingress.enabled }}
@@ -72,11 +72,13 @@ spec:
                 port:
                   name: http
           {{- end }}
-          - path: /discover
+          {{- range list "/discover" "/confirm" "/on_status" "/update" "/cancel" "/exchange/v1/handshake/request" "/exchange/v1/handshake/accepted" "/exchange/v1/handshake/withdrawn" }}
+          - path: {{ . }}
             pathType: Exact
             backend:
               service:
-                name: {{ include "frontdoor.fullname" . }}
+                name: {{ include "frontdoor.fullname" $ }}
                 port:
                   name: http
+          {{- end }}
 {{- end }}
