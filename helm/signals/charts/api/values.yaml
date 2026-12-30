@@ -241,7 +241,7 @@ config:
   # Keep `signals-ui` only: the realm is shared with aggregator.
   KEYCLOAK_ACCEPTED_CLIENT_IDS: "signals-ui"
   # Service clients allowed on the service-auth path; overrides must add to this list, not replace it.
-  KEYCLOAK_SERVICE_CLIENT_IDS: "signals-search-client,aggregator-dpg"
+  KEYCLOAK_SERVICE_CLIENT_IDS: "signals-search-client,aggregator-dpg,exchange-adapter"
   # Text-address search geocode endpoint (POST /api/v1/geo/resolve).
   GEO_RESOLVE_TIMEOUT_MS: "1500"
   GEO_RESOLVE_DAILY_CAP: "5000"
@@ -309,9 +309,6 @@ secrets:
     # table on every install/upgrade; updating this value and re-running
     # `helm upgrade` rotates the key in place.
     RAYA_VOICE_BOT_API_KEY: ""
-    # Raw apikey the exchange adapter sends to signals-search. Optional: empty
-    # skips the exchange-adapter service user. Min 32 chars when set.
-    EXCHANGE_ADAPTER_API_KEY: ""
     # `signals-api` client secret; must equal the keycloak release's secrets.signalsApiSecret.
     KEYCLOAK_API_CLIENT_SECRET: ""
   authSecret: ""

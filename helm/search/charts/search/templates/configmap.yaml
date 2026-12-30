@@ -23,3 +23,26 @@ data:
   {{- range $k, $v := .Values.config }}
   {{ $k }}: {{ $v | quote }}
   {{- end }}
+  {{- /* Blue Dots Exchange (EXCHANGE_ENABLED in config): the exchange adapter
+        calls sync, publish and purge with a Keycloak token from client
+        exchange-adapter. Issuer: the public base, as the api chart resolves it;
+        keys: the in-cluster base. Unset in config, they are derived here. */}}
+  {{- if eq (toString (.Values.config.EXCHANGE_ENABLED | default "false")) "true" }}
+  {{- $g := .Values.global | default dict }}
+  {{- $gkc := $g.keycloak | default dict }}
+  {{- $realm := $gkc.realm | default $g.keycloakRealm | required "search: EXCHANGE_ENABLED needs global.keycloak.realm (or global.keycloakRealm)" }}
+  {{- $public := $gkc.publicBaseUrl | default "" }}
+  {{- if and (not $public) $gkc.host }}{{ $public = printf "%s://%s/auth" ($g.publicProtocol | default "https") $gkc.host }}{{ end }}
+  {{- if and (not $public) $g.publicHost }}{{ $public = printf "%s://%s/auth" ($g.publicProtocol | default "https") $g.publicHost }}{{ end }}
+  {{- $internal := $gkc.internalBaseUrl | required "search: EXCHANGE_ENABLED needs global.keycloak.internalBaseUrl" }}
+  {{- if not $public }}{{ fail "search: EXCHANGE_ENABLED but no Keycloak issuer resolved -- set global.keycloak.host (or global.publicHost)" }}{{ end }}
+  {{- if not (hasKey .Values.config "KEYCLOAK_ISSUER_URL") }}
+  KEYCLOAK_ISSUER_URL: {{ printf "%s/realms/%s" (trimSuffix "/" $public) $realm | quote }}
+  {{- end }}
+  {{- if not (hasKey .Values.config "KEYCLOAK_JWKS_URL") }}
+  KEYCLOAK_JWKS_URL: {{ printf "%s/realms/%s/protocol/openid-connect/certs" (trimSuffix "/" $internal) $realm | quote }}
+  {{- end }}
+  {{- if not (hasKey .Values.config "EXCHANGE_ADAPTER_CLIENT_ID") }}
+  EXCHANGE_ADAPTER_CLIENT_ID: "exchange-adapter"
+  {{- end }}
+  {{- end }}

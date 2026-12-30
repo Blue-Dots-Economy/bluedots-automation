@@ -107,6 +107,7 @@ All of these must be non-empty (the render fails on empty or `change-me`) unless
 | `keycloak.signalsApiClientSecret` | Must equal Signals' `KEYCLOAK_API_CLIENT_SECRET`. |
 | `keycloak.signalstackClientSecret`, `.voiceDpgSignalsSecret`, `.campaignManagerClientSecret` | Service-client secrets. |
 | `keycloak.signalsSearchClientSecret` | Must equal search's `KEYCLOAK_CLIENT_SECRET`. |
+| `keycloak.exchangeAdapterClientSecret` | Client `exchange-adapter`: the exchange adapter's token for signals and search (the exchange chart reads the same key). |
 | `smtp.user`, `smtp.password` | Mailbox login. Optional under SES. |
 | `msg91.authKey` | MSG91 key, used when `smsProvider` is `msg91`. |
 | `notification.keycloakSecret` | Signing secret for `http` OTP. |

@@ -96,7 +96,8 @@ fi
 # deploying a Keycloak whose every http OTP send is unsigned.
 SECRET_SETS=()
 for k in kcBootstrapAdminPassword keycloakPostgresPassword keycloakAdminClientSecret oidcClientSecret \
-  signalsApiSecret signalstackClientSecret voiceDpgSignalsSecret campaignManagerSecret signalsSearchClientSecret; do
+  signalsApiSecret signalstackClientSecret voiceDpgSignalsSecret campaignManagerSecret signalsSearchClientSecret \
+  exchangeAdapterClientSecret; do
   SECRET_SETS+=(--set "secrets.$k=rt-$k")
 done
 own() {
