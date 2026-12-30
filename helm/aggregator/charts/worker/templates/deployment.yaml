@@ -99,18 +99,6 @@ spec:
                   key: NOTIFY_CLIENT_SECRET
             - name: HEALTH_PORT
               value: {{ .Values.healthPort | quote }}
-            - name: SMTP_USER
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "worker.secretName" . }}
-                  key: SMTP_USER
-                  optional: true
-            - name: SMTP_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "worker.secretName" . }}
-                  key: SMTP_PASSWORD
-                  optional: true
             # Raya voice provider API key (campaign voice channel). Worker-only:
             # the api submits voice jobs, the worker dials out. Asserted LAZILY
             # by the provider, so an unconfigured deployment still boots and runs

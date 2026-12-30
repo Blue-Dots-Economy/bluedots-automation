@@ -47,18 +47,6 @@ data:
   SUNBIRD_RC_URL: {{ (.Values.global.sunbirdRc | default dict).url | default "" | quote }}
   SUNBIRD_RC_DID_HOST: {{ (.Values.global.sunbirdRc | default dict).didHost | default "" | quote }}
 
-  # ─── Mail (shared SMTP wiring) ───────────────────────────────────────
-  MAIL_PROVIDER: {{ .Values.mail.provider | quote }}
-  SMTP_HOST: {{ include "aggregator.smtpHost" . | quote }}
-  SMTP_PORT: {{ .Values.mail.smtp.port | quote }}
-  SMTP_FROM: {{ .Values.mail.smtp.from | quote }}
-  SMTP_FROM_DISPLAY: {{ .Values.mail.smtp.fromDisplay | quote }}
-  SMTP_SECURE: {{ .Values.mail.smtp.secure | quote }}
-  SMTP_STARTTLS: {{ .Values.mail.smtp.starttls | quote }}
-  SMTP_AUTH: {{ .Values.mail.smtp.auth | quote }}
-  SES_FROM: {{ .Values.mail.ses.from | quote }}
-  SES_CONFIGURATION_SET: {{ .Values.mail.ses.configurationSet | quote }}
-
   # ─── Database / Redis hosts (used by helpers) ────────────────────────
   POSTGRES_HOST: {{ include "aggregator.postgresHost" . | quote }}
   POSTGRES_USER: {{ .Values.postgresql.auth.username | quote }}

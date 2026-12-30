@@ -15,7 +15,6 @@ aggregator postgres_aggregatorPassword 3
 aggregator postgres_host 1
 aggregator raya_apiKey 1
 aggregator redis_password 1
-aggregator smtp_password 1
 aggregator storage_bucket_public 2
 campaign-manager campaignManager_cronSecret 1
 campaign-manager campaignManager_googleServiceAccountJson 1

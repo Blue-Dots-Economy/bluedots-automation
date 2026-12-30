@@ -221,8 +221,6 @@ secrets:
   sessionKey: change-me-32-hex-min-chars-required-here
   oidcClientSecret: change-me-portal-client-secret
   bffServiceClientSecret: ''
-  smtpUser: ''
-  smtpPassword: ''
   twilioAccountSid: ''
   twilioAuthToken: ''
   twilioFromNumber: ''
@@ -238,7 +236,7 @@ secrets:
   # Raya API key — the OUTBOUND voice credential (worker → Raya's hosted API).
   # A real third-party secret: it can neither be committed nor generated.
   #
-  # Plumbed through the same chain as smtpPassword and msg91AuthKey: hand-entered
+  # Plumbed through the same chain as msg91AuthKey: hand-entered
   # in <env>/secrets.yaml (key `raya_api_key`), read by the opentofu output-file
   # module on every apply, rendered into the generated global-secrets.yaml, and
   # layered in here via -f at deploy time. Not generated — no generator can invent
@@ -262,23 +260,6 @@ secrets:
   # value would instead crash the worker at boot (see rayaBaseUrl above:
   # `z.string().min(1).optional()` rejects "", it only accepts undefined).
   rayaApiKey: ''
-
-# ─── Mail wiring (shared by api + keycloak) ────────────────────────────────
-mail:
-  provider: smtp # smtp | ses
-  smtp:
-    # Real SMTP relay host. No in-cluster mailcatcher — wire to SES /
-    # SendGrid / Workspace SMTP / etc. Empty value disables SMTP wiring.
-    host: 'smtp.gmail.com'
-    port: 587
-    from: no-reply@bluedots.local
-    fromDisplay: 'Blue Dots Aggregator'
-    secure: false
-    starttls: true
-    auth: true
-  ses:
-    from: ''
-    configurationSet: ''
 
 # ─── App subcharts ─────────────────────────────────────────────────────────
 # web, aggregator-api and worker take their defaults from charts/*/values.yaml.
