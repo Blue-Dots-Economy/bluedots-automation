@@ -18,6 +18,7 @@ s3://<global.s3.bucket>/[<s3.prefix>/]<network>/<instance id>/user.ndjson.gz
 
 - `common-services` is deployed, and `deploy_common_services` was re-run after the Signals and aggregator databases existed. That run gives the read-only roles `campaign_manager_signals_ro` (Signals) and `aggregator_export_ro` (aggregator) their grants.
 - The aggregator database has migration 0032 or later. The export reads `organisations` with its `parent_id`, `depth` and `known_as` columns. On an older aggregator the grant is skipped and every run fails validation and writes nothing.
+- The organisation id conversion has run, and `deploy_common_services` was run after it. The manifests in this chart list the new organisation and coordinator id columns, so they also need an export image that has them. Without either, every run fails validation and writes nothing. Follow the [release order](../common-services/README.md#moving-the-exports-to-the-new-organisation-and-coordinator-ids).
 - The aggregator release serves `GET /v1/campaign/dump`. Without it the files are written but nothing hands them out.
 - `keycloak` is deployed. The dump route accepts only a token from the `campaign-manager` client's service account.
 - The export image is built from adhoc-scripts#31 or later (it reads the `organisations`, `users`, `contact` and `registration_links` tables). An older image fails validation and writes nothing, Signals included.

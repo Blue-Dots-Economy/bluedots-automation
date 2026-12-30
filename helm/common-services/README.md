@@ -71,6 +71,16 @@ The bootstrap Job runs as a post-install hook. It creates the databases and role
 
 Re-run `deploy_common_services` after Signals and the aggregator are deployed, so the read-only grants land on their tables.
 
+#### Moving the exports to the new organisation and coordinator ids
+
+`platform-sync` and `s3-export` read the Signals `items` custodian columns and three `org_id_rollover*` tables. The columns come with a Signals migration and the tables with the conversion (`signals-org-coordinator-ids` in adhoc-scripts). The bootstrap Job skips the grants for whatever does not exist yet, so it has to run again after the conversion. Run the conversion on every instance, also one with no old organisations, because both exports need the tables.
+
+1. Pause both exports and let a running job finish. Set `"spec":{"suspend":true}` with `kubectl patch cronjob` on the `platform-sync` and `s3-export` CronJobs.
+2. Run the conversion.
+3. Run `deploy_common_services`.
+4. Deploy the new exports: the new image tags with `deploy_campaign_manager` and `deploy_s3_exporter`.
+5. Resume. The deploy sets `suspend` back to the value in your instance files; check that both CronJobs are not suspended.
+
 The in-cluster image is the org pgvector build, set in `global-images.yaml` under `postgresql`. It needs `allowInsecureImages` because the Bitnami chart refuses a non-Bitnami image otherwise.
 
 ### Passwords (`global.secrets`)
