@@ -109,6 +109,7 @@ The aggregator only sends through an external relay. There is no in-cluster mail
 | `mail.provider` | `aggregator-overrides.yaml` | `smtp`, or `ses` (needs the app IAM role in `cloud-values.yaml`). | `smtp` |
 | `mail.smtp.host`, `.port`, `.from`, `.fromDisplay` | `global-values.yaml` (`_smtp_*` anchors) | The relay and the sender. | `smtp.gmail.com`, `587` |
 | `mail.smtp.secure`, `.starttls`, `.auth` | `aggregator-overrides.yaml` | Transport mode. | `false`, `true`, `true` |
+| `global.notificationService.url`, `.clientId` | `global-values.yaml` | notification-service address and the Keycloak client the api and worker get its token from. An empty `url` fails the render. | `http://notification-service.bd-notifications.svc.cluster.local:3000`, `aggregator-notify` |
 
 ### Secrets (`secrets.yaml`)
 
@@ -122,6 +123,7 @@ These are read from `global.secrets.*`. An empty value or a `change-me` value fa
 | `global.secrets.aggregator.approvalTokenSecret`, `.sessionKey` | Signing keys for approval links and web sessions. |
 | `global.secrets.smtp.user`, `.password` | Relay login. |
 | `global.secrets.keycloak.signalstackClientSecret` | Secret of the `aggregator-dpg` Keycloak client. Required when `global.signalstack.authMode` is `bearer`; the `keycloak` release renders the same value into the realm. |
+| `global.secrets.keycloak.aggregatorNotifySecret` | Secret of the `aggregator-notify` Keycloak client, which the api and worker use to send email through notification-service. The `keycloak` release renders the same value into the realm. |
 | `global.secrets.apiKeys.signalstackAdmin` | Shared admin key for Signals, used only when `global.signalstack.authMode` is `apikey`. |
 | `global.secrets.raya.apiKey` | Raya voice key. Empty or `UPDATE_THIS_VALUE` leaves the key out, so voice jobs fail at dispatch while the worker still starts. |
 

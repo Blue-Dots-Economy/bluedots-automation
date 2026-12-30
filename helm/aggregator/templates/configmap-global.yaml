@@ -29,6 +29,10 @@ data:
   OIDC_SCOPE: {{ .Values.global.oidc.scope | quote }}
   KEYCLOAK_ADMIN_CLIENT_ID: {{ default "aggregator-api" .Values.global.keycloakAdminClientId | quote }}
 
+  # ─── notification-service (api + worker) ─────────────────────────────
+  NOTIFICATION_SERVICE_ENDPOINT: {{ required "global.notificationService.url must be set: the api and worker send all email through notification-service" (.Values.global.notificationService | default dict).url | quote }}
+  NOTIFY_CLIENT_ID: {{ (.Values.global.notificationService | default dict).clientId | default "aggregator-notify" | quote }}
+
   # ─── S3 ──────────────────────────────────────────────────────────────
   S3_REGION: {{ .Values.global.s3.region | quote }}
   S3_BUCKET: {{ .Values.global.s3.bucket | quote }}

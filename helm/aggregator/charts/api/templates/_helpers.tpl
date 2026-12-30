@@ -285,6 +285,11 @@ env:
         name: {{ include "api.secretName" . }}
         key: SIGNALSTACK_CLIENT_SECRET
         optional: true
+  - name: NOTIFY_CLIENT_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: {{ include "api.secretName" . }}
+        key: NOTIFY_CLIENT_SECRET
 {{- end -}}
 
 {{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}
