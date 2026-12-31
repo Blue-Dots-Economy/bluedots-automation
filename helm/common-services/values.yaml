@@ -677,6 +677,13 @@ minio:
   enabled: false
   mode: standalone
   replicas: 1
+  # Built from source by build-minio-image.yml; upstream quay.io images are gone.
+  image:
+    repository: ghcr.io/blue-dots-economy/minio
+    tag: RELEASE.2025-10-15T17-29-55Z
+  mcImage:
+    repository: ghcr.io/blue-dots-economy/minio-mc
+    tag: RELEASE.2025-08-13T08-35-41Z
   imagePullSecrets: []  # [{name: <secret>}] for a private registry
   # ReadWriteOnce volume: never surge a second pod onto another node.
   deploymentUpdate:
