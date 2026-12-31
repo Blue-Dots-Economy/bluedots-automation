@@ -70,7 +70,7 @@ variable "node_capacity_type" {
 }
 
 variable "ebs_csi_addon_version" {
-  description = "Version of the aws-ebs-csi-driver EKS add-on (e.g. \"v1.28.0-eksbuild.1\"). Null lets AWS select the latest compatible version."
+  description = "Version of the aws-ebs-csi-driver EKS add-on (e.g. \"v1.28.0-eksbuild.1\"). Null uses the default version for the cluster version."
   type        = string
   default     = null
 }

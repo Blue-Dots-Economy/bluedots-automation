@@ -48,7 +48,7 @@ network:
       prefix_length: 24
 
 cluster:
-  version: "1.35"
+  version: "1.37"
   node_disk_gb: 40
   nodes_min: 2              # 2 for multi-zone (one node per zone)
   nodes_max: 6

@@ -647,8 +647,8 @@ clusterAutoscaler:
   image:
     repository: registry.k8s.io/autoscaling/cluster-autoscaler
     # Pin to the cluster's Kubernetes minor version (EKS >= 1.24). Bump with the
-    # cluster. Cluster is k8s 1.35 (_eks_cluster_version anchor) → CA v1.35.x.
-    tag: v1.35.0
+    # cluster. Override on an instance whose cluster is on an older minor.
+    tag: v1.37.0
     pullPolicy: IfNotPresent
   # Filled from the eks module via cloud-values.yaml at deploy time.
   clusterName: ""
