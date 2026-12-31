@@ -380,6 +380,7 @@ resource "aws_eks_addon" "core" {
 
   resolve_conflicts_on_create = "OVERWRITE" # adopts the self-managed install
   resolve_conflicts_on_update = "PRESERVE"
+  preserve                    = true # removing the resource leaves the add-on running
 
   tags = local.common_tags
 
