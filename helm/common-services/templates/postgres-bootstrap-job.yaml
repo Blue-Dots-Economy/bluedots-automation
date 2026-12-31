@@ -214,7 +214,8 @@ spec:
                 GRANT USAGE ON SCHEMA public TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }};
                 -- Only the columns platform-sync and s3-export read: the non-personal
                 -- account columns of users (exported as `user`), items, item_actions,
-                -- and organization (id, type) for the aggregator_onboarded scope.
+                -- organization (id, type) for the aggregator_onboarded scope, and two
+                -- org_id_rollover* tables (ids only) for the organisation id columns.
                 DO $grant$
                 BEGIN
                   IF to_regclass('public.users') IS NULL OR to_regclass('public.organization') IS NULL THEN
@@ -236,6 +237,25 @@ spec:
                   END IF;
                   IF to_regclass('public.organization') IS NOT NULL THEN
                     EXECUTE 'GRANT SELECT (id, type) ON organization TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
+                  END IF;
+                  -- The coordinator columns arrive with a later Signals migration.
+                  IF EXISTS (SELECT FROM information_schema.columns
+                             WHERE table_schema = 'public' AND table_name = 'users'
+                               AND column_name = 'onboarded_by_coordinator_id') THEN
+                    EXECUTE 'GRANT SELECT (onboarded_by_coordinator_id) ON users TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
+                  END IF;
+                  IF EXISTS (SELECT FROM information_schema.columns
+                             WHERE table_schema = 'public' AND table_name = 'item_actions'
+                               AND column_name = 'performed_by_coordinator_id') THEN
+                    EXECUTE 'GRANT SELECT (performed_by_coordinator_id) ON item_actions TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
+                  END IF;
+                  -- Created by the organisation id conversion (signals-org-coordinator-ids);
+                  -- re-run common-services after it.
+                  IF to_regclass('public.org_id_rollover_rows') IS NOT NULL THEN
+                    EXECUTE 'GRANT SELECT ON org_id_rollover_rows TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
+                  END IF;
+                  IF to_regclass('public.org_id_rollover_coordinators') IS NOT NULL THEN
+                    EXECUTE 'GRANT SELECT ON org_id_rollover_coordinators TO {{ .Values.postgresBootstrap.campaignManagerSignalsRole.name }}';
                   END IF;
                 END $grant$;
               EOSQL
@@ -260,6 +280,12 @@ spec:
                     GRANT SELECT (id, org_id, user_type, signalstack_org_id, signalstack_org_name,
                                   signalstack_org_slug, contact_id, serves, status, created_at)
                       ON users TO {{ $r.name }};
+                    -- Absent on an older aggregator database.
+                    IF EXISTS (SELECT FROM information_schema.columns
+                               WHERE table_schema = 'public' AND table_name = 'users'
+                                 AND column_name = 'rejected_at') THEN
+                      GRANT SELECT (rejected_at) ON users TO {{ $r.name }};
+                    END IF;
                     -- Coordinator name for the masked export column; never email / phone.
                     IF to_regclass('public.contact') IS NOT NULL THEN
                       GRANT SELECT (id, name) ON contact TO {{ $r.name }};
