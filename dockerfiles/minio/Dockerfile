@@ -32,6 +32,9 @@ FROM ${BASE}
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/minio /usr/bin/minio
 COPY --from=build /src/dockerscripts/docker-entrypoint.sh /usr/bin/docker-entrypoint.sh
+RUN mkdir -p /data && chown 1000:1000 /data
 VOLUME ["/data"]
+USER 1000:1000
+HEALTHCHECK NONE
 ENTRYPOINT ["/usr/bin/docker-entrypoint.sh"]
 CMD ["minio"]

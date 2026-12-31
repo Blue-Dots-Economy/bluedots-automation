@@ -29,4 +29,6 @@ RUN CGO_ENABLED=0 go build -tags kqueue -trimpath -ldflags "$(go run buildscript
 FROM ${BASE}
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/mc /usr/bin/mc
+USER 1000:1000
+HEALTHCHECK NONE
 ENTRYPOINT ["/usr/bin/mc"]
