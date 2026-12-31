@@ -113,8 +113,16 @@ apiRateLimit:
   # claimed "full coverage — every signals-api resource group", which is how four
   # prefixes stayed unlisted through review; do not restore that wording.
   groups:
+    # A prefix matches whole path segments, so /item does not cover /items. Keep
+    # both names while signals serves both.
+    - { path: /api/v1/items }
     - { path: /api/v1/item }
+    - { path: /api/v1/actions }
     - { path: /api/v1/action }
+    - { path: /api/v1/users }
+    - { path: /api/v1/accounts }
+    - { path: /api/v1/consent-records }
+    - { path: /api/v1/guardian-sign-offs }
     - { path: /api/v1/event }
     - { path: /api/v1/match-score }
     - { path: /api/v1/network }
