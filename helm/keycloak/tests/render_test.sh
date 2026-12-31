@@ -97,7 +97,7 @@ fi
 SECRET_SETS=()
 for k in kcBootstrapAdminPassword keycloakPostgresPassword keycloakAdminClientSecret oidcClientSecret \
   signalsApiSecret signalstackClientSecret voiceDpgSignalsSecret campaignManagerSecret signalsSearchClientSecret \
-  exchangeAdapterClientSecret; do
+  exchangeAdapterClientSecret aggregatorNotifySecret; do
   SECRET_SETS+=(--set "secrets.$k=rt-$k")
 done
 own() {
@@ -114,13 +114,16 @@ for tr in smsProvider otpEmailProvider; do
   has 'SMS_HTTP_SECRET: "rt-sign"' || fail "$tr=http with a secret does not render SMS_HTTP_SECRET"
   render --set keycloak.$tr=http >/dev/null || fail "$tr=http with global.existingSecret does not render"
 done
+# the aggregator-notify client is in the realm, so its secret is required like the others
+if own --set secrets.aggregatorNotifySecret= >/dev/null 2>&1; then fail "rendered without aggregatorNotifySecret"; fi
 err="$(own --set keycloak.otpEmailProvider=http 2>&1 >/dev/null || true)"
 grep -q 'signing secret' <<<"$err" || fail "blank-secret failure does not name the signing secret: $err"
 
 # The instance secrets.yaml (generated keys filled), layered the way a deploy layers it.
 secrets_values="$(mktemp)"
 trap 'rm -f "$secrets_values"' EXIT
-fill_secrets "$TPL/secrets.yaml" global.secrets.notification.keycloakSecret=rt-tfpl-sign > "$secrets_values"
+fill_secrets "$TPL/secrets.yaml" global.secrets.notification.keycloakSecret=rt-tfpl-sign \
+  global.secrets.keycloak.aggregatorNotifySecret=rt-tfpl-notify > "$secrets_values"
 deployed() {
   helm template keycloak "$UMBRELLA" --namespace common-services -f "$TPL/global-resources.yaml" \
     -f "$TPL/global-images.yaml" -f "$TPL/global-values.yaml" -f "$TPL/keycloak-overrides.yaml" -f "$secrets_values" \
@@ -129,4 +132,6 @@ deployed() {
 out="$(deployed --set keycloak.otpEmailProvider=http 2>&1)" \
   || fail "secrets-layered otpEmailProvider=http stops the render: $out"
 has 'SMS_HTTP_SECRET: "rt-tfpl-sign"' || fail "notification.keycloakSecret does not reach keycloak SMS_HTTP_SECRET"
+has 'AGGREGATOR_NOTIFY_SECRET: "rt-tfpl-notify"' \
+  || fail "keycloak.aggregatorNotifySecret does not reach keycloak AGGREGATOR_NOTIFY_SECRET"
 echo "keycloak render_test: ok"

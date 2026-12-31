@@ -8,6 +8,11 @@ spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       {{- include "dpg-notification-service.selectorLabels" . | nindent 6 }}
@@ -27,7 +32,7 @@ spec:
         {{- if .Values.pinnacleTemplates }}
         checksum/pinnacle-templates: {{ include (print $.Template.BasePath "/configmap-pinnacle-templates.yaml") . | sha256sum }}
         {{- end }}
-        {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+        {{- if include "dpg-notification-service.catalogueFiles" . }}
         checksum/catalogue: {{ include (print $.Template.BasePath "/configmap-catalogue.yaml") . | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
@@ -97,7 +102,7 @@ spec:
               mountPath: /app/pinnacle
               readOnly: true
             {{- end }}
-            {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+            {{- if include "dpg-notification-service.catalogueFiles" . }}
             # Read once at boot (seed). Not under /app/config (internal-secrets) or /app/content.
             - name: catalogue
               mountPath: /app/seed
@@ -120,7 +125,7 @@ spec:
           configMap:
             name: {{ include "dpg-notification-service.fullname" . }}-pinnacle-templates
         {{- end }}
-        {{- if .Files.Get "files/catalogue/ns-catalogue.json" }}
+        {{- if include "dpg-notification-service.catalogueFiles" . }}
         - name: catalogue
           configMap:
             name: {{ include "dpg-notification-service.fullname" . }}-catalogue

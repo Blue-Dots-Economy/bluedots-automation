@@ -46,11 +46,11 @@ else
   printf '           %s\n' $local_hits
 fi
 
-# ── A2. Exactly the two service accounts, no test fixtures ───────────────────
+# ── A2. Exactly the three service accounts, no test fixtures ─────────────────
 # The realm this replaced shipped `testuser` and `alice` into real environments.
 users=$(q '[.users[]?.username] | sort | join(",")')
-if [ "$users" = "service-account-aggregator-api,service-account-signals-api" ]; then
-  pass "users are exactly the two service accounts"
+if [ "$users" = "service-account-aggregator-api,service-account-aggregator-notify,service-account-signals-api" ]; then
+  pass "users are exactly the three service accounts"
 else
   fail "unexpected users (test fixtures?): $users"
 fi
@@ -67,10 +67,10 @@ for role in org_owner signals_participant signals_admin; do
   fi
 done
 
-# ── A4. All nine clients, both DPGs ─────────────────────────────────────────
+# ── A4. All eleven clients, both DPGs ──────────────────────────────────────────
 for client in aggregator-portal aggregator-api aggregator-bff \
               signals-ui signals-api aggregator-dpg voice-dpg campaign-manager \
-              signals-search-client exchange-adapter; do
+              signals-search-client exchange-adapter aggregator-notify; do
   if jq -e --arg c "$client" '[.clients[].clientId] | index($c) != null' "$REALM_FILE" >/dev/null; then
     pass "client present: $client"
   else
@@ -102,6 +102,23 @@ if [ "$sa_ns" = "notify:send" ]; then
   pass "service-account-signals-api holds notification-service notify:send"
 else
   fail "service-account-signals-api notification-service roles are '${sa_ns:-none}', expected 'notify:send'"
+fi
+
+# ── A4c. aggregator-notify can only send through notification-service ────────
+# The aggregator's NS caller. Its token must carry nothing but notify:send: no
+# mappers (so no signals-api audience or acting-org claim) and no realm-admin.
+if jq -e '[.clients[] | select(.clientId=="aggregator-notify")] | length == 1 and (.[0] | .publicClient == false and .serviceAccountsEnabled == true and .standardFlowEnabled == false and .directAccessGrantsEnabled == false and ((.protocolMappers // []) | length == 0))' "$REALM_FILE" >/dev/null; then
+  pass "aggregator-notify is a confidential service-account client with no protocol mappers"
+else
+  fail "aggregator-notify missing, not a confidential service-account-only client, or has protocol mappers"
+fi
+
+sa_notify=$(q '[.users[]? | select(.username=="service-account-aggregator-notify") | .clientRoles // {} | to_entries[] | "\(.key):\(.value | sort | join("+"))"] | sort | join(",")')
+if [ "$sa_notify" = "notification-service:notify:send" ] \
+   && jq -e '[.users[]? | select(.username=="service-account-aggregator-notify") | (.realmRoles // []) | length] == [0]' "$REALM_FILE" >/dev/null; then
+  pass "service-account-aggregator-notify holds only notification-service notify:send"
+else
+  fail "service-account-aggregator-notify roles are '${sa_notify:-none}', expected only 'notification-service:notify:send' (no realm-management, no realm roles)"
 fi
 
 # ── A5. Per-client login theme override ──────────────────────────────────────
@@ -183,7 +200,7 @@ fi
 KNOWN='__KEYCLOAK_REALM__ __PUBLIC_BASE_URL__ __BRAND_LONG_NAME__ __PHONE_DEFAULT_REGION__
 __AGGREGATOR_API_SECRET__ __AGGREGATOR_PORTAL_SECRET__ __AGGREGATOR_BFF_SECRET__
 __SIGNALS_API_SECRET__ __SIGNALSTACK_CLIENT_SECRET__ __VOICE_DPG_SIGNALS_SECRET__ __CAMPAIGN_MANAGER_SECRET__
-__CAMPAIGN_MANAGER_REDIRECT_URIS__ __SIGNALS_SEARCH_CLIENT_SECRET__ __EXCHANGE_ADAPTER_CLIENT_SECRET__
+__CAMPAIGN_MANAGER_REDIRECT_URIS__ __SIGNALS_SEARCH_CLIENT_SECRET__ __EXCHANGE_ADAPTER_CLIENT_SECRET__ __AGGREGATOR_NOTIFY_SECRET__
 __SMTP_HOST__ __SMTP_PORT__ __SMTP_FROM__ __SMTP_FROM_DISPLAY__ __SMTP_AUTH__
 __SMTP_SSL__ __SMTP_STARTTLS__ __SMTP_USER__ __SMTP_PASSWORD__'
 unknown=""

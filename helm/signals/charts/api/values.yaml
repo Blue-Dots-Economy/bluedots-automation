@@ -113,8 +113,16 @@ apiRateLimit:
   # claimed "full coverage — every signals-api resource group", which is how four
   # prefixes stayed unlisted through review; do not restore that wording.
   groups:
+    # A prefix matches whole path segments, so /item does not cover /items. Keep
+    # both names while signals serves both.
+    - { path: /api/v1/items }
     - { path: /api/v1/item }
+    - { path: /api/v1/actions }
     - { path: /api/v1/action }
+    - { path: /api/v1/users }
+    - { path: /api/v1/accounts }
+    - { path: /api/v1/consent-records }
+    - { path: /api/v1/guardian-sign-offs }
     - { path: /api/v1/event }
     - { path: /api/v1/match-score }
     - { path: /api/v1/network }
@@ -143,8 +151,10 @@ apiRateLimit:
     # routes on the service. The dev cluster runs defaultMinute: 60, so there
     # both of these are 60, not 120.
     #
-    # /api/v1/consent/status-by-identifier answers "does this phone/email exist?"
-    # unauthenticated, so uncounted it is an account-enumeration oracle.
+    # /api/v1/consent serves only images from before signals-dpg#1061, where a
+    # pre-login route sits under it. Later images serve /api/v1/consent-records
+    # and /api/v1/guardian-sign-offs instead, both for signed-in callers, and this
+    # entry does not match them. Remove it once no environment runs an older image.
     - { path: /api/v1/consent, limit: 120 }
     # /api/v1/auth/config and /api/v1/auth/signup carry no preHandler — signup is
     # an unauthenticated account-creating POST.
@@ -161,11 +171,11 @@ apiRateLimit:
 # mount; on a betterauth environment this is the login OTP-send path. Once a
 # release containing #757 is deployed, this path 404s and the limiter goes
 # inert: login OTP is then sent by the Keycloak OTP SPI and limited by the
-# keycloak chart's own otp-ratelimit-ingress. signals still sends guardian OTPs
-# (POST /api/v1/consent/u18/guardian and /api/v1/consent/u18/signup/guardian),
-# which get only the 120/min /api/v1/consent group above plus the app's own
-# per-contact caps. After #757 is everywhere, decide whether to repoint this
-# limiter at those paths or remove it.
+# keycloak chart's own otp-ratelimit-ingress. signals still sends guardian OTPs:
+# from POST /api/v1/auth/minor-signup (in the 120/min /api/v1/auth group above),
+# and from the item and action writes that need a guardian's approval. The app's
+# own per-contact caps apply to all of them. After #757 is everywhere, decide
+# whether to repoint this limiter at the sign-up path or remove it.
 otpRateLimit:
   enabled: true
   minute: 5            # per-IP OTP-send requests/min (a real login needs ~1–3)

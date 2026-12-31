@@ -29,6 +29,10 @@ data:
   OIDC_SCOPE: {{ .Values.global.oidc.scope | quote }}
   KEYCLOAK_ADMIN_CLIENT_ID: {{ default "aggregator-api" .Values.global.keycloakAdminClientId | quote }}
 
+  # ─── notification-service (api + worker) ─────────────────────────────
+  NOTIFICATION_SERVICE_ENDPOINT: {{ required "global.notificationService.url must be set: the api and worker send all email through notification-service" (.Values.global.notificationService | default dict).url | quote }}
+  NOTIFY_CLIENT_ID: {{ (.Values.global.notificationService | default dict).clientId | default "aggregator-notify" | quote }}
+
   # ─── S3 ──────────────────────────────────────────────────────────────
   S3_REGION: {{ .Values.global.s3.region | quote }}
   S3_BUCKET: {{ .Values.global.s3.bucket | quote }}
@@ -42,18 +46,6 @@ data:
   CREDENTIAL_SERVICE: {{ .Values.global.credentialService | default "" | quote }}
   SUNBIRD_RC_URL: {{ (.Values.global.sunbirdRc | default dict).url | default "" | quote }}
   SUNBIRD_RC_DID_HOST: {{ (.Values.global.sunbirdRc | default dict).didHost | default "" | quote }}
-
-  # ─── Mail (shared SMTP wiring) ───────────────────────────────────────
-  MAIL_PROVIDER: {{ .Values.mail.provider | quote }}
-  SMTP_HOST: {{ include "aggregator.smtpHost" . | quote }}
-  SMTP_PORT: {{ .Values.mail.smtp.port | quote }}
-  SMTP_FROM: {{ .Values.mail.smtp.from | quote }}
-  SMTP_FROM_DISPLAY: {{ .Values.mail.smtp.fromDisplay | quote }}
-  SMTP_SECURE: {{ .Values.mail.smtp.secure | quote }}
-  SMTP_STARTTLS: {{ .Values.mail.smtp.starttls | quote }}
-  SMTP_AUTH: {{ .Values.mail.smtp.auth | quote }}
-  SES_FROM: {{ .Values.mail.ses.from | quote }}
-  SES_CONFIGURATION_SET: {{ .Values.mail.ses.configurationSet | quote }}
 
   # ─── Database / Redis hosts (used by helpers) ────────────────────────
   POSTGRES_HOST: {{ include "aggregator.postgresHost" . | quote }}

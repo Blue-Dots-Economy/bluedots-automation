@@ -139,7 +139,7 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 | `aws.vpn_instance_type` | `t3.small` | VPN host size. |
 | `aws.bastion_instance_type` | `t3.medium` | Bastion size. Smaller sizes run out of memory on `helm template`. |
 | `aws.key_pair_name` | none | Optional EC2 key pair; not needed with `bastion.authorized_keys`. |
-| `aws.service_account_subjects` | `system:serviceaccount:app:app-sa` (matches no real account) | Kubernetes service accounts allowed to use the app IAM role (S3 and SES). The template lists the aggregator api, aggregator worker and s3-export accounts; keep them. |
+| `aws.service_account_subjects` | `system:serviceaccount:app:app-sa` (matches no real account) | Kubernetes service accounts allowed to use the app IAM role (S3). The template lists the aggregator api, aggregator worker and s3-export accounts; keep them. |
 | `aws.cloudwatch.enabled` | `false` | Ship cluster control-plane logs to CloudWatch. |
 | `aws.cloudwatch.log_types` | `[api, controllerManager, scheduler]` | Also available: `audit`, `authenticator`. |
 | `aws.cloudwatch.log_retention_days` | `30` | Log retention. |

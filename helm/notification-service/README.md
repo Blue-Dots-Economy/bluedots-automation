@@ -11,7 +11,7 @@ It is a release of its own (`notification-service`) in the `bd-notifications` na
 - An SMS vendor account (MSG91, Pinnacle or Muzztech) if SMS is used.
 - Keycloak is deployed. NS checks bearer tokens against its realm when `global.keycloakRealm` and a public host are set.
 - The Prometheus operator CRDs (`deploy_notification_service` applies them first). On a cluster without monitoring, set `notification-service.metrics.serviceMonitor.enabled` and `.prometheusRule.enabled` to `false`.
-- The catalogue file from the schemas repo (see Catalogue below).
+- The two catalogue files from the schemas repo (see Content and catalogue below).
 
 ## How to configure
 
@@ -67,9 +67,14 @@ The mailbox login is `global.secrets.smtp.user` and `.password` (`SMTP_USER`, `S
 | Key | What it is | Default |
 |---|---|---|
 | `content` | Shared text and links (T&C urls) that templates reference. Needs `version` and `entries`. NS reloads the file every 30 seconds, no restart. Empty renders nothing. | `{}` |
-| `files/catalogue/ns-catalogue.json` | The templates and policies catalogue. `deploy_notification_service` copies it in from the saved app configs, which come from the schemas repo (`<network>/<brand>/ns-catalogue.json`, or `<network>/ns-catalogue.json` with no brand). Do not edit it in the chart. | none |
+| `files/catalogue/ns-catalogue.json` | Signals' templates and policies catalogue. `deploy_notification_service` copies it in from the saved app configs, which come from the schemas repo (`<network>/<brand>/ns-catalogue.json`, or `<network>/ns-catalogue.json` with no brand). Do not edit it in the chart. | none |
+| `files/catalogue/ns-catalogue.aggregator.json` | Aggregator's templates and policies catalogue, from the same schemas directory (`<network>/<brand>/ns-catalogue.aggregator.json`, or `<network>/ns-catalogue.aggregator.json` with no brand). Copied in the same way. Do not edit it in the chart. | none |
 
-The catalogue is seeded once: NS adds missing templates and never rewrites existing ones. Change live copy through the NS admin API. Without the file the chart renders no catalogue, so a hand render is not a real deploy.
+The catalogues are seeded once: NS adds missing templates and never rewrites existing ones. Change live copy through the NS admin API. The chart puts each file present in one ConfigMap and lists them in `NS_SEED_FILE`, Signals' first. Without either file the chart renders no catalogue, so a hand render is not a real deploy.
+
+A bad catalogue stops a new NS pod from starting. The chart therefore always rolls NS out as a rolling update that keeps the old pods until a new one is ready (`maxUnavailable: 0`, `maxSurge: 1`), and `deploy_notification_service` installs with `--atomic`, so a failed rollout is rolled back to the previous catalogue.
+
+Release an NS image that seeds several files before this chart: an older NS treats the list as one missing path and seeds nothing. An instance with `app_configs.source: local` gets the aggregator file only after `fetch_app_configs` is re-run.
 
 ### Postgres and Redis
 
@@ -88,7 +93,7 @@ NS accepts bearer tokens from Keycloak and signed requests (HMAC) from other ser
 
 | Key | What it is | Default |
 |---|---|---|
-| `config.NS_AUTH_ALLOWED_AZP` | Keycloak clients allowed to call NS with a bearer token. Each also needs a `notification-service` role in the realm. | `signals-api` |
+| `config.NS_AUTH_ALLOWED_AZP` | Keycloak clients allowed to call NS with a bearer token. Each also needs a `notification-service` role in the realm. | `signals-api,aggregator-notify` |
 | `global.keycloakRealm`, `global.keycloak.host`, `global.publicHost` | The issuer is built from these. If no realm or host resolves, bearer auth is off and HMAC callers still work. | set in `global-values.yaml` |
 | `global.keycloak.internalBaseUrl` | In-cluster Keycloak address used for the signing keys. | `http://keycloak-keycloak.common-services.svc.cluster.local:8080/auth` |
 

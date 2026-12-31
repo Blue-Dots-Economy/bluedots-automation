@@ -7,6 +7,7 @@ aggregator aws_accessKeyId 1
 aggregator aws_secretAccessKey 1
 aggregator cloud_storage_region 3
 aggregator keycloak_adminClientSecret 2
+aggregator keycloak_aggregatorNotifySecret 1
 aggregator keycloak_oidcClientSecret 1
 aggregator keycloak_signalstackClientSecret 1
 aggregator mappls_webKey 1
@@ -14,7 +15,6 @@ aggregator postgres_aggregatorPassword 3
 aggregator postgres_host 1
 aggregator raya_apiKey 1
 aggregator redis_password 1
-aggregator smtp_password 1
 aggregator storage_bucket_public 2
 campaign-manager campaignManager_cronSecret 1
 campaign-manager campaignManager_googleServiceAccountJson 1
@@ -36,6 +36,7 @@ common-services postgres_registryPassword 1
 common-services postgres_signalsPassword 1
 common-services redis_password 1
 keycloak keycloak_adminClientSecret 2
+keycloak keycloak_aggregatorNotifySecret 1
 keycloak keycloak_bootstrapAdminPassword 1
 keycloak keycloak_campaignManagerClientSecret 1
 keycloak keycloak_exchangeAdapterClientSecret 1

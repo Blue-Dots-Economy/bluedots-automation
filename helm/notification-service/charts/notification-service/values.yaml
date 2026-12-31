@@ -141,8 +141,8 @@ config:
   # only when bearer auth is on, i.e. when NS_KEYCLOAK_ISSUER renders (derived
   # from the shared Keycloak coordinates in templates/_helpers.tpl, never set
   # here). Each caller also needs a notification-service client role in the
-  # realm. Stage 2: add aggregator-dpg.
-  NS_AUTH_ALLOWED_AZP: "signals-api"
+  # realm. Stage 2 added aggregator-notify (the aggregator api and worker).
+  NS_AUTH_ALLOWED_AZP: "signals-api,aggregator-notify"
   # The login_otp body, used by vendors that cannot render. Must be
   # BYTE-IDENTICAL to the DLT-approved text or the operator scrubs the message.
   # `{{message}}` is the OTP code.

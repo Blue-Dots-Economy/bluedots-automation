@@ -35,6 +35,7 @@ data:
     : "${CAMPAIGN_MANAGER_SECRET:?CAMPAIGN_MANAGER_SECRET must be set}"
     : "${SIGNALS_SEARCH_CLIENT_SECRET:?SIGNALS_SEARCH_CLIENT_SECRET must be set}"
     : "${EXCHANGE_ADAPTER_CLIENT_SECRET:?EXCHANGE_ADAPTER_CLIENT_SECRET must be set}"
+    : "${AGGREGATOR_NOTIFY_SECRET:?AGGREGATOR_NOTIFY_SECRET must be set}"
 
     # ── Optional: safe defaults ────────────────────────────────────────────
     : "${BRAND_LONG_NAME:=Blue Dots}"
@@ -72,6 +73,7 @@ data:
         -e "s|__CAMPAIGN_MANAGER_SECRET__|$(escape "$CAMPAIGN_MANAGER_SECRET")|g" \
         -e "s|__SIGNALS_SEARCH_CLIENT_SECRET__|$(escape "$SIGNALS_SEARCH_CLIENT_SECRET")|g" \
         -e "s|__EXCHANGE_ADAPTER_CLIENT_SECRET__|$(escape "$EXCHANGE_ADAPTER_CLIENT_SECRET")|g" \
+        -e "s|__AGGREGATOR_NOTIFY_SECRET__|$(escape "$AGGREGATOR_NOTIFY_SECRET")|g" \
         -e "s|__SMTP_HOST__|$(escape "$SMTP_HOST")|g" \
         -e "s|__SMTP_PORT__|$(escape "$SMTP_PORT")|g" \
         -e "s|__SMTP_FROM__|$(escape "$SMTP_FROM")|g" \

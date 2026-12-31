@@ -88,7 +88,7 @@ global:
   campaignExportExpiryDays: 1
 
   # ── Charts: read as .Values.global.* by the umbrella charts, not by terragrunt ──
-  # One mailbox for notification-service, aggregator and keycloak; its password is in secrets.yaml.
+  # One mailbox for notification-service, keycloak and monitoring; its password is in secrets.yaml.
   secrets:
     smtp:
       user: *smtp_user
@@ -210,13 +210,6 @@ aggregator-api:
   adminEmails: *aggregator_admin_emails
   supportEmail: *support_email
 
-mail:
-  smtp:
-    host: *smtp_host
-    port: *smtp_port
-    from: *smtp_user
-    fromDisplay: *smtp_from_display
-
 # ── Signals chart (computed values such as API_DOMAIN are in cloud-values.yaml) ──
 api:
   config:
@@ -260,7 +253,7 @@ postgresBootstrap:
     enabled: *exchange_enabled
 
 notification-service:
-  # Mail transport, off the same anchors keycloak and the aggregator use. NOTE 587 + STARTTLS, not 465.
+  # Mail transport, off the same anchors keycloak and monitoring use. NOTE 587 + STARTTLS, not 465.
   config:
     SMTP_HOST: *smtp_host
     SMTP_PORT: *smtp_port

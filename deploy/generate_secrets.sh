@@ -33,6 +33,7 @@ global.secrets.keycloak.signalstackClientSecret hex:32
 global.secrets.keycloak.voiceDpgSignalsSecret hex:32
 global.secrets.keycloak.campaignManagerClientSecret hex:32
 global.secrets.keycloak.exchangeAdapterClientSecret hex:32
+global.secrets.keycloak.aggregatorNotifySecret hex:32
 global.secrets.notification.dpgApiClientSecret hex:32
 global.secrets.notification.keycloakSecret hex:32
 global.secrets.notification.adminSecret hex:32

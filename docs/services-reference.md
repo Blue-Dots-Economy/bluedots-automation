@@ -83,7 +83,7 @@ Point each hostname at the Kong load balancer once the services are deployed.
 | `global.voiceBots`, `global.defaultVoiceBots` | Voice-bot numbers for the aggregator's two-option QR link. |
 | `global.orgHierarchyEnabled` | Organisation hierarchy switch for the aggregator web and api. |
 | `global.campaignExportExpiryDays`, `global.campaignDumpPrefix` | Campaign export settings. |
-| `smtp`, `mail.smtp` | SMTP wiring from the anchors above. |
+| `smtp` | Keycloak SMTP wiring from the anchors above. |
 | `api.config`, `ui.runtimeConfig`, `web` | Signals api, Signals UI and aggregator web settings fed from the anchors. |
 | `_exchange_enabled`, `_exchange_id`, `_exchange_name` | The exchange layer (`deploy_exchange_layer`, after search): on/off, the front door's public host (also this exchange's identity; fixed once peers admit it) and its display name. The switch also creates the registry database (common-services) and turns on the search release's `EXCHANGE_*` settings. First install: `helm/exchange/README.md`. |
 
@@ -99,6 +99,8 @@ Network schemas, consent text, email and SMS copy, college lists and the aggrega
 | `aggregator_consent_repo`, `_ref`, `_dir` | Where the aggregator consent file comes from. |
 
 Pin a tag or commit for production; a branch moves under the deployment. Fetch without deploying with `bash deploy_services.sh fetch_app_configs`.
+
+With `source: local`, a deploy uses the saved copy as it is, so a file the deployment newly needs (such as aggregator's notification catalogue, `ns-catalogue.aggregator.json`) arrives only when you re-run `fetch_app_configs`; until then the deploy uses the old copy.
 
 ### Maps and geocoding keys
 
@@ -121,7 +123,7 @@ The network, brand, consent text, email and SMS copy and the aggregator config a
 1. In `global-values.yaml` set `_network`, `_brand` (empty for the standard skin), `_signals_served_domains` (for example `<network>/provider,<network>/seeker`) and `_college_dataset`.
 2. In `signals-overrides.yaml` set `schemas.consentBrand` to the same value as `_brand` when the brand has its own consent file.
 3. In `global-images.yaml` set the `keycloak.themesInit` tag to the theme built for that network and brand.
-4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogue `ns-catalogue.json` and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off), and that `aggregator_config_*` points at that network's aggregator config.
+4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogues `ns-catalogue.json` (Signals) and `ns-catalogue.aggregator.json` (aggregator) and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off), and that `aggregator_config_*` points at that network's aggregator config.
 5. Deploy `signals`, `notification-service` and `aggregator`. Signals pods restart on a config change; `deploy_aggregator` restarts the aggregator pods itself, because they read the config once at start.
 
 ## global-images.yaml
@@ -150,7 +152,7 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | `notification-service` | `notification-service-overrides.yaml` | `SMS_PROVIDER` (`msg91`, `pinnacle`, `muzztech`), SMTP security | [helm/notification-service](../helm/notification-service/README.md) |
 | `signals` | `signals-overrides.yaml` | Ingress and TLS, signup mode, login channels, consent contact, map defaults, UI runtime settings | [helm/signals](../helm/signals/README.md) |
 | `search` | `search-overrides.yaml` | Ingress and TLS for the search API | [helm/search](../helm/search/README.md) |
-| `aggregator` | `aggregator-overrides.yaml` | Ingress and timeouts, owner self-add mode, RBAC mode, mail provider | [helm/aggregator](../helm/aggregator/README.md) |
+| `aggregator` | `aggregator-overrides.yaml` | Ingress and timeouts, owner self-add mode, RBAC mode | [helm/aggregator](../helm/aggregator/README.md) |
 | `campaign-manager` | `campaign-manager-overrides.yaml` | Master switch (off by default), ingress host, the two sync jobs | [helm/campaign-manager](../helm/campaign-manager/README.md) |
 | `s3-export` | `s3-export-overrides.yaml` | `s3-export.enabled` (off by default) | [helm/s3-export](../helm/s3-export/README.md) |
 | `sunbird-rc` | `sunbird-rc-overrides.yaml` | `vault.enabled` and `identity-service.enabled` (off by default) | [helm/sunbird-rc](../helm/sunbird-rc/README.md) |

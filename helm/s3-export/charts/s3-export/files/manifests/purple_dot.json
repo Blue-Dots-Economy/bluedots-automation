@@ -17,7 +17,9 @@
             "onboarded_source_id",
             "onboarded_at",
             "onboarded_by_default",
-            "tags"
+            "tags",
+            "onboarded_by_aggregator_org_id",
+            "onboarded_by_coordinator_id"
           ],
           "row_filters": ["exclude_test_users"]
         },
@@ -74,7 +76,9 @@
             "target_item_owner",
             "performed_by_org_id",
             "created_at",
-            "updated_at"
+            "updated_at",
+            "performed_by_aggregator_org_id",
+            "performed_by_coordinator_id"
           ],
           "row_filters": ["exclude_test_action_owners"]
         }
@@ -96,7 +100,8 @@
             "coordinator_is_owner",
             "coordinator_type",
             "coordinator_status",
-            "coordinator_created_at"
+            "coordinator_created_at",
+            "coordinator_id"
           ]
         },
         "registration_links": {
@@ -117,7 +122,8 @@
             "event_location",
             "tags",
             "created_at",
-            "updated_at"
+            "updated_at",
+            "coordinator_id"
           ]
         }
       }
