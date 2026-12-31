@@ -230,6 +230,7 @@ resource "random_id" "node_group" {
 resource "aws_eks_node_group" "default" {
   cluster_name    = aws_eks_cluster.cluster.name
   node_group_name = "${local.cluster_name}-ng-${random_id.node_group.hex}"
+  version         = var.cluster_version
   node_role_arn   = aws_iam_role.eks_node.arn
   subnet_ids      = var.node_subnet_ids != null ? var.node_subnet_ids : var.public_subnet_ids
 
@@ -333,6 +334,11 @@ module "cluster_autoscaler_irsa" {
 # Installs the aws-ebs-csi-driver addon and binds it to the IRSA role
 # -------------------------------
 
+data "aws_eks_addon_version" "ebs_csi" {
+  addon_name         = "aws-ebs-csi-driver"
+  kubernetes_version = var.cluster_version
+}
+
 resource "aws_eks_addon" "ebs_csi" {
   cluster_name = aws_eks_cluster.cluster.name
   addon_name   = "aws-ebs-csi-driver"
@@ -340,8 +346,7 @@ resource "aws_eks_addon" "ebs_csi" {
   # Use the IRSA role created above for the controller service account
   service_account_role_arn = module.ebs_csi_driver_irsa.iam_role_arn
 
-  # Pin to a specific version or leave null to let AWS pick the latest compatible version
-  addon_version = var.ebs_csi_addon_version
+  addon_version = coalesce(var.ebs_csi_addon_version, data.aws_eks_addon_version.ebs_csi.version)
 
   # Ensure the addon can reconcile any existing resources
   resolve_conflicts_on_create = "OVERWRITE"
@@ -354,6 +359,31 @@ resource "aws_eks_addon" "ebs_csi" {
     aws_eks_cluster.cluster,
     aws_eks_node_group.default
   ]
+}
+
+# -------------------------------
+# Core EKS add-ons, on the default version for the cluster version
+# -------------------------------
+
+data "aws_eks_addon_version" "core" {
+  for_each           = toset(["vpc-cni", "coredns", "kube-proxy"])
+  addon_name         = each.key
+  kubernetes_version = var.cluster_version
+}
+
+resource "aws_eks_addon" "core" {
+  for_each = data.aws_eks_addon_version.core
+
+  cluster_name  = aws_eks_cluster.cluster.name
+  addon_name    = each.key
+  addon_version = each.value.version
+
+  resolve_conflicts_on_create = "OVERWRITE" # adopts the self-managed install
+  resolve_conflicts_on_update = "PRESERVE"
+
+  tags = local.common_tags
+
+  depends_on = [aws_eks_node_group.default]
 }
 
 # -------------------------------

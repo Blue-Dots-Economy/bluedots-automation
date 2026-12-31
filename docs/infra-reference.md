@@ -57,7 +57,7 @@ network:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `cluster.version` | required | Kubernetes version (template `1.35`). |
+| `cluster.version` | required | Kubernetes version (template `1.37`). Raise one minor at a time. |
 | `cluster.node_disk_gb` | required | Node disk size (template `40`). |
 | `cluster.nodes_min` / `nodes_max` | required | Node count bounds (template `2` / `6`). |
 | `cluster.nodes_desired` | unset | Starting node count. |
@@ -134,7 +134,7 @@ A locked vault can only be removed by someone allowed `backup:DeleteBackupVaultL
 | `aws.permissions_boundary_policy_name` | none | IAM policy attached as the permissions boundary to every role the code creates. Create it once per account with `scripts/create-permissions-boundary.sh --name <PolicyName>`. |
 | `aws.node_instance_type` | required | Node type (template `m6a.xlarge`). Changing it replaces the node group. |
 | `aws.node_capacity_type` | `ON_DEMAND` | Or `SPOT`. |
-| `aws.ebs_csi_addon_version` | latest | Pin the EBS CSI add-on version. |
+| `aws.ebs_csi_addon_version` | default for `cluster.version` | Pin the EBS CSI add-on version. |
 | `aws.database_instance_class` | `db.t4g.micro` | RDS size. |
 | `aws.vpn_instance_type` | `t3.small` | VPN host size. |
 | `aws.bastion_instance_type` | `t3.medium` | Bastion size. Smaller sizes run out of memory on `helm template`. |
