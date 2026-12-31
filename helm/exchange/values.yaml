@@ -24,7 +24,7 @@ global:
     postgresService: common-services-postgresql
 
 # Rendered into the `<release>-secrets` Secret. global.secrets.postgres.registryPassword,
-# global.secrets.redis.password and global.secrets.apiKeys.exchangeAdapter (secrets.yaml)
+# global.secrets.redis.password and global.secrets.keycloak.exchangeAdapterClientSecret (secrets.yaml)
 # win over these; an empty value fails the render.
 secrets:
   # Password of the `registry` Postgres role, created by common-services'
@@ -34,17 +34,24 @@ secrets:
   # The shared Redis password (same root key the aggregator reads), for the
   # adapter's registry lookup cache.
   redisPassword: ""
-  # The adapter's signals-search api key (the exchange-adapter service user).
-  exchangeAdapterApiKey: ""
+  # Secret of the Keycloak client `exchange-adapter`: the adapter's token for
+  # signals and signals-search (the keycloak release reads the same key).
+  exchangeAdapterClientSecret: ""
 
 # -----------------------------------------------------------------------------
 # Sunbird RC registry — one per exchange, no auth, shared Postgres.
 # -----------------------------------------------------------------------------
-# Ingress to the registry only from the adapter and the front door, and to the
-# adapter only from the front door. Enforced only where the cluster's CNI
+# Ingress to the registry only from this exchange's pods; to the exchange pod
+# only from the ingress controller and the Operator API callers
+# (templates/networkpolicy.yaml). Enforced only where the cluster's CNI
 # enforces NetworkPolicies (on EKS, the VPC CNI with network policy enabled).
 networkPolicy:
   enabled: true
+  # Namespaces of the ingress controller (Kong, in common-services): the front
+  # door and the API host's action paths.
+  ingressControllerNamespaces: [common-services]
+  # Namespaces that call the Operator APIs: the aggregator console's API.
+  operatorNamespaces: [aggregator]
 
 exchange-registry:
   # Resource names become <release>-registry (exchange-registry), not
@@ -124,11 +131,28 @@ exchange-registry:
       mountPath: /metrics_log
 
 # -----------------------------------------------------------------------------
-# Exchange adapter: receiver, caller, the sync job. Config from global.exchange.
+# Exchange adapter: receiver, caller, the sync job, the action entry, the
+# Operator APIs and the handshake. Config from global.exchange and global.keycloak.
 # -----------------------------------------------------------------------------
 exchange-adapter:
   # Resource names become <release>-adapter (exchange-adapter).
   nameOverride: adapter
+  # The adapter runs in the exchange pod (templates/frontdoor-deployment.yaml),
+  # with the front door and the published-documents volume (R2.6 D10).
+  deployment:
+    enabled: false
+  podSelector:
+    app.kubernetes.io/name: frontdoor
+    app.kubernetes.io/instance: '{{ .Release.Name }}'
+
+# The signals API hosts' action paths, routed to the adapter (templates/actions-ingress.yaml).
+exchange-actions:
+  ingress:
+    enabled: true
+    className: kong
+    plugin: rl-signals-api       # the signals /api route's KongClusterPlugin tier
+    forceSSLRedirect: true
+    httpsRedirectStatusCode: 308
 
 # Keyset generator: a pre-install/pre-upgrade hook Job on the adapter image.
 exchange-keygen:

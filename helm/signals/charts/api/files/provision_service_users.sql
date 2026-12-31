@@ -33,23 +33,18 @@
 --                           the api-key path for the bot that also has the `voice-dpg`
 --                           Keycloak client-credentials client; the two credentials are
 --                           independent and rotate separately.)
---   exchange-adapter      ← EXCHANGE_ADAPTER_API_KEY (exchange adapter →
---                           signals-search: sync answer, publish, purge.
---                           OPTIONAL: skipped while the key is empty, so an
---                           environment without the exchange is unaffected.
---                           Fixed account id e0000000-0000-7000-8000-000000000001, because
---                           signals-search needs it as EXCHANGE_ADAPTER_USER_ID
---                           before it starts; signals-dpg's caller guard looks
---                           the user up by the org slug `exchange-adapter`.)
+--   exchange-adapter      ← no key: the exchange adapter calls signals and
+--                           signals-search with a Keycloak token (client
+--                           `exchange-adapter`), which signals-dpg maps to this
+--                           org's service member by slug. Only the org and the
+--                           member are provisioned (a row with no key GUC).
 --
 -- Required psql variables:  aggregator_dpg_api_key, signals_search_api_key,
---                           raya_voice_bot_api_key, exchange_adapter_api_key
---                           (the last may be empty)
+--                           raya_voice_bot_api_key
 -- Invoked from migrate-job.yaml as:
 --   psql -v aggregator_dpg_api_key="$AGGREGATOR_DPG_API_KEY" \
 --        -v signals_search_api_key="$SIGNALS_SEARCH_API_KEY" \
 --        -v raya_voice_bot_api_key="$RAYA_VOICE_BOT_API_KEY" \
---        -v exchange_adapter_api_key="${EXCHANGE_ADAPTER_API_KEY:-}" \
 --        -f /sql/provision_service_users.sql
 --
 -- Requires pgcrypto (digest, gen_random_bytes, gen_random_uuid), provisioned by common-services.
@@ -67,7 +62,6 @@
 SELECT set_config('signals.aggregator_dpg_api_key', :'aggregator_dpg_api_key', false);
 SELECT set_config('signals.signals_search_api_key', :'signals_search_api_key', false);
 SELECT set_config('signals.raya_voice_bot_api_key', :'raya_voice_bot_api_key', false);
-SELECT set_config('signals.exchange_adapter_api_key', :'exchange_adapter_api_key', false);
 
 DO $$
 DECLARE
@@ -87,7 +81,7 @@ BEGIN
       ('aggregator-dpg',        'signals.aggregator_dpg_api_key',   NULL::uuid,                             false),
       ('signals-search-client', 'signals.signals_search_api_key',   NULL::uuid,                             false),
       ('raya-voice-bot',        'signals.raya_voice_bot_api_key',   NULL::uuid,                             false),
-      ('exchange-adapter',      'signals.exchange_adapter_api_key', 'e0000000-0000-7000-8000-000000000001'::uuid, true)
+      ('exchange-adapter',      NULL::text,                         NULL::uuid,                             false)
     ) AS t(org_slug, guc, fixed_user_id, optional)
   LOOP
     -- Reset per iteration: SELECT ... INTO assigns NULL when no row matches,
@@ -97,6 +91,8 @@ BEGIN
     _existing_key := NULL;
     _key_enabled  := NULL;
 
+    -- A row with no key GUC is a token-only service: org and member, no key.
+    IF _svc.guc IS NOT NULL THEN
     _raw_key := current_setting(_svc.guc, true);
     IF (_raw_key IS NULL OR _raw_key = '') AND _svc.optional THEN
       -- An emptied key revokes the one issued before.
@@ -117,6 +113,7 @@ BEGIN
       rtrim(encode(digest(_raw_key, 'sha256'), 'base64'), '='),
       '+/', '-_'
     );
+    END IF;
 
     -- 1. organization (match by slug)
     SELECT id INTO _org_id FROM "organization" WHERE slug = _svc.org_slug;
@@ -160,6 +157,10 @@ BEGIN
       ON CONFLICT DO NOTHING;
       INSERT INTO "member" (id, user_id, organization_id, role, created_at)
       VALUES ('mem_' || gen_random_uuid(), _user_id, _org_id, 'service', now());
+    END IF;
+
+    IF _svc.guc IS NULL THEN
+      CONTINUE;
     END IF;
 
     -- 3. apikey (one per service account). Rotation = hash differs → UPDATE in place.

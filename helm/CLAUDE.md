@@ -354,9 +354,9 @@ The signals migrate-job does **not** vendor a `schema.sql` in this repo. A `migr
 | `aggregator-dpg` | `AGGREGATOR_DPG_API_KEY` | aggregator → signals api |
 | `signals-search-client` | `SIGNALS_SEARCH_API_KEY` | signals api → signals-search `/v1/relevance` |
 | `raya-voice-bot` | `RAYA_VOICE_BOT_API_KEY` | raya voice bot → signals api |
-| `exchange-adapter` | `EXCHANGE_ADAPTER_API_KEY` | exchange adapter → search (fixed account id `e0000000-0000-7000-8000-000000000001`; `global.secrets.apiKeys.exchangeAdapter`) |
+| `exchange-adapter` | none: Keycloak client `exchange-adapter` | exchange adapter → signals api and search (org and service member only) |
 
-**`exchange-adapter` is the one optional row.** It has no `:?missing` guard, and the SQL skips it while the key is empty, so a `secrets.yaml` without the key deploys signals unchanged. A new account gets the fixed uuid `e0000000-0000-7000-8000-000000000001`, because search needs it as `EXCHANGE_ADAPTER_USER_ID` before it starts; signals-dpg's caller guard looks it up by the org slug `exchange-adapter`.
+**`exchange-adapter` has no key**: its row has no key setting, so the SQL provisions only its org and service member, which signals-dpg maps the client's token to by slug.
 
 Adding another means touching **four** places or it fails in a confusing way:
 1. `charts/api/values.yaml` + umbrella `values.yaml` — declare the key under `secrets.data` (the api `secret.yaml` ranges over the whole map, so it's picked up automatically). To feed it from `secrets.yaml`, also map it in the api `dpg-api.secretData` helper to a `global.secrets.apiKeys.<name>` entry, and add that entry to `deploy/template/secrets.yaml` and the list in `deploy/generate_secrets.sh`.
@@ -554,7 +554,8 @@ Three releases deployed by `deploy_services.sh deploy_exchange_layer` after sear
 - **The adapter is one replica, Recreate, by design** (its sync job schedules in-process); the chart refuses another count.
 - **Everything reads OpenBao over TLS** with the CA copied into `exchange/openbao-ca` on every deploy. The toolbox's `SSL_CERT_FILE` is system roots *plus* that CA: Python trusts only that file once it is set, and peers use public certificates.
 - **External Secrets runs without its admission webhook and cert-controller** (`webhook.create`, `certController.create` and `crds.conversion.enabled` all false): the cert-controller needs cluster-wide write on Secrets and webhook configurations, and everything here is written as `v1beta1`, so no conversion is needed. Turning the webhook back on needs conversion back on too. **The controller is scoped to the `exchange` namespace** (`scopedNamespace`, `scopedRBAC`, cluster-store reconcilers off): its Secret and token rights are a Role there, not a ClusterRole, so the store is a `SecretStore` in `exchange` (helm/openbao values) and OpenBao's `external-secrets` role is bound to the `external-secrets` ServiceAccount in `exchange`. **OpenBao runs with a read-only root file system**; its start command copies the config into `/tmp`, so the `tmp` emptyDir must stay. The StatefulSet is `OnDelete`: an existing pod picks this up only when deleted.
-- **Only four paths are public**, on the exchange host: `/.well-known/`, `/schemas/`, `/mappings/`, `/discover` (308, because `/discover` is a POST). Don't expose the adapter's caller or `/crawl/`.
+- **Only the contract paths are public**, on the exchange host: `/.well-known/`, `/schemas/`, `/mappings/`, and the signed message paths (`/discover`, `/confirm`, `/on_status`, `/update`, `/cancel`, `/exchange/v1/handshake/{request,accepted,withdrawn}`; 308, because they are POSTs). The signals API hosts' three action paths go to the adapter (`templates/actions-ingress.yaml`). Don't expose the adapter's caller, `/crawl/` or the Operator APIs.
+- **The adapter runs in the exchange pod with the front door** (`exchange-adapter.deployment.enabled: false`; the adapter Service selects that pod through `podSelector`): they share the ReadWriteOnce volume the adapter publishes into. The pod runs as uid 65532 (nginx as 101), so the adapter can rewrite what `exchange-init` wrote.
 
 ## Pod securityContexts + NetworkPolicies (#1.12)
 

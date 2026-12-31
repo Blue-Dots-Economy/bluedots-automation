@@ -140,7 +140,7 @@ Everything under `global.secrets`, plus Grafana's admin password and the `ghcr_*
 
 `global.secrets.voiceClients` lists the voice bots, one Keycloak client each; see [Voice bots](../helm/keycloak/README.md#voice-bots).
 
-`global.secrets.postgres.registryPassword` and `global.secrets.apiKeys.exchangeAdapter` serve the exchange layer. They are generated on every instance; an instance whose `secrets.yaml` predates them needs both added as `""` before `generate_secrets.sh` runs.
+`global.secrets.postgres.registryPassword` and `global.secrets.keycloak.exchangeAdapterClientSecret` serve the exchange layer. They are generated on every instance; an instance whose `secrets.yaml` predates them needs both added as `""` before `generate_secrets.sh` runs.
 
 ## Per-release settings
 

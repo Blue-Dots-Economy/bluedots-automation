@@ -578,6 +578,54 @@ ensure_acting_org_mapper aggregator-portal '{
 
 echo "[kc-init] acting-org claim mappers ready."
 
+# ---------------------------------------------------------------------------
+# exchange-adapter client (R2.6): the Exchange Adapter's token for signals and
+# signals-search. realm.json carries it, but realm.json is read only on the
+# first import, so an existing realm gets it here; its secret follows
+# EXCHANGE_ADAPTER_CLIENT_SECRET on every run.
+# ---------------------------------------------------------------------------
+if [ -n "${EXCHANGE_ADAPTER_CLIENT_SECRET:-}" ]; then
+  EA_UUID=$(curl -fsS "${KC_URL}/admin/realms/${REALM}/clients?clientId=exchange-adapter" \
+    -H "Authorization: Bearer ${TOKEN}" | jq -r '.[0].id // empty')
+  if [ -z "$EA_UUID" ]; then
+    EA_BODY=$(jq -n --arg s "$EXCHANGE_ADAPTER_CLIENT_SECRET" '{
+      clientId: "exchange-adapter",
+      name: "Exchange Adapter (service auth into signals)",
+      enabled: true, publicClient: false, clientAuthenticatorType: "client-secret", secret: $s,
+      directAccessGrantsEnabled: false, standardFlowEnabled: false, implicitFlowEnabled: false,
+      serviceAccountsEnabled: true, attributes: {"use.refresh.tokens": "false"},
+      protocolMappers: [{
+        name: "signals-api-audience", protocol: "openid-connect",
+        protocolMapper: "oidc-audience-mapper", consentRequired: false,
+        config: {"included.client.audience": "signals-api", "id.token.claim": "false", "access.token.claim": "true"}
+      }]
+    }')
+    http=$(curl -s -o /tmp/kc-exchange-adapter.json -w "%{http_code}" -X POST \
+      "${KC_URL}/admin/realms/${REALM}/clients" \
+      -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data "${EA_BODY}")
+    if [ "$http" = "201" ]; then
+      echo "[kc-init] exchange-adapter client created"
+    else
+      echo "[kc-init] exchange-adapter client create FAILED: HTTP ${http}"
+      cat /tmp/kc-exchange-adapter.json || true
+    fi
+  else
+    EA_REP=$(curl -fsS "${KC_URL}/admin/realms/${REALM}/clients/${EA_UUID}" -H "Authorization: Bearer ${TOKEN}" \
+      | jq --arg s "$EXCHANGE_ADAPTER_CLIENT_SECRET" '.secret = $s')
+    http=$(curl -s -o /tmp/kc-exchange-adapter.json -w "%{http_code}" -X PUT \
+      "${KC_URL}/admin/realms/${REALM}/clients/${EA_UUID}" \
+      -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data "${EA_REP}")
+    if [ "$http" = "204" ] || [ "$http" = "200" ]; then
+      echo "[kc-init] exchange-adapter client: secret synced"
+    else
+      echo "[kc-init] exchange-adapter client update FAILED: HTTP ${http}"
+      cat /tmp/kc-exchange-adapter.json || true
+    fi
+  fi
+else
+  echo "[kc-init] EXCHANGE_ADAPTER_CLIENT_SECRET empty: exchange-adapter client left as it is"
+fi
+
 # ────────────────────────────────────────────────────────────
 # 2) SMTP server config
 # ────────────────────────────────────────────────────────────

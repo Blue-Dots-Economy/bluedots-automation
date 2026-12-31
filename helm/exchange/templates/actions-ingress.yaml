@@ -1,0 +1,55 @@
+{{- /*
+The API host's action paths (R2.2, R2.5): perform, perform/bulk and
+update-status go to the adapter, which passes a local action to signals-api with
+its token and confirms an action on another exchange's copy with that exchange.
+Exact paths on the signals API hosts, so Kong matches them before signals' /api
+route; everything else on those hosts is unchanged. No tls block: Kong matches
+the certificate the signals ui ingress issues for these hosts by SNI. Same
+force-SSL, HSTS and rate-limit tier as the signals /api route.
+*/ -}}
+{{- $act := index .Values "exchange-actions" | default dict -}}
+{{- $ing := $act.ingress | default dict -}}
+{{- if and (index .Values "exchange-frontdoor" "enabled") $ing.enabled }}
+{{- $hosts := .Values.global.publicHosts | default (list (required "exchange-actions: global.publicHosts (or global.publicHost) is required" .Values.global.publicHost)) -}}
+{{- $isKong := eq $ing.className "kong" -}}
+{{- if and $isKong $ing.forceSSLRedirect }}
+{{- if not (has ($ing.httpsRedirectStatusCode | int) (list 426 301 302 307 308)) }}
+{{- fail (printf "exchange-actions.ingress.httpsRedirectStatusCode must be one of 426/301/302/307/308, got %v" $ing.httpsRedirectStatusCode) }}
+{{- end }}
+{{- end }}
+{{- $plugins := list -}}
+{{- if $ing.plugin }}{{ $plugins = append $plugins $ing.plugin }}{{ end -}}
+{{- if and $isKong (index .Values "exchange-frontdoor" "ingress" "enabled") (index .Values "exchange-frontdoor" "ingress" "hsts" "enabled") }}{{ $plugins = append $plugins (printf "%s-hsts" (include "frontdoor.fullname" .)) }}{{ end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-actions
+  labels:
+    {{- include "frontdoor.labels" . | nindent 4 }}
+  annotations:
+    konghq.com/strip-path: "false"
+    {{- if $plugins }}
+    konghq.com/plugins: {{ join "," $plugins | quote }}
+    {{- end }}
+    {{- if and $isKong $ing.forceSSLRedirect }}
+    konghq.com/protocols: "https"
+    konghq.com/https-redirect-status-code: {{ $ing.httpsRedirectStatusCode | int | quote }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $ing.className }}
+  rules:
+    {{- range $hosts }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          {{- range list "/api/v1/action/perform" "/api/v1/action/perform/bulk" "/api/v1/action/update-status" }}
+          - path: {{ . }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ printf "%s-adapter" $.Release.Name }}
+                port:
+                  number: {{ index $.Values "exchange-adapter" "port" }}
+          {{- end }}
+    {{- end }}
+{{- end }}

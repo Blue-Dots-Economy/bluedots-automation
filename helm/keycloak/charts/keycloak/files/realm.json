@@ -917,6 +917,35 @@
       "webOrigins": null
     },
     {
+      "clientId": "exchange-adapter",
+      "name": "Exchange Adapter (service auth into signals)",
+      "description": "Client-credentials client of the Blue Dots Exchange Adapter. Every Adapter call to signals-dpg and signals-search carries its token; signals-dpg maps it to the exchange-adapter service org.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "__EXCHANGE_ADAPTER_CLIENT_SECRET__",
+      "directAccessGrantsEnabled": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "attributes": {
+        "use.refresh.tokens": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "signals-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "signals-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "campaign-manager",
       "name": "Campaign Manager",
       "description": "Confidential client for the external campaign manager. Browser login (OTP) and direct access grants give a coordinator a token for the org-scoped campaign routes.",

@@ -131,6 +131,11 @@ spec:
                 secretKeyRef:
                   name: {{ include "keycloak.secretName" . }}
                   key: SIGNALS_SEARCH_CLIENT_SECRET
+            - name: EXCHANGE_ADAPTER_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "keycloak.secretName" . }}
+                  key: EXCHANGE_ADAPTER_CLIENT_SECRET
             - name: AGGREGATOR_NOTIFY_SECRET
               valueFrom:
                 secretKeyRef:

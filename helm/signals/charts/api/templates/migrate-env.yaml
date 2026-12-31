@@ -49,7 +49,7 @@ data:
   list if the Job ever needs another secret.
 */}}
 {{- $data := dict }}{{- $_ := include "dpg-api.secretData" (list . $data) }}
-{{- $needed := list "POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_DB" "SIGNALS_PII_KEY" "AGGREGATOR_DPG_API_KEY" "SIGNALS_SEARCH_API_KEY" "RAYA_VOICE_BOT_API_KEY" "EXCHANGE_ADAPTER_API_KEY" }}
+{{- $needed := list "POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_DB" "SIGNALS_PII_KEY" "AGGREGATOR_DPG_API_KEY" "SIGNALS_SEARCH_API_KEY" "RAYA_VOICE_BOT_API_KEY" }}
 apiVersion: v1
 kind: Secret
 metadata:

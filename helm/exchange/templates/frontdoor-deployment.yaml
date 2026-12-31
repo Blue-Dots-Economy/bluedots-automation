@@ -1,11 +1,15 @@
 {{- /*
-The front door (R1.7 W8, Q47): one pod, two containers sharing a volume.
-nginx serves what `handshake.py publish` writes and forwards /discover to the
-adapter; the toolbox runs handshake.py for operators:
-
-  kubectl -n exchange exec deploy/exchange-frontdoor -c toolbox -- \
-    python3 handshake.py <register|publish|verify|admit|list|suspend|remove|refresh> ...
-
+The exchange pod (R1.7 W8, Q47; R2.6 D10): the adapter and the front door
+share one ReadWriteOnce volume, so they run in one pod.
+  - init `exchange-init` (first start, R2.6): registers this exchange and
+    publishes it once; later starts change nothing.
+  - adapter: receiver, action entry, Operator APIs, handshake; writes the
+    published documents and the console's mappings into the volume.
+  - nginx: serves what is in the volume and forwards the message paths to the
+    adapter on localhost.
+  - toolbox: handshake.py for recovery:
+      kubectl -n exchange exec deploy/exchange-frontdoor -c toolbox -- \
+        python3 handshake.py <command> ...
 The volume is ReadWriteOnce, so the pod is replaced (Recreate), never doubled.
 */ -}}
 {{- $fd := index .Values "exchange-frontdoor" -}}
@@ -13,13 +17,22 @@ The volume is ReadWriteOnce, so the pod is replaced (Recreate), never doubled.
 {{- $ex := .Values.global.exchange | default dict -}}
 {{- if $fd.enabled }}
 {{- /* required lets an empty map through, so these check for empty. */}}
+{{- if ne (int $adapter.replicaCount) 1 }}
+{{- fail "exchange-adapter.replicaCount must be 1 -- the sync job schedules in-process, so a second replica syncs every exchange twice" }}
+{{- end }}
+{{- if not $adapter.resources }}
+{{- fail "exchange-adapter.resources is required (global-resources.yaml)" }}
+{{- end }}
 {{- if not $fd.nginx.resources }}
 {{- fail "exchange-frontdoor.nginx.resources is required (global-resources.yaml)" }}
 {{- end }}
-{{- if and (eq (toString $fd.toolbox.enabled) "true") (not $fd.toolbox.resources) }}
+{{- if not $fd.toolbox.resources }}
 {{- fail "exchange-frontdoor.toolbox.resources is required (global-resources.yaml)" }}
 {{- end }}
 {{- $id := include "frontdoor.exchangeId" . -}}
+{{- $secretName := tpl $adapter.secrets.name . -}}
+{{- $kc := include "adapter.keycloak" . | fromYaml -}}
+{{- $toolboxImage := printf "%s/%s:%s" (required "exchange-frontdoor.toolbox.image.registry is required (global-images.yaml)" $fd.toolbox.image.registry) (required "exchange-frontdoor.toolbox.image.repository is required (global-images.yaml)" $fd.toolbox.image.repository) (required "exchange-frontdoor.toolbox.image.tag is required (global-images.yaml)" $fd.toolbox.image.tag) -}}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -56,25 +69,26 @@ spec:
       labels:
         {{- include "frontdoor.selectorLabels" . | nindent 8 }}
       annotations:
-        checksum/config: {{ printf "%s%s" (include "frontdoor.nginxConf" .) (toJson ($fd.mappings | default dict)) | sha256sum }}
+        checksum/config: {{ printf "%s%s%s" (include "frontdoor.nginxConf" .) (toJson ($fd.mappings | default dict)) (toJson $adapter) | sha256sum }}
         checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
     spec:
       automountServiceAccountToken: false
-      {{- include "exchange.imagePullSecrets" (list $fd.nginx.imagePullSecret (ternary $fd.toolbox.imagePullSecret dict (eq (toString $fd.toolbox.enabled) "true"))) | nindent 6 }}
+      {{- include "exchange.imagePullSecrets" (list $fd.nginx.imagePullSecret $fd.toolbox.imagePullSecret ($adapter.image.imagePullSecret | default dict)) | nindent 6 }}
+      # The adapter's user owns the volume; init and toolbox write as it too, so
+      # the adapter can rewrite what they published. nginx only reads.
       securityContext:
         runAsNonRoot: true
-        runAsUser: 101
-        runAsGroup: 101
-        fsGroup: 101
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
-      {{- if $fd.toolbox.enabled }}
       initContainers:
         # Python trusts only SSL_CERT_FILE when it is set, so the toolbox gets
         # the system roots (other exchanges' public certificates) plus
         # OpenBao's CA in one bundle.
         - name: ca-bundle
-          image: {{ printf "%s/%s:%s" $fd.toolbox.image.registry $fd.toolbox.image.repository (required "exchange-frontdoor.toolbox.image.tag is required (global-images.yaml), or set exchange-frontdoor.toolbox.enabled=false" $fd.toolbox.image.tag) }}
+          image: {{ $toolboxImage }}
           imagePullPolicy: {{ $fd.toolbox.image.pullPolicy | default "IfNotPresent" }}
           command: ["sh", "-c", "cat /etc/ssl/certs/ca-certificates.crt /etc/openbao-ca/ca.crt > /bundle/ca.crt"]
           securityContext:
@@ -89,12 +103,98 @@ spec:
               readOnly: true
             - name: ca-bundle
               mountPath: /bundle
-      {{- end }}
+        # First start (R2.6): registers this exchange and publishes it once. A
+        # restart finds the published descriptor and changes nothing; documents
+        # with another key are published again. Retried by the kubelet while the
+        # registry starts.
+        - name: exchange-init
+          image: {{ $toolboxImage }}
+          imagePullPolicy: {{ $fd.toolbox.image.pullPolicy | default "IfNotPresent" }}
+          args: ["init"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            {{- include "exchange.toolboxEnv" (dict "root" . "id" $id "kc" $kc "secretName" $secretName) | nindent 12 }}
+            - name: EXCHANGE_PROJECTION_TTL
+              value: {{ $fd.toolbox.projectionTtl | default 7200 | toString | quote }}
+          resources:
+            {{- toYaml $fd.toolbox.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /srv/data
+            - name: ca-bundle
+              mountPath: /bundle
+              readOnly: true
       containers:
+        - name: adapter
+          image: {{ printf "%s/%s:%s" $adapter.image.registry $adapter.image.repository (required "exchange-adapter.image.tag is required (global-images.yaml)" $adapter.image.tag) }}
+          imagePullPolicy: {{ $adapter.image.pullPolicy | default "IfNotPresent" }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: adapter
+              containerPort: {{ $adapter.port }}
+              protocol: TCP
+          env:
+            - name: CONFIG_FILE
+              value: /app/config/exchange.yaml
+            # Read by the Vault client the key manager builds (DefaultConfig).
+            - name: VAULT_CACERT
+              value: /etc/openbao-ca/ca.crt
+            - name: VAULT_ROLE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $adapter.vault.credentialsSecret }}
+                  key: VAULT_ROLE_ID
+            - name: VAULT_SECRET_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $adapter.vault.credentialsSecret }}
+                  key: VAULT_SECRET_ID
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ $adapter.secrets.redisPasswordKey }}
+            # The adapter's token for signals and signals-search (client exchange-adapter).
+            - name: EXCHANGE_ADAPTER_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ $adapter.secrets.clientSecretKey }}
+          startupProbe:
+            httpGet: { path: /health, port: adapter }
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet: { path: /health, port: adapter }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: { path: /health, port: adapter }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $adapter.resources | nindent 12 }}
+          volumeMounts:
+            - name: adapter-config
+              mountPath: /app/config
+              readOnly: true
+            - name: openbao-ca
+              mountPath: /etc/openbao-ca
+              readOnly: true
+            - name: data
+              mountPath: /srv/data
         - name: nginx
           image: {{ printf "%s/%s:%s" (required "exchange-frontdoor.nginx.image.registry is required (global-images.yaml)" $fd.nginx.image.registry) (required "exchange-frontdoor.nginx.image.repository is required (global-images.yaml)" $fd.nginx.image.repository) (required "exchange-frontdoor.nginx.image.tag is required (global-images.yaml)" $fd.nginx.image.tag) }}
           imagePullPolicy: {{ $fd.nginx.image.pullPolicy | default "IfNotPresent" }}
           securityContext:
+            runAsUser: 101
+            runAsGroup: 101
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
@@ -127,9 +227,8 @@ spec:
             - name: mappings
               mountPath: /srv/mappings
               readOnly: true
-        {{- if $fd.toolbox.enabled }}
         - name: toolbox
-          image: {{ printf "%s/%s:%s" (required "exchange-frontdoor.toolbox.image.registry is required (global-images.yaml)" $fd.toolbox.image.registry) (required "exchange-frontdoor.toolbox.image.repository is required (global-images.yaml)" $fd.toolbox.image.repository) (required "exchange-frontdoor.toolbox.image.tag is required (global-images.yaml), or set exchange-frontdoor.toolbox.enabled=false" $fd.toolbox.image.tag) }}
+          image: {{ $toolboxImage }}
           imagePullPolicy: {{ $fd.toolbox.image.pullPolicy | default "IfNotPresent" }}
           # The image's entrypoint is handshake.py; operators run it with exec.
           command: ["sleep", "infinity"]
@@ -138,55 +237,7 @@ spec:
             capabilities:
               drop: ["ALL"]
           env:
-            - name: HOME
-              value: /tmp
-            - name: EXCHANGE_ID
-              value: {{ $id | quote }}
-            # The id whose keyset and registry handshake.py uses: the exchange
-            # id, as in deploy/exchange/docker-compose.yml.
-            - name: HANDSHAKE_NETWORK_ID
-              value: {{ $id | quote }}
-            - name: EXCHANGE_NAME
-              value: {{ $ex.exchangeName | default $id | quote }}
-            - name: EXCHANGE_BASE_URL
-              value: {{ printf "https://%s" $id | quote }}
-            - name: HANDSHAKE_DESCRIPTOR_PATH
-              value: /.well-known/exchange
-            - name: HANDSHAKE_OPERATING_PROFILE
-              value: {{ $fd.toolbox.operatingProfile | quote }}
-            - name: REGISTRY_URL
-              value: {{ printf "http://%s-registry:8081" .Release.Name | quote }}
-            - name: VAULT_ADDR
-              value: {{ $adapter.vault.addr | quote }}
-            - name: VAULT_PATH
-              value: {{ $adapter.vault.path | quote }}
-            # The keygen AppRole, as locally: publish reads the keyset.
-            - name: VAULT_ROLE_ID
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $fd.toolbox.credentialsSecret }}
-                  key: VAULT_ROLE_ID
-            - name: VAULT_SECRET_ID
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $fd.toolbox.credentialsSecret }}
-                  key: VAULT_SECRET_ID
-            - name: SSL_CERT_FILE
-              value: /bundle/ca.crt
-            - name: WELL_KNOWN_OUT
-              value: /srv/data/pub
-            - name: HANDSHAKE_LOG
-              value: /srv/data/log/handshake.log
-            - name: SIGNALS_API_URL
-              value: {{ $ex.signalsApiUrl | quote }}
-            # Purge target on suspend and remove, with the adapter's key.
-            - name: SIGNALS_SEARCH_URL
-              value: {{ $ex.signalsSearchUrl | quote }}
-            - name: SIGNALS_SEARCH_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ tpl $adapter.secrets.name . }}
-                  key: {{ $adapter.secrets.signalsSearchApiKeyKey }}
+            {{- include "exchange.toolboxEnv" (dict "root" . "id" $id "kc" $kc "secretName" $secretName) | nindent 12 }}
           resources:
             {{- toYaml $fd.toolbox.resources | nindent 12 }}
           volumeMounts:
@@ -195,7 +246,6 @@ spec:
             - name: ca-bundle
               mountPath: /bundle
               readOnly: true
-        {{- end }}
       volumes:
         - name: nginx-conf
           configMap:
@@ -215,13 +265,19 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "frontdoor.fullname" . }}-data
-        {{- if $fd.toolbox.enabled }}
+        - name: adapter-config
+          configMap:
+            name: {{ printf "%s-adapter-config" .Release.Name }}
+            items:
+              - key: exchange.yaml
+                path: exchange.yaml
+              - key: caller.yaml
+                path: routing/caller.yaml
         - name: openbao-ca
           configMap:
             name: {{ $adapter.vault.caConfigMap }}
         - name: ca-bundle
           emptyDir: {}
-        {{- end }}
 ---
 apiVersion: v1
 kind: Service

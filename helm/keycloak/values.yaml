@@ -96,6 +96,7 @@ secrets:
   voiceDpgSignalsSecret: ''    # `voice-dpg` client
   campaignManagerSecret: ''    # `campaign-manager` client (aggregator campaign APIs)
   signalsSearchClientSecret: ''  # `signals-search-client` client == search KEYCLOAK_CLIENT_SECRET
+  exchangeAdapterClientSecret: ''  # `exchange-adapter` client == the exchange adapter's EXCHANGE_ADAPTER_CLIENT_SECRET
   aggregatorNotifySecret: ''     # `aggregator-notify` client == aggregator NOTIFY_CLIENT_SECRET
   # SMTP creds (optional under SES/IAM)
   smtpUser: ''

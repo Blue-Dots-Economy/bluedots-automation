@@ -97,7 +97,7 @@ fi
 SECRET_SETS=()
 for k in kcBootstrapAdminPassword keycloakPostgresPassword keycloakAdminClientSecret oidcClientSecret \
   signalsApiSecret signalstackClientSecret voiceDpgSignalsSecret campaignManagerSecret signalsSearchClientSecret \
-  aggregatorNotifySecret; do
+  exchangeAdapterClientSecret aggregatorNotifySecret; do
   SECRET_SETS+=(--set "secrets.$k=rt-$k")
 done
 own() {
