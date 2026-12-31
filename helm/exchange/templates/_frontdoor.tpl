@@ -41,11 +41,6 @@ server {
         default_type application/json;
         add_header Cache-Control "no-cache";
     }
-    location = /.well-known/schema-packs.json {
-        alias /srv/data/pub/.well-known/schema-packs.json;
-        default_type application/json;
-        add_header Cache-Control "no-cache";
-    }
 
     # Item schemas, written with the published documents.
     location /schemas/ {
