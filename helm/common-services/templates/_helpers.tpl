@@ -49,12 +49,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
 {{/*
-Image pull secrets for this chart's own pod-producing templates (the vendored
-subcharts each have their own equivalent). List-of-strings format — see the
-`global:` comment in values.yaml.
+Pull secrets for this chart's own pod templates, from the top-level
+`imagePullSecrets` (names). Vendored subcharts take theirs from their own keys.
 */}}
 {{- define "platform.imagePullSecrets" -}}
-{{- with (.Values.global).imagePullSecrets }}
+{{- with .Values.imagePullSecrets }}
 imagePullSecrets:
 {{- range . }}
   - name: {{ . }}

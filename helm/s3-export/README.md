@@ -63,7 +63,7 @@ The CronJob name uses the instance id with `_` turned into `-`.
 | Key | Where to set it | What it is |
 |---|---|---|
 | `global.s3.bucket`, `.region` | `cloud-values.yaml` | The app bucket. Written by the infra step. The render fails if the bucket is empty. |
-| `global.cloud.iam.appRoleArn` | `cloud-values.yaml` | IAM role the service account assumes. The render fails if the key is present and empty. This is the only way the job reaches S3; it has no access-key option, so it does not work off AWS. |
+| `global.cloud.iam.appRoleArn` | `cloud-values.yaml` | IAM role the service account assumes (AWS). The render fails if the key is present and empty; leave the key out off AWS and use the access keys below. |
 | `global.database.host`, `.port` | `cloud-values.yaml` | Postgres host. Used to build the two database URLs. |
 | `global.publicHost` | `global-values.yaml` | Base of the registration link URLs when `s3-export.export.publicLinkBaseUrl` is empty. |
 | `global.secrets.postgres.campaignManagerSignalsRoPassword` | `secrets.yaml` | Password of the Signals read-only login. |
@@ -79,6 +79,9 @@ The CronJob name uses the instance id with `_` turned into `-`.
 | `s3-export.instances[].schedule` | `global-values.yaml` | Cron expression, in `cronJob.timeZone`. Set `suspend: true` on an instance to pause it. | `0 0,12 * * *` (template) |
 | `s3-export.image.tag` | `global-images.yaml` | Exporter image tag. Required. | `""` (template: `sha-5888d4c`) |
 | `s3-export.imagePullSecret.private` | `global-images.yaml` | `true` if the image is private. | `false` (template: `true`) |
+| `s3-export.s3.endpointUrl`, `.forcePathStyle` | `s3-export-overrides.yaml` | S3-compatible endpoint (for example MinIO) and path-style addressing. Empty uses AWS S3. | `""`, `false` |
+| `s3-export.s3.credentials.accessKeyId`, `.secretAccessKey` | `secrets.yaml` | Static access keys for a cluster with no IAM role (MinIO). Leave empty on AWS; when set they replace the role. | `""` |
+| `s3-export.s3.existingCredentialsSecret` | `s3-export-overrides.yaml` | Name of a Secret you created with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Wins over the keys above. | `""` |
 | `s3-export.s3.prefix` | `s3-export-overrides.yaml` | Folder under the bucket. Must match `global.campaignDumpPrefix`. | `""` |
 | `s3-export.export.publicLinkBaseUrl` | `s3-export-overrides.yaml` | Base of `registration_url`. Empty uses `https://<global.publicHost>`. The run stops if neither is set. | `""` |
 | `s3-export.cronJob.timeZone` | `s3-export-overrides.yaml` | Time zone of the schedule. | `Asia/Kolkata` |

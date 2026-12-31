@@ -339,11 +339,9 @@ cert-manager:
 # global-secrets.yaml. Left blank in-repo so nothing sensitive is
 # committed; templates/secrets.yaml skips rendering when blank.
 # =============================================================================
-# Values shared with every subchart. Empty by default (no-op for every existing
-# instance); set when minio.enabled on a private registry — minio/redis read
-# this as a list of STRINGS, not the per-image map form other charts use.
-global:
-  imagePullSecrets: []
+# Pull secrets for this chart's own Jobs/Deployments (names). Empty = no change.
+# Subcharts take theirs separately: minio.imagePullSecrets, redis.image.pullSecrets.
+imagePullSecrets: []
 
 credentials:
   # admin (`postgres` superuser) password
@@ -679,6 +677,12 @@ minio:
   enabled: false
   mode: standalone
   replicas: 1
+  imagePullSecrets: []  # [{name: <secret>}] for a private registry
+  # ReadWriteOnce volume: never surge a second pod onto another node.
+  deploymentUpdate:
+    type: RollingUpdate
+    maxSurge: 0
+    maxUnavailable: 1
   existingSecret: data-minio
   rootUser: ""
   rootPassword: ""

@@ -8,10 +8,8 @@ rdsRelay:
 # ── MinIO (common-services) ──────────────────────────────────────────────────
 # Turn on only when this environment has no managed object store (no AWS S3).
 # Root password comes from secrets.yaml (credentials.minioRootPassword), not from here.
-# On a private registry also uncomment global.imagePullSecrets below, or MinIO/Redis pull anonymously.
-# global:
-#   imagePullSecrets:
-#     - ghcr-pull
+# Private registry: set pull secrets per component, not via global —
+# minio.imagePullSecrets [{name: ghcr-pull}], redis.image.pullSecrets and imagePullSecrets [ghcr-pull].
 minio:
   enabled: false
   # Must equal global.s3.bucket in cloud-values.yaml.
