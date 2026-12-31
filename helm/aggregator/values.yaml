@@ -139,7 +139,14 @@ global:
   s3:
     region: ap-south-1
     bucket: aggregator-bulk-uploads
+    # AWS S3 uses virtual-host addressing (bucket.s3.amazonaws.com); MinIO and
+    # Ceph RGW need path-style (endpoint/bucket) — set true for those.
     forcePathStyle: false
+    # Endpoint overrides for S3-compatible stores (MinIO, Ceph RGW); leave both
+    # empty on AWS. publicEndpoint is for pre-signing only (must be
+    # browser-reachable); unset falls back to endpoint.
+    endpoint: ""
+    publicEndpoint: ""
 
   # If set, subcharts reference this Secret name instead of the umbrella's
   # templated `{release}-secrets`. The named Secret MUST exist before

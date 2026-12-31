@@ -20,7 +20,16 @@ s3:
   region: ""
   endpointUrl: ""
   forcePathStyle: false
+  # Static credentials ONLY for non-IRSA setups (MinIO/dev): name of a
+  # PRE-CREATED Secret with AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY keys.
+  # Takes precedence over `credentials` below.
   existingCredentialsSecret: ""
+  # Static credentials rendered BY THIS CHART into a <fullname>-s3 Secret, for
+  # a cluster with no IRSA. Leave EMPTY on AWS — set, these override the IRSA
+  # role on the ServiceAccount, which is what makes IRSA work when unset.
+  credentials:
+    accessKeyId: ""
+    secretAccessKey: ""
 
 export:
   scope: aggregator_onboarded

@@ -375,6 +375,38 @@ jobs:
             --show-only templates/postgres-bootstrap-job.yaml >/dev/null
           echo "OK"
 
+      # Pull secrets are set per component, never via global (cert-manager and
+      # minio/redis read global.imagePullSecrets in incompatible shapes).
+      - name: common-services renders valid pull secrets with MinIO and private registry on
+        run: |
+          set -euo pipefail
+          helm template common-services helm/common-services -f deploy/template/global-resources.yaml \
+            --set credentials.postgresAdminPassword=ci --set credentials.notificationPassword=ci \
+            --set credentials.minioRootPassword=ci --set credentials.minioAppSecretKey=ci \
+            --set postgresBootstrap.enabled=true --set postgres.host=ci-smoke.invalid \
+            --set minio.enabled=true --set 'imagePullSecrets[0]=ghcr-pull' \
+            --set 'minio.imagePullSecrets[0].name=ghcr-pull' --set 'redis.image.pullSecrets[0]=ghcr-pull' \
+            | python3 -c '
+          import sys, yaml
+          bad = n = 0
+          def walk(o, where):
+              global bad, n
+              if isinstance(o, dict):
+                  for k, v in o.items():
+                      if k == "imagePullSecrets":
+                          n += 1
+                          if not (isinstance(v, list) and all(isinstance(x, dict) and x.get("name") for x in v)):
+                              bad += 1; print("::error::invalid imagePullSecrets in", where, v)
+                      walk(v, where)
+              elif isinstance(o, list):
+                  for x in o: walk(x, where)
+          for d in yaml.safe_load_all(sys.stdin):
+              if d and d.get("kind") != "CustomResourceDefinition":
+                  walk(d, d["kind"] + "/" + d["metadata"]["name"])
+          assert n >= 4, "expected pull secrets on minio, redis and the bootstrap Job, got %d" % n
+          sys.exit(1 if bad else 0)'
+          echo "OK"
+
       # Every Docker Hardened Image the charts deploy is served from OUR GHCR
       # mirror, not from dhi.io (see the header of helm/*/values.yaml for why).
       # The mirror only contains what .github/dhi-mirror-images.txt lists, so a

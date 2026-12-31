@@ -47,3 +47,16 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
 {{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}
+
+{{/*
+Pull secrets for this chart's own pod templates, from the top-level
+`imagePullSecrets` (names). Vendored subcharts take theirs from their own keys.
+*/}}
+{{- define "platform.imagePullSecrets" -}}
+{{- with .Values.imagePullSecrets }}
+imagePullSecrets:
+{{- range . }}
+  - name: {{ . }}
+{{- end }}
+{{- end }}
+{{- end -}}

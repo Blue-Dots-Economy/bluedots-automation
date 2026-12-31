@@ -73,3 +73,15 @@ imagePullSecrets:
 {{- if not (kindIs "map" $c) }}{{ fail "global.cloud must be a map of groups (global.cloud.<group>.<key>)" }}{{ end -}}
 {{- range $k, $v := $c }}{{ if not (kindIs "map" $v) }}{{ fail (printf "global.cloud.%s must be a map of keys" $k) }}{{ end }}{{ end -}}
 {{- end -}}
+
+{{/*
+Name of the Secret carrying AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY, or "" for
+no static credentials (AWS/IRSA). One place so secret.yaml and cronjob.yaml agree.
+*/}}
+{{- define "s3-export.credentialsSecretName" -}}
+{{- if .Values.s3.existingCredentialsSecret -}}
+{{- .Values.s3.existingCredentialsSecret -}}
+{{- else if and .Values.s3.credentials.accessKeyId .Values.s3.credentials.secretAccessKey -}}
+{{- printf "%s-s3" (include "s3-export.fullname" .) -}}
+{{- end -}}
+{{- end -}}
