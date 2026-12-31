@@ -196,6 +196,7 @@ runtimeConfig:
   VITE_MAP_DEFAULT_CENTER: ""
   VITE_MAP_DEFAULT_ZOOM: "5"
   VITE_PROFILE_FETCH_LIMIT: "1000"
+  # UI languages, in menu order. Supported: en, hi, mr, kn, te, or. Empty = "en,hi".
   VITE_ENABLED_LANGUAGES: "en,hi"
   VITE_MAP_MARKER_CAP: 24999
   VITE_MAP_CLUSTER_RADIUS_PX: 80

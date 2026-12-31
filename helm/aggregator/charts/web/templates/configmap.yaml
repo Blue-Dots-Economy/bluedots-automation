@@ -51,6 +51,10 @@ data:
   GEO_COUNTRY: "{{ .Values.geoCountry | default "" }}"
   # Phone country codes, e.g. "IN:+91,GB:+44" (first is default). Blank = India only.
   PHONE_COUNTRIES: "{{ .Values.phoneCountries | default "" }}"
+  # Portal languages, in menu order (en, hi, mr, kn, te, or). Omitted when empty: the app then offers en,kn,hi.
+{{- with .Values.enabledLanguages }}
+  ENABLED_LANGUAGES: "{{ . }}"
+{{- end }}
 {{- /*
   Google Maps browser key. OMITTED when unset or left at the house
   UPDATE_THIS_VALUE placeholder, rather than rendered empty/bogus: the app

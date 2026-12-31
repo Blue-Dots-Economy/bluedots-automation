@@ -1,0 +1,24 @@
+{{- /*
+  Network labels (signals-dpg#809): the served network's translated form and
+  card text, one key per language (`<lang>.json`), from files/locales/<net>/
+  written by scripts/fetch-configs.sh. Its own ConfigMap: with network.json,
+  config.json and consent.json the -schemas ConfigMap is already near the
+  1 MiB limit for the larger deployments. Projected into the same /app/schemas
+  volume as locales/<lang>.json (deployment.yaml), where the api looks for them.
+*/ -}}
+{{- if .Values.schemas.networks }}
+{{- $locales := .Files.Glob (printf "files/locales/%s/*.json" (first .Values.schemas.networks)) }}
+{{- if $locales }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dpg-api.fullname" . }}-locales
+  labels:
+    {{- include "dpg-api.labels" . | nindent 4 }}
+data:
+{{- range $path, $_ := $locales }}
+  {{ base $path }}: |
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
