@@ -33,10 +33,10 @@ The OpenTofu state lives in its own storage account, in `<name>-<environment>-tf
 ```bash
 cd bluedots-automation/deploy
 cp -r template my-azure-cluster
-export INSTANCE_DIR=my-azure-cluster
+export INSTANCE_DIR=$PWD/my-azure-cluster
 ```
 
-`INSTANCE_DIR` must be exported in every shell you use below. The folder is git-ignored; keep a backup of it, because it holds `secrets.yaml`.
+`INSTANCE_DIR` must be exported in every shell you use below, as a full path (step 5 runs commands from another folder). The folder is git-ignored; keep a backup of it, because it holds `secrets.yaml`.
 
 ## 2. Fill in `infra.yaml`
 
@@ -62,7 +62,7 @@ The AWS-only blocks (`aws:`, `network.subnet_config`) are ignored on Azure; the 
 ## 3. Fill in the other instance files
 
 - `monitoring-overrides.yaml`: set `_storage_class` to `managed-csi-premium`.
-- `global-values.yaml`: edit the anchors at the top, hostnames first.
+- `global-values.yaml`: edit the anchors at the top, hostnames first. Also set `_campaign_manager_redirect_uris` (for example `https://<aggregator host>/campaign-manager/callback`): `deploy_keycloak` fails while it is empty, even when Campaign Manager is off.
 - `secrets.yaml`: generate it, then type in the `UPDATE_THIS_VALUE` entries for the features you use (SMTP, SMS, maps keys):
 
 ```bash
@@ -89,16 +89,16 @@ To run one part, e.g. after changing its settings: `bash provision_infra.sh azur
 The VPN host runs Pritunl. Get its addresses from the state:
 
 ```bash
-source $INSTANCE_DIR/tf.sh
+source "$INSTANCE_DIR/tf.sh"
 (cd ../infra/azure/units/pritunl && terragrunt output public_ip)
 (cd ../infra/azure/units/bastion && terragrunt output private_ip)
 ```
 
-SSH to the VPN host as `azureuser` on its public IP, finish the Pritunl setup there (`sudo pritunl setup-key`, then open `https://<public-ip>` in a browser), create an organisation, a user per person and a server, and share each user's profile. Then remove your IP from `vpn.admin_ingress_cidrs` and run `bash provision_infra.sh azure pritunl apply`.
+SSH to the VPN host as `azureuser` on its public IP, finish the Pritunl setup there (`sudo pritunl setup-key`, then open `https://<public-ip>` in a browser), create an organisation, a user per person and a server, and share each user's profile. On the server, set the port to **1194** (Pritunl picks a random one, and the firewall opens only 1194), and add a route for the VNet range (`network.cidr`, `10.0.0.0/16` by default). Attach the organisation and start the server. Then remove your IP from `vpn.admin_ingress_cidrs` and run `bash provision_infra.sh azure pritunl apply`.
 
 ## 6. Connect to the cluster
 
-Connect the VPN first. Then either work from the bastion (`ssh azureuser@<bastion-private-ip>`; its kubeconfig is set up automatically a few minutes after it is created), or from your laptop:
+Connect the VPN first. Then either work from the bastion (`ssh azureuser@<bastion-private-ip>`; its kubeconfig is set up automatically a few minutes after it is created; clone this repo there, copy your instance folder into `deploy/` and export `INSTANCE_DIR` again before step 7), or from your laptop:
 
 ```bash
 bash provision_infra.sh azure grant_admin        # gives you cluster admin; or <object-id> for someone else, --list to see who has it
@@ -145,7 +145,7 @@ curl -sI https://<your-signals-host>/ | head -1
 |---|---|
 | Add or remove an SSH key | Edit `bastion.authorized_keys`, then `bash provision_infra.sh azure bastion apply` and `... pritunl apply`. The VMs are updated in place |
 | Upgrade Kubernetes | Raise `cluster.version` one minor version at a time, then `... aks apply`. The nodes follow the control plane |
-| Change hostnames | Edit `global-values.yaml`, run `... output-file apply`, then redeploy keycloak, signals, search and the aggregator |
+| Change hostnames | Edit `global-values.yaml`, run `... output-file apply`, plus `... storage apply` when `_aggregator_host` changed (Blob CORS), then redeploy keycloak, signals, search and the aggregator (and monitoring for `_grafana_host`) |
 | Give someone cluster access | Add them to the admin group, or `bash provision_infra.sh azure grant_admin <object-id>` |
 | Public or private cluster API | Not possible in place; Azure would rebuild the cluster, so the plan stops with an error |
 
@@ -155,7 +155,7 @@ curl -sI https://<your-signals-host>/ | head -1
 2. To delete the database too, set `database.deletion_protection: false` in `infra.yaml`. While it is on, every destroy that would delete the database is refused.
 3. Connect the VPN and run `bash provision_infra.sh azure destroy`.
 
-If backups were on and snapshots remain, the `<resource group>-backup-snapshots` resource group blocks the backup destroy; delete the snapshots first. The Key Vault name stays reserved for 90 days after deletion.
+If backups were on and snapshots remain, the `<resource group>-backup-snapshots` resource group blocks the backup destroy; delete the snapshots first. The Key Vault name stays reserved for 7 days after deletion.
 
 ## Known limitations
 
