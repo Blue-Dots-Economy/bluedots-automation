@@ -1,5 +1,7 @@
 # aggregator release settings for this instance; deploy_services.sh passes this file right after global-values.yaml.
 web:
+  # Portal languages, in menu order. Supported: en, hi, mr, kn, te, or. Empty = "en,kn,hi".
+  enabledLanguages: ""
   ingress:
     enabled: true
     className: kong
