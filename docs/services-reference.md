@@ -138,6 +138,8 @@ Replica counts, HPA, PDB and container resources for every release. It is a per-
 
 Everything under `global.secrets`, plus Grafana's admin password and the `ghcr_*` login. Run `bash generate_secrets.sh` after copying the template: it fills every empty value with a random one and never replaces a value that is already set. Entries marked `UPDATE_THIS_VALUE` (SMTP, SMS vendor, map keys, Raya, Discord webhooks) are entered by hand; leave the ones for features you do not use. After a change, redeploy the releases that read it.
 
+`global.secrets.voiceClients` lists the voice bots, one Keycloak client each; see [Voice bots](../helm/keycloak/README.md#voice-bots).
+
 `global.secrets.postgres.registryPassword` and `global.secrets.apiKeys.exchangeAdapter` serve the exchange layer. They are generated on every instance; an instance whose `secrets.yaml` predates them needs both added as `""` before `generate_secrets.sh` runs.
 
 ## Per-release settings

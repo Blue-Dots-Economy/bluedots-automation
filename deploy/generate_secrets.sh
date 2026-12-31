@@ -73,6 +73,15 @@ else
     cp "$SECRETS" "$WORK/plain.yaml"
 fi
 
+# One secret for each voice bot listed under global.secrets.voiceClients.
+GENERATED+=$(awk '
+    match($0, /^ *[A-Za-z0-9_-]+:/) {
+        ind = match($0, /[^ ]/) - 1; key = substr($0, ind + 1, index($0, ":") - ind - 1)
+        if (inside && ind <= at) inside = 0
+        if (inside) print "global.secrets.voiceClients." key " hex:32"
+        if (key == "voiceClients") { inside = 1; at = ind }
+    }' "$WORK/plain.yaml")
+
 # The exchange layer's two keys only while the exchange is on: the adapter key also creates a signals service user.
 exchange_on=false
 grep -Eq '^_exchange_enabled:[[:space:]]*&exchange_enabled[[:space:]]+true([[:space:]]|$)' "$INSTANCE_DIR/global-values.yaml" && exchange_on=true
