@@ -136,6 +136,12 @@ spec:
                 secretKeyRef:
                   name: {{ include "keycloak.secretName" . }}
                   key: AGGREGATOR_NOTIFY_SECRET
+            - name: VOICE_CLIENTS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "keycloak.secretName" . }}
+                  key: VOICE_CLIENTS
+                  optional: true
             - name: SMTP_HOST
               valueFrom:
                 configMapKeyRef:

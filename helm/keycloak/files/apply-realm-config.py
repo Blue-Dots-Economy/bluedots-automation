@@ -235,20 +235,25 @@ def main():
         if status != 200:
             die(f"cannot list clients (HTTP {status})")
         for live in live_clients:
-            if live["clientId"] not in want_sa or live.get("serviceAccountsEnabled"):
+            if live["clientId"] not in want_sa:
                 continue
-            status, body = request(
-                "PUT",
-                f"/admin/realms/{REALM}/clients/{live['id']}",
-                token=token,
-                body={**live, "serviceAccountsEnabled": True},
-            )
-            if status not in (200, 204):
-                die(
-                    f"enabling the service account on '{live['clientId']}' failed "
-                    f"(HTTP {status}): {body}"
+            client_path = f"/admin/realms/{REALM}/clients/{live['id']}"
+            if not live.get("serviceAccountsEnabled"):
+                status, body = request(
+                    "PUT", client_path, token=token, body={**live, "serviceAccountsEnabled": True}
                 )
-            log(f"  {live['clientId']}: service account enabled")
+                if status not in (200, 204):
+                    die(
+                        f"enabling the service account on '{live['clientId']}' failed "
+                        f"(HTTP {status}): {body}"
+                    )
+                log(f"  {live['clientId']}: service account enabled")
+            # partialImport sets the flag but creates no service-account user, and
+            # without one Keycloak refuses the client's own secret. Reading the
+            # user creates it when it is missing.
+            status, body = request("GET", f"{client_path}/service-account-user", token=token)
+            if status != 200:
+                die(f"no service-account user on '{live['clientId']}' (HTTP {status}): {body}")
 
     # ── 2. service-account client-role grants (any client) ──────────────────
     # Client creation makes the service-account user but grants it nothing, and
