@@ -348,7 +348,7 @@ function use_app_configs() {
           "$h"/notification-service/charts/notification-service/files/catalogue/ns-catalogue{,.aggregator}.json \
           "$h"/signals/charts/ui/files/reference/*.json "$h"/aggregator/charts/web/files/reference/*.json \
           "$h"/aggregator/files/consent/consent.json "$h"/aggregator/files/network-config/aggregator.config.yaml
-    rm -rf "$h"/signals/charts/api/files/messages "$h"/signals/charts/api/files/sms
+    rm -rf "$h"/signals/charts/api/files/messages "$h"/signals/charts/api/files/sms "$h"/signals/charts/api/files/locales
     [[ -f "$h/signals/charts/notification-service/Chart.yaml" ]] || rm -rf "$h/signals/charts/notification-service"  # leftover catalogue dir; helm reads it as a broken subchart
     cp -R "$APP_CONFIGS_DIR/signals" "$APP_CONFIGS_DIR/notification-service" "$APP_CONFIGS_DIR/aggregator" "$h/"
     mkdir -p "$h/search/charts/search/files/networks"  # search indexes the same network schemas
