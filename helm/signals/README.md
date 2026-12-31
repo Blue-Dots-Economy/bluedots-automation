@@ -74,6 +74,10 @@ kubectl -n signals get pods,svc,ingress
 | `api.config.SELF_SIGNUP_MODE` | `signals-overrides.yaml` | `gated` turns public self-signup off; `allowed` turns it on. | `gated` |
 | `api.config.LOGIN_CHANNELS` | `signals-overrides.yaml` | OTP channels: `email`, `phone` or both. | `phone,email` |
 | `api.config.DEFAULT_AGGREGATORS` | `signals-overrides.yaml` | Who owns people who sign up on their own, per domain: `<network>/<domain>=<organisation id>:<coordinator id>`, comma-separated. Both are aggregator ids (`organisations.id`, `users.id`). Name a coordinator who can sign in. Empty leaves such people with no owner; a malformed entry stops the api from starting. | `""` |
+| `api.config.VOICE_CLIENT_IDS` | `signals-overrides.yaml` | Voice bots on the older routes. The clients in `global.secrets.voiceClients` are added to it ([Voice bots](../keycloak/README.md#voice-bots)). | `""` |
+| `api.config.VOICE_NUMBERS_MAX_PER_HOUR` | `signals-overrides.yaml` | Different callers one bot may call for in an hour on the voice routes. Set it above the busiest campaign. | `2000` |
+| `api.config.VOICE_RATE_LIMIT_PER_MINUTE`, `.VOICE_NUMBERS_ALERT_PER_HOUR` | `signals-overrides.yaml` | Requests a minute for each bot, and the different callers an hour after which a warning is logged. | `120`, `500` |
+| `api.config.VOICE_FENCE_MODE` | `signals-overrides.yaml` | Limits bots on the older routes: `off`, `log` or `enforce`. | `off` |
 | `api.config.PEER_AUTH_MODE` | `signals-overrides.yaml` | `enforced` needs the same `INSTANCE_SHARED_SECRET` on peer environments. | `enforced` |
 | `api.config.SUPPORT_EMAIL`, `.CONSENT_SUPPORT_EMAIL` | `global-values.yaml`, `signals-overrides.yaml` | Contact address, and the address put into consent text. | `""` |
 | `api.config.PII_LOCATION_JITTER_MIN_METERS`, `.MAX_METERS` | `signals-overrides.yaml` | Location blur, 50 to 1000. Min must not exceed max. | `100`, `250` |

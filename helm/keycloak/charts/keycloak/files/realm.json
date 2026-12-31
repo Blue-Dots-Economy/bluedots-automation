@@ -52,7 +52,12 @@
   "adminTheme": "keycloak.v2",
   "internationalizationEnabled": true,
   "supportedLocales": [
-    "en"
+    "en",
+    "hi",
+    "mr",
+    "kn",
+    "te",
+    "or"
   ],
   "defaultLocale": "en",
   "attributes": {

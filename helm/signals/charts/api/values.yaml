@@ -252,6 +252,13 @@ config:
   KEYCLOAK_ACCEPTED_CLIENT_IDS: "signals-ui"
   # Service clients allowed on the service-auth path; overrides must add to this list, not replace it.
   KEYCLOAK_SERVICE_CLIENT_IDS: "signals-search-client,aggregator-dpg,exchange-adapter"
+  # Voice bots. The clients in global.secrets.voiceClients are added to VOICE_CLIENT_IDS; list here only the
+  # callers of the older routes that the fence limits (a service client id, or an api key owner's org slug).
+  VOICE_CLIENT_IDS: ""
+  VOICE_FENCE_MODE: "off"               # older routes only: off | log | enforce
+  VOICE_RATE_LIMIT_PER_MINUTE: "120"    # requests, per bot
+  VOICE_NUMBERS_ALERT_PER_HOUR: "500"   # different callers per bot before a warning is logged
+  VOICE_NUMBERS_MAX_PER_HOUR: "2000"    # different callers per bot on the voice routes; more are refused
   # Text-address search geocode endpoint (POST /api/v1/geo/resolve).
   GEO_RESOLVE_TIMEOUT_MS: "1500"
   GEO_RESOLVE_DAILY_CAP: "5000"

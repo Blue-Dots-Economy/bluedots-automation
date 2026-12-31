@@ -117,3 +117,17 @@ the reconciler would import signals-ui with different allow-lists than the pod.
 {{- $ctx := index . 0 -}}
 {{- $_ := include "keycloak-platform.globalSecrets" (list (index . 1) $ctx.Values.secrets $ctx.Values.global (dict "kcBootstrapAdminPassword" "keycloak.bootstrapAdminPassword" "keycloakPostgresPassword" "postgres.keycloakPassword" "keycloakAdminClientSecret" "keycloak.adminClientSecret" "oidcClientSecret" "keycloak.oidcClientSecret" "signalsApiSecret" "keycloak.signalsApiClientSecret" "signalstackClientSecret" "keycloak.signalstackClientSecret" "voiceDpgSignalsSecret" "keycloak.voiceDpgSignalsSecret" "campaignManagerSecret" "keycloak.campaignManagerClientSecret" "signalsSearchClientSecret" "keycloak.signalsSearchClientSecret" "exchangeAdapterClientSecret" "keycloak.exchangeAdapterClientSecret" "aggregatorNotifySecret" "keycloak.aggregatorNotifySecret" "smtpUser" "smtp.user" "smtpPassword" "smtp.password" "msg91AuthKey" "msg91.authKey" "smsHttpSecret" "notification.keycloakSecret")) -}}
 {{- end -}}
+
+{{- /*
+global.secrets.voiceClients as JSON. The signals chart lists the same ids in
+VOICE_CLIENT_IDS. voice-dpg is a different client, already in realm.json.
+*/ -}}
+{{- define "keycloak-platform.voiceClients" -}}
+{{- $clients := ((.Values.global | default dict).secrets | default dict).voiceClients | default dict -}}
+{{- if not (kindIs "map" $clients) }}{{ fail "global.secrets.voiceClients must be a map of client id to secret" }}{{ end -}}
+{{- range $id, $secret := $clients }}
+{{- if or (not (regexMatch "^voice-[a-z0-9]+(-[a-z0-9]+)*$" $id)) (eq $id "voice-dpg") }}{{ fail (printf "global.secrets.voiceClients: %q must be voice-<bot>, in lower-case letters, digits and hyphens, and not voice-dpg" $id) }}{{ end }}
+{{- if or (empty $secret) (eq (toString $secret) "UPDATE_THIS_VALUE") }}{{ fail (printf "global.secrets.voiceClients.%s has no secret; run generate_secrets.sh" $id) }}{{ end }}
+{{- end -}}
+{{- $clients | toJson -}}
+{{- end -}}

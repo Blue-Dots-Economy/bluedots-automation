@@ -1,0 +1,148 @@
+# Build & push the MinIO server and mc images from the upstream source release.
+# quay.io/minio/{minio,mc} are no longer publicly pullable, so the chart pulls
+# these from GHCR. Dockerfiles + rationale: dockerfiles/minio, dockerfiles/minio-mc.
+#
+# Runs manually (workflow_dispatch), on release tags, and on a push to main,
+# develop or feature that changes either Dockerfile or this workflow. Never on
+# PRs. Pushes to ghcr.io/<repo-owner>/{minio,minio-mc} with the built-in
+# GITHUB_TOKEN, tagged with the upstream release tag, the commit SHA and, on a
+# release tag, the release tag verbatim. The base is this repo's DHI mirror.
+name: Build MinIO images
+
+on:
+  push:
+    tags: ['v*.*.*', '20*-s*-rc*']
+    branches: [main, develop, feature]
+    paths:
+      - dockerfiles/minio/**
+      - dockerfiles/minio-mc/**
+      - .github/workflows/build-minio-image.yml
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Target platforms (comma-separated)"
+        required: true
+        default: "linux/amd64,linux/arm64"
+      push:
+        description: "Push to the registry (false = build only)"
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+  security-events: write   # Trivy image scan uploads SARIF to code-scanning
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: minio
+            context: dockerfiles/minio
+            version_arg: MINIO_TAG
+          - image: minio-mc
+            context: dockerfiles/minio-mc
+            version_arg: MC_TAG
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve image name
+        id: ref
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          owner_lc=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "repo=ghcr.io/${owner_lc}/${IMAGE}" >> "$GITHUB_OUTPUT"
+
+      # Same publish-vs-build-only resolution as build-opa-envoy-image.yml: a
+      # build-only run is pinned to linux/amd64 and still scanned.
+      - name: Resolve run mode
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PUSH: ${{ inputs.push }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          if [ "$EVENT_NAME" != 'workflow_dispatch' ] || [ "$INPUT_PUSH" = 'true' ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "platforms=${INPUT_PLATFORMS:-linux/amd64,linux/arm64}" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "platforms=linux/amd64" >> "$GITHUB_OUTPUT"
+          fi
+          echo "local_tag=${IMAGE}:scan" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Always: the BASE image is this repo's GHCR mirror of DHI busybox.
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The upstream release tag is the ARG default in the Dockerfile, so the
+      # published image tag cannot drift from what was built.
+      - name: Read the upstream release tag
+        id: ver
+        env:
+          CONTEXT: ${{ matrix.context }}
+          VERSION_ARG: ${{ matrix.version_arg }}
+        run: |
+          v=$(sed -nE "s/^ARG ${VERSION_ARG}=(.+)$/\1/p" "${CONTEXT}/Dockerfile")
+          if [ -z "$v" ]; then
+            echo "::error::no ARG ${VERSION_ARG} in ${CONTEXT}/Dockerfile"
+            exit 1
+          fi
+          echo "tag=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Compute image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.ref.outputs.repo }}
+          tags: |
+            type=raw,value=${{ steps.ver.outputs.tag }}
+            type=sha,format=short
+            type=ref,event=tag
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Dockerfile
+          platforms: ${{ steps.mode.outputs.platforms }}
+          push: ${{ steps.mode.outputs.publish == 'true' }}
+          load: ${{ steps.mode.outputs.publish != 'true' }}
+          tags: ${{ steps.mode.outputs.publish == 'true' && steps.meta.outputs.tags || steps.mode.outputs.local_tag }}
+          provenance: false
+
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.mode.outputs.publish == 'true' && format('{0}@{1}', steps.ref.outputs.repo, steps.build.outputs.digest) || steps.mode.outputs.local_tag }}
+          format: sarif
+          output: trivy-image.sarif
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          exit-code: "0"   # report-only, never fails the build
+
+      - name: Upload Trivy image SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ matrix.image }}

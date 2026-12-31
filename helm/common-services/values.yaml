@@ -339,6 +339,10 @@ cert-manager:
 # global-secrets.yaml. Left blank in-repo so nothing sensitive is
 # committed; templates/secrets.yaml skips rendering when blank.
 # =============================================================================
+# Pull secrets for this chart's own Jobs/Deployments (names). Empty = no change.
+# Subcharts take theirs separately: minio.imagePullSecrets, redis.image.pullSecrets.
+imagePullSecrets: []
+
 credentials:
   # admin (`postgres` superuser) password
   postgresAdminPassword: ""  # PG_ADMIN_PW
@@ -355,6 +359,11 @@ credentials:
   # Login password for the exchange registry's Postgres role (global.secrets.postgres.registryPassword).
   registryPassword: ""
   redisPassword: ""  # REDIS_PW
+  # MinIO root password. Only consumed when `minio.enabled` is true.
+  minioRootPassword: ""  # MINIO_ROOT_PW
+  # Secret key for MinIO's non-root app user (see `minio.users`). Hand-set,
+  # not generated — must equal global.secrets.aws.secretAccessKey.
+  minioAppSecretKey: ""  # MINIO_APP_SECRET_KEY
 
 # -----------------------------------------------------------------------------
 # Managed Postgres (AWS RDS). The Bitnami subchart below is disabled
@@ -647,8 +656,8 @@ clusterAutoscaler:
   image:
     repository: registry.k8s.io/autoscaling/cluster-autoscaler
     # Pin to the cluster's Kubernetes minor version (EKS >= 1.24). Bump with the
-    # cluster. Cluster is k8s 1.35 (_eks_cluster_version anchor) → CA v1.35.x.
-    tag: v1.35.0
+    # cluster. Override on an instance whose cluster is on an older minor.
+    tag: v1.37.0
     pullPolicy: IfNotPresent
   # Filled from the eks module via cloud-values.yaml at deploy time.
   clusterName: ""
@@ -660,3 +669,45 @@ clusterAutoscaler:
   resources:
     requests: { cpu: 100m, memory: 300Mi }
     limits: { cpu: 200m, memory: 500Mi }
+
+# Self-hosted S3-compatible object storage. Disabled by default; AWS deployments
+# use real S3 + IRSA instead. Consumed by both the aggregator and s3-export
+# umbrella charts, which is why it lives here rather than in either app chart.
+minio:
+  enabled: false
+  mode: standalone
+  replicas: 1
+  # Built from source by build-minio-image.yml; upstream quay.io images are gone.
+  image:
+    repository: ghcr.io/blue-dots-economy/minio
+    tag: RELEASE.2025-10-15T17-29-55Z
+  mcImage:
+    repository: ghcr.io/blue-dots-economy/minio-mc
+    tag: RELEASE.2025-08-13T08-35-41Z
+  imagePullSecrets: []  # [{name: <secret>}] for a private registry
+  # ReadWriteOnce volume: never surge a second pod onto another node.
+  deploymentUpdate:
+    type: RollingUpdate
+    maxSurge: 0
+    maxUnavailable: 1
+  existingSecret: data-minio
+  rootUser: ""
+  rootPassword: ""
+  persistence:
+    enabled: true
+    size: 20Gi
+  resources:
+    requests:
+      memory: 1Gi
+      cpu: 250m
+    limits:
+      memory: 2Gi
+      cpu: 1000m
+  consoleService:
+    type: ClusterIP
+  consoleIngress:
+    enabled: false
+  buckets: []
+  #  - name: <bucket>
+  #    policy: none
+  #    purge: false

@@ -142,7 +142,7 @@ the mount and the env var cannot disagree.
 {{- (((.Values.global | default dict).cloud | default dict).postgres | default dict).host | default .Values.postgres.host -}}
 {{- end -}}
 
-{{/* configData (list ctx out): config with the signals values from global.cloud.signals taking precedence. */}}
+{{/* configData (list ctx out): config with the signals values from global.cloud.signals taking precedence, and the voice clients added to VOICE_CLIENT_IDS. */}}
 {{- define "dpg-api.configData" -}}
 {{- $ctx := index . 0 -}}{{- $out := index . 1 -}}
 {{- range $k, $v := ($ctx.Values.config | default dict) }}{{ $_ := set $out $k $v }}{{ end -}}
@@ -153,6 +153,8 @@ the mount and the env var cannot disagree.
 {{- if hasKey $s "hostBindings" }}{{ $_ := set $out "UI_HOST_BINDINGS" $s.hostBindings }}{{ end -}}
 {{- if hasKey $s "allowedOrigins" }}{{ $_ := set $out "ALLOWED_ORIGINS" $s.allowedOrigins }}{{ end -}}
 {{- with $s.network }}{{ $_ := set $out "NETWORK_CONFIG_LOCAL_FILE" (printf "/app/schemas/%s.json" .) }}{{ end -}}
+{{- /* The keycloak chart makes a client of each global.secrets.voiceClients entry. */ -}}
+{{- with (($ctx.Values.global | default dict).secrets | default dict).voiceClients }}{{ $_ := set $out "VOICE_CLIENT_IDS" (join "," (concat (compact (splitList "," ($out.VOICE_CLIENT_IDS | default ""))) (keys . | sortAlpha) | uniq)) }}{{ end -}}
 {{- end -}}
 
 {{/* cloudCheck: fails with a clear message when global.cloud or one of its groups is not a map. */}}

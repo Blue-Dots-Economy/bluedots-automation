@@ -44,7 +44,7 @@ spec:
                     name: {{ include "s3-export.fullname" $ }}-env-{{ $slug }}
                 - secretRef:
                     name: {{ include "s3-export.dbSecretName" $ }}
-                {{- with $.Values.s3.existingCredentialsSecret }}
+                {{- with (include "s3-export.credentialsSecretName" $) }}
                 - secretRef:
                     name: {{ . }}
                 {{- end }}

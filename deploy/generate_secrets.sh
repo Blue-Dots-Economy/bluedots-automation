@@ -50,6 +50,7 @@ global.secrets.aggregator.sessionKey hex:32
 global.secrets.campaignManager.sessionSecret hex:32
 global.secrets.campaignManager.cronSecret hex:32
 prometheus.grafana.adminPassword alnum:16
+credentials.minioRootPassword hex:16
 "
 
 function generate() {
@@ -72,6 +73,15 @@ if [[ ! -f "$SECRETS" ]]; then
 else
     cp "$SECRETS" "$WORK/plain.yaml"
 fi
+
+# One secret for each voice bot listed under global.secrets.voiceClients.
+GENERATED+=$(awk '
+    match($0, /^ *[A-Za-z0-9_-]+:/) {
+        ind = match($0, /[^ ]/) - 1; key = substr($0, ind + 1, index($0, ":") - ind - 1)
+        if (inside && ind <= at) inside = 0
+        if (inside) print "global.secrets.voiceClients." key " hex:32"
+        if (key == "voiceClients") { inside = 1; at = ind }
+    }' "$WORK/plain.yaml")
 
 # The exchange registry's database password only while the exchange is on (common-services creates its role then).
 exchange_on=false

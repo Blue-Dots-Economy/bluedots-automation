@@ -123,7 +123,7 @@ The network, brand, consent text, email and SMS copy and the aggregator config a
 1. In `global-values.yaml` set `_network`, `_brand` (empty for the standard skin), `_signals_served_domains` (for example `<network>/provider,<network>/seeker`) and `_college_dataset`.
 2. In `signals-overrides.yaml` set `schemas.consentBrand` to the same value as `_brand` when the brand has its own consent file.
 3. In `global-images.yaml` set the `keycloak.themesInit` tag to the theme built for that network and brand.
-4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogues `ns-catalogue.json` (Signals) and `ns-catalogue.aggregator.json` (aggregator) and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off), and that `aggregator_config_*` points at that network's aggregator config.
+4. Make sure `<network>[/<brand>]/` exists in `schemas_repo` at `schemas_ref`, with `network.json`, `consent.json`, `brand.json`, the notification catalogues `ns-catalogue.json` (Signals) and `ns-catalogue.aggregator.json` (aggregator) and, optionally, `config.json` (feature settings such as profile verification; without it every feature stays off) and `locales/<lang>.json` for each language in `network.json`'s `languages.supported` (translated form and card text, signals-dpg#809; a missing file shows English, and the UI offers only the languages in `VITE_ENABLED_LANGUAGES`; `locales/consent.<lang>.json` beside the served `consent.json` translates the consent, terms and privacy text, signals-dpg#1277; all of a network's `locales/` files must stay under 1 MB together, or the fetch fails), and that `aggregator_config_*` points at that network's aggregator config.
 5. Deploy `signals`, `notification-service` and `aggregator`. Signals pods restart on a config change; `deploy_aggregator` restarts the aggregator pods itself, because they read the config once at start.
 
 ## global-images.yaml
@@ -138,6 +138,8 @@ Replica counts, HPA, PDB and container resources for every release. It is a per-
 
 Everything under `global.secrets`, plus Grafana's admin password and the `ghcr_*` login. Run `bash generate_secrets.sh` after copying the template: it fills every empty value with a random one and never replaces a value that is already set. Entries marked `UPDATE_THIS_VALUE` (SMTP, SMS vendor, map keys, Raya, Discord webhooks) are entered by hand; leave the ones for features you do not use. After a change, redeploy the releases that read it.
 
+`global.secrets.voiceClients` lists the voice bots, one Keycloak client each; see [Voice bots](../helm/keycloak/README.md#voice-bots).
+
 `global.secrets.postgres.registryPassword` and `global.secrets.keycloak.exchangeAdapterClientSecret` serve the exchange layer. They are generated on every instance; an instance whose `secrets.yaml` predates them needs both added as `""` before `generate_secrets.sh` runs.
 
 ## Per-release settings
@@ -147,7 +149,7 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | Release | Overrides file | What you set there | Chart README |
 |---|---|---|---|
 | `monitoring` | `monitoring-overrides.yaml` | Alert email and Discord switches, monitoring disk StorageClass | [helm/monitoring](../helm/monitoring/README.md) |
-| `common-services` | `common-services-overrides.yaml` | `postgresql.enabled` (in-cluster Postgres when there is no RDS), `rdsRelay.enabled` | [helm/common-services](../helm/common-services/README.md) |
+| `common-services` | `common-services-overrides.yaml` | `postgresql.enabled` (in-cluster Postgres when there is no RDS), `rdsRelay.enabled`, `minio.enabled` (self-hosted S3 when there is no managed object store) | [helm/common-services](../helm/common-services/README.md) |
 | `keycloak` | `keycloak-overrides.yaml` | OTP delivery (`keycloak.smsProvider`, `otpEmailProvider`), Keycloak database role, ingress and TLS, SMTP flags | [helm/keycloak](../helm/keycloak/README.md) |
 | `notification-service` | `notification-service-overrides.yaml` | `SMS_PROVIDER` (`msg91`, `pinnacle`, `muzztech`), SMTP security | [helm/notification-service](../helm/notification-service/README.md) |
 | `signals` | `signals-overrides.yaml` | Ingress and TLS, signup mode, login channels, consent contact, map defaults, UI runtime settings | [helm/signals](../helm/signals/README.md) |
@@ -171,5 +173,6 @@ Each release has `<release>-overrides.yaml` in the instance folder and a README 
 | Secret | `secrets.yaml` | `deploy_<release>` for each release that reads it |
 | Hostnames | `_signals_public_hosts`, `_aggregator_host`, `_grafana_host` | `bash provision_infra.sh aws output-file apply`, plus `bash provision_infra.sh aws storage apply` when `_aggregator_host` changed (S3 CORS). Then `deploy_keycloak deploy_signals deploy_search deploy_aggregator` (and `deploy_monitoring` for `_grafana_host`) |
 | Infrastructure | `infra.yaml` | See [infra.yaml reference](infra-reference.md) |
+| Realm setting (for example the sign-in languages, `supportedLocales`) | `helm/keycloak/charts/keycloak/files/realm.json`, for new instances | Keycloak imports the realm only when it does not exist yet, so an existing realm keeps its old value. Set it once by hand: Admin console → Realm settings → Localization (for languages: Internationalization on, supported locales en, hi, mr, kn, te, or, default en), or `kcadm.sh update realms/<realm> -s internationalizationEnabled=true -s 'supportedLocales=["en","hi","mr","kn","te","or"]' -s defaultLocale=en` |
 
 Roll back a release with `helm -n <namespace> rollback <release> <revision>`, then restore the edited file so the next deploy does not reapply the change.

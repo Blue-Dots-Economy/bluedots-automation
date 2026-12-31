@@ -41,6 +41,8 @@ VPC with **public** and **private** subnets. Public subnets host the IGW and, wh
 
 ## EKS (`eks`)
 
+The node group and the `vpc-cni`, `coredns`, `kube-proxy` and EBS CSI add-ons follow `cluster.version`. Upgrade one minor at a time.
+
 `aws.node_capacity_type` (`ON_DEMAND`/`SPOT`): **changing it on a live node group forces replacement**, as does `aws.node_instance_type`. Nodes run in `private-eks-*` subnets unless `cluster.node_subnets` pins them. **EBS is AZ-locked**, so a single-node cluster must stay in one AZ.
 
 The module encrypts **Kubernetes Secrets at rest** with a customer-managed KMS key (`aws_kms_key.eks_secrets`, rotation on) in `encryption_config`; the cluster role gets an inline KMS policy. Enabling it is **one-way** in EKS, and on a live cluster an in-place update. `authentication_mode = API_AND_CONFIG_MAP` is required by the bastion access entry and by `backup`.

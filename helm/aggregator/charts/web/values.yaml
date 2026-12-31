@@ -86,6 +86,8 @@ collegeDataset: "ka"
 # that host must then send permissive CORS headers, since the browser fetches it
 # directly. Setting this makes reference.enabled below redundant.
 referenceBaseUrl: ""
+# Portal languages, in menu order, e.g. "en,hi,mr,kn,te,or". Empty = the app default (en,kn,hi).
+enabledLanguages: ""
 # ISO 3166-1 alpha-2 country the address autocomplete is restricted to
 # (signals-dpg#785), e.g. "IN". Empty = no restriction. Set per environment from
 # the _geo_country anchor in <env>/global-values.yaml.

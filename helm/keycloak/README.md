@@ -108,9 +108,27 @@ All of these must be non-empty (the render fails on empty or `change-me`) unless
 | `keycloak.signalstackClientSecret`, `.voiceDpgSignalsSecret`, `.campaignManagerClientSecret` | Service-client secrets. |
 | `keycloak.signalsSearchClientSecret` | Must equal search's `KEYCLOAK_CLIENT_SECRET`. |
 | `keycloak.exchangeAdapterClientSecret` | Client `exchange-adapter`: the exchange adapter's token for signals and search (the exchange chart reads the same key). |
+| `voiceClients.<client id>` | One entry per voice bot. See [Voice bots](#voice-bots). |
 | `keycloak.aggregatorNotifySecret` | Secret of the `aggregator-notify` client. The aggregator chart reads the same key as `NOTIFY_CLIENT_SECRET`. |
 | `smtp.user`, `smtp.password` | Mailbox login. Optional under SES. |
 | `msg91.authKey` | MSG91 key, used when `smsProvider` is `msg91`. |
 | `notification.keycloakSecret` | Signing secret for `http` OTP. |
+
+#### Voice bots
+
+Each voice bot has its own Keycloak client. List it in `secrets.yaml`, run `generate_secrets.sh` to fill the secret, then deploy `keycloak` and `signals`:
+
+```yaml
+global:
+  secrets:
+    voiceClients:
+      voice-raya: ""
+```
+
+- The id is `voice-<bot>`, in lower-case letters, digits and hyphens. `voice-dpg` is taken.
+- The key to give the bot is `<client id>.<secret>`, sent as `X-API-Key`. It works on the Signals voice routes only.
+- The Signals chart adds the same ids to `VOICE_CLIENT_IDS`.
+- **To stop a bot**, turn its client off in the Keycloak admin console. Signals refuses it within 5 minutes, and a later deploy does not turn it back on. Removing the entry alone leaves the client in Keycloak, though Signals refuses it once deployed.
+- **To change a key**, add a second client (`voice-raya-2`), move the bot, then turn off the first. Editing the secret here does nothing: a deploy never changes a client that exists.
 
 Twilio (`secrets.twilioAccountSid`, `.twilioAuthToken`, `.twilioFromNumber`) and AWS keys for `sns` (`secrets.awsAccessKeyId`, `.awsSecretAccessKey`; leave empty under IRSA) are plain chart values, not read from `global.secrets`.

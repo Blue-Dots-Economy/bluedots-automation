@@ -174,6 +174,12 @@ spec:
                 secretKeyRef:
                   name: {{ include "keycloak-platform.secretName" . }}
                   key: AGGREGATOR_NOTIFY_SECRET
+            - name: VOICE_CLIENTS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "keycloak-platform.secretName" . }}
+                  key: VOICE_CLIENTS
+                  optional: true
             - name: CAMPAIGN_MANAGER_REDIRECT_URIS
               value: {{ .Values.keycloak.campaignManagerRedirectUris | default "" | quote }}
             # render-realm.sh reads SMTP_SSL; the ConfigMap key is SMTP_SECURE.

@@ -13,6 +13,7 @@ api:
     CONSENT_SUPPORT_EMAIL: "hello@bluedotseconomy.org"  # rendered into T&C/Privacy/Grievances consent copy at load
     PII_LOCATION_JITTER_MIN_METERS: "100"   # 50–1000, min <= max; jitter reuses SIGNALS_PII_KEY
     PII_LOCATION_JITTER_MAX_METERS: "250"   # 50–1000
+    VOICE_NUMBERS_MAX_PER_HOUR: "2000"      # different callers per voice bot; set it above the busiest campaign
     MARKERS_MAX_LIMIT: "25000"              # most map listings per request; keep it above ui VITE_MAP_MARKER_CAP
   schemas:
     consentBrand: ""
@@ -40,7 +41,9 @@ ui:
     VITE_MAP_DEFAULT_CENTER: "" # update the lat,long if any specific area has to be focused on maps.
     VITE_MAP_DEFAULT_ZOOM: "5"
     VITE_PROFILE_FETCH_LIMIT: "1000"
-    VITE_ENABLED_LANGUAGES: "en,hi" # default: "en,hi" (English, Hindi). Add more codes for additional languages.
+    # UI languages, in menu order. Supported: en (English), hi (Hindi), mr (Marathi), kn (Kannada), te (Telugu), or (Odia).
+    # Empty = "en,hi". All six: "en,hi,mr,kn,te,or".
+    VITE_ENABLED_LANGUAGES: "en,hi"
     # Per domain: keep cap x domains on the map at or below about 100,000 so low-end phones draw it in a few seconds.
     VITE_MAP_MARKER_CAP: 24999
     VITE_MAP_CLUSTER_RADIUS_PX: 80

@@ -116,6 +116,15 @@ for tr in smsProvider otpEmailProvider; do
 done
 # the aggregator-notify client is in the realm, so its secret is required like the others
 if own --set secrets.aggregatorNotifySecret= >/dev/null 2>&1; then fail "rendered without aggregatorNotifySecret"; fi
+
+# voice bots: each needs a secret and a voice-<bot> id, and reaches the realm that both renderers build
+own >/dev/null; out="$(own)"; has 'VOICE_CLIENTS: "{}"' || fail "no voice bots does not render an empty VOICE_CLIENTS"
+for bad in voice-raya= voice-raya=UPDATE_THIS_VALUE raya=s voice-dpg=s voice-Raya=s; do
+  if own --set "global.secrets.voiceClients.$bad" >/dev/null 2>&1; then fail "rendered with voiceClients.$bad"; fi
+done
+[ "$(render | grep -c 'key: VOICE_CLIENTS')" = 1 ] || fail "the Keycloak pod does not get VOICE_CLIENTS"
+helm template keycloak "$UMBRELLA" --set global.keycloakRealm=ci-smoke --set global.existingSecret=x \
+  --show-only templates/job-keycloak-init.yaml | grep -q 'key: VOICE_CLIENTS' || fail "the init Job does not get VOICE_CLIENTS"
 err="$(own --set keycloak.otpEmailProvider=http 2>&1 >/dev/null || true)"
 grep -q 'signing secret' <<<"$err" || fail "blank-secret failure does not name the signing secret: $err"
 

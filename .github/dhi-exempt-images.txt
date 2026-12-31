@@ -44,7 +44,7 @@ alpine/socat:latest
 # ── Cluster Autoscaler ───────────────────────────────────────────────────────
 # Official k8s.io image; no DHI equivalent published. Only rendered with
 # clusterAutoscaler.enabled=true (default off).
-registry.k8s.io/autoscaling/cluster-autoscaler:v1.35.0
+registry.k8s.io/autoscaling/cluster-autoscaler:v1.37.0
 
 # ── Keycloak realm-import scripting sidecars ────────────────────────────────
 # Official Alpine; the kc-init Job apk-installs curl/jq/python3 at runtime to

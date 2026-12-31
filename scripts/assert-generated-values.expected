@@ -25,6 +25,8 @@ campaign-manager postgres_aggregatorExportRoPassword 1
 campaign-manager postgres_campaignManagerPassword 4
 campaign-manager postgres_campaignManagerSignalsRoPassword 1
 campaign-manager raya_apiKey 2
+common-services credentials_minioAppSecretKey 1
+common-services credentials_minioRootPassword 1
 common-services postgres_adminPassword 1
 common-services postgres_aggregatorExportRoPassword 1
 common-services postgres_aggregatorPassword 1

@@ -145,6 +145,34 @@ data:
         echo "         __PLACEHOLDER__ as a redirect URI silently breaks login." >&2
       fi
 
+      # One client per voice bot. It gets no mappers: signals accepts these tokens
+      # by client id, on its voice routes only, and they carry no organisation.
+      # The secrets stay in the environment, out of the process arguments.
+      if [ -n "${VOICE_CLIENTS:-}" ] && [ "$VOICE_CLIENTS" != "{}" ]; then
+        command -v jq >/dev/null 2>&1 || apk add --no-cache jq >/dev/null
+        jq '
+          .clients += [
+            env.VOICE_CLIENTS | fromjson | to_entries[]
+            | {
+                clientId: .key,
+                name: "\(.key) (voice bot)",
+                description: "A voice bot calling the signals voice routes. Turn it off to refuse the bot.",
+                enabled: true,
+                publicClient: false,
+                clientAuthenticatorType: "client-secret",
+                secret: .value,
+                standardFlowEnabled: false,
+                implicitFlowEnabled: false,
+                directAccessGrantsEnabled: false,
+                serviceAccountsEnabled: true,
+                fullScopeAllowed: false,
+                attributes: { "use.refresh.tokens": "false" },
+                protocolMappers: []
+              }
+          ]' "$dst" > "$dst.tmp" && mv "$dst.tmp" "$dst"
+        echo "voice clients: $(jq -rn 'env.VOICE_CLIENTS | fromjson | keys | join(", ")')"
+      fi
+
       # Fail loudly if any placeholder survived — a leftover __X__ in the realm
       # means Keycloak imports a literal placeholder as a live client secret.
       if grep -q '__[A-Z0-9_]*__' "$dst"; then

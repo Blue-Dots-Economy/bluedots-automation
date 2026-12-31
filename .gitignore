@@ -72,6 +72,7 @@ deploy/dev/*
 helm/signals/charts/api/files/networks/*.json
 helm/signals/charts/api/files/consent/*.json
 helm/signals/charts/api/files/config/*.json
+helm/signals/charts/api/files/locales/
 helm/signals/charts/api/files/messages/*.properties
 helm/signals/charts/api/files/sms/*.properties
 helm/notification-service/charts/notification-service/files/catalogue/*.json
