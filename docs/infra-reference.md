@@ -68,6 +68,8 @@ network:
 
 With a private endpoint only, run `kubectl` and `helm` from the VPN or the bastion.
 
+The `vpc-cni`, `coredns`, `kube-proxy` and EBS CSI add-ons follow AWS's default version for `cluster.version`, so a later `eks apply` can also upgrade them. Read the plan before applying.
+
 ## database
 
 | Key | Default | Meaning |

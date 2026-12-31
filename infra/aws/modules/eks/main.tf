@@ -271,7 +271,7 @@ resource "aws_eks_node_group" "default" {
   # Default timeouts are often too short when replacing a large node group.
   timeouts {
     create = "30m"
-    update = "30m"
+    update = "60m"
     delete = "30m"
   }
 }
