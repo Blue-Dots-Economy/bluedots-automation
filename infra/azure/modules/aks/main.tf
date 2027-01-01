@@ -81,6 +81,7 @@ resource "time_sleep" "rbac" { # role assignments take a minute to reach Key Vau
   ]
 }
 
+#trivy:ignore:AZU-0014 rotated yearly by the rotation policy; an expiry would break KMS on the pinned version
 resource "azurerm_key_vault_key" "secrets" {
   name         = "${local.cluster_name}-secrets"
   key_vault_id = azurerm_key_vault.secrets.id
@@ -118,6 +119,8 @@ resource "terraform_data" "endpoint_mode" {
   }
 }
 
+#trivy:ignore:AZU-0067 Azure encrypts node disks at rest with platform keys; secrets use the KMS key
+#trivy:ignore:AZU-0066 no Azure Policy assignments are managed here
 #trivy:ignore:AZU-0041 the template sets cluster.public_endpoint: false (private API); when public, access needs Entra ID + Azure RBAC and azure.api_authorized_cidrs can limit the source IPs
 resource "azurerm_kubernetes_cluster" "this" {
   name                                = local.cluster_name

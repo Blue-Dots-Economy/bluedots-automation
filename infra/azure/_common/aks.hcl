@@ -41,12 +41,12 @@ inputs = {
   node_count_max         = try(local.infra.cluster.nodes_max, 6)
   node_count_desired     = try(local.infra.cluster.nodes_desired, null)
   zones                  = try(local.infra.azure.zones, [])
-  public_endpoint        = try(local.infra.cluster.public_endpoint, true)
+  public_endpoint        = try(local.infra.cluster.public_endpoint, false)
   api_authorized_cidrs   = try(local.infra.azure.api_authorized_cidrs, [])
   nat_gateway_public_ips = try(dependency.network.outputs.nat_gateway_public_ips, [])
   admin_group_object_ids = try(local.infra.azure.admin_group_object_ids, [])
 
-  monitoring_enabled        = try(local.infra.azure.monitor.enabled, false)
+  monitoring_enabled        = try(local.infra.azure.monitor.enabled, true)
   monitoring_log_categories = try(local.infra.azure.monitor.log_categories, ["kube-apiserver", "kube-controller-manager", "kube-scheduler"])
   monitoring_retention_days = try(local.infra.azure.monitor.log_retention_days, 30)
 }

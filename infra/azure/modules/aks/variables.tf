@@ -78,7 +78,7 @@ variable "zones" {
 variable "public_endpoint" {
   description = "API server reachable from the internet (false = private cluster)"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "api_authorized_cidrs" {
@@ -120,7 +120,7 @@ variable "admin_group_object_ids" {
 variable "monitoring_enabled" {
   description = "Send control-plane logs and container insights to a Log Analytics workspace"
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "monitoring_log_categories" {

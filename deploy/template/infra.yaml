@@ -156,6 +156,6 @@ azure:
     - "system:serviceaccount:aggregator:aggregator-api"
     - "system:serviceaccount:aggregator:aggregator-worker"
   monitor:
-    enabled: false                    # Container Insights + control-plane logs to Log Analytics
+    enabled: true                     # Container Insights + control-plane logs to Log Analytics
     log_retention_days: 30
   tags: {}

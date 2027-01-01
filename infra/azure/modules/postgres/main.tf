@@ -84,12 +84,45 @@ resource "azurerm_postgresql_flexible_server_configuration" "extensions" {
   value     = join(",", var.extensions)
 }
 
+#trivy:ignore:AZU-0020 private server inside the VNet only; database.force_ssl turns TLS on
 resource "azurerm_postgresql_flexible_server_configuration" "secure_transport" {
   name      = "require_secure_transport"
   server_id = azurerm_postgresql_flexible_server.this.id
   value     = var.force_ssl ? "on" : "off"
 
   depends_on = [azurerm_postgresql_flexible_server_configuration.extensions] # server parameters must change one at a time
+}
+
+resource "azurerm_postgresql_flexible_server_configuration" "min_tls" {
+  name      = "ssl_min_protocol_version"
+  server_id = azurerm_postgresql_flexible_server.this.id
+  value     = "TLSv1.2"
+
+  depends_on = [azurerm_postgresql_flexible_server_configuration.secure_transport]
+}
+
+resource "azurerm_postgresql_flexible_server_configuration" "log_checkpoints" {
+  name      = "log_checkpoints"
+  server_id = azurerm_postgresql_flexible_server.this.id
+  value     = "on"
+
+  depends_on = [azurerm_postgresql_flexible_server_configuration.min_tls]
+}
+
+resource "azurerm_postgresql_flexible_server_configuration" "log_connections" {
+  name      = "log_connections"
+  server_id = azurerm_postgresql_flexible_server.this.id
+  value     = "on"
+
+  depends_on = [azurerm_postgresql_flexible_server_configuration.log_checkpoints]
+}
+
+resource "azurerm_postgresql_flexible_server_configuration" "connection_throttle" {
+  name      = "connection_throttle.enable" # off by default on Azure
+  server_id = azurerm_postgresql_flexible_server.this.id
+  value     = "on"
+
+  depends_on = [azurerm_postgresql_flexible_server_configuration.log_connections]
 }
 
 resource "azurerm_management_lock" "postgres" {

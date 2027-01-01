@@ -63,7 +63,7 @@ network:
 | `cluster.nodes_min` / `nodes_max` | required | Node count bounds (template `2` / `6`). |
 | `cluster.nodes_desired` | unset | Starting node count. |
 | `cluster.node_subnets` | `[]` | Subnet keys to pin nodes to. Disks are zone-locked, so a single-node cluster stays in one zone. |
-| `cluster.public_endpoint` | `true` (template `false`) | Cluster API reachable from the internet. On Azure it cannot change after the cluster is created (Azure would recreate the cluster); plan and apply stop with an error. |
+| `cluster.public_endpoint` | AWS `true`, Azure `false` (template `false`) | Cluster API reachable from the internet. On Azure it cannot change after the cluster is created (Azure would recreate the cluster); plan and apply stop with an error. |
 | `cluster.private_endpoint` | `false` (template `true`) | Cluster API reachable from inside the VPC. |
 | `cluster.storage_class` | `gp3` | StorageClass made the cluster default by `provision_infra.sh <cloud> default_sc`. `gp3` is created if missing; any other must already exist. |
 
@@ -167,7 +167,7 @@ Read when `cloud: azure`; the block is in the same `infra.yaml`. The cloud-neutr
 | `azure.api_authorized_cidrs` | `[]` | IP ranges allowed to reach the cluster API when `cluster.public_endpoint` is `true`; `[]` allows any IP. The NAT gateway's IPs are added automatically so the nodes keep access; with an existing VNet (no NAT gateway here), add the nodes' outbound IP yourself. |
 | `azure.admin_group_object_ids` | `[]` | Entra ID groups with cluster admin and Key Vault Crypto Officer on the cluster's key vault. Everyone who runs `provision_infra.sh` (people and CI) must be a member; with `[]` only the first deployer can plan or apply `aks`. |
 | `azure.service_account_subjects` | aggregator api and worker | Service accounts federated to the app identity (Blob access). |
-| `azure.monitor.enabled` | `false` | Container Insights and control-plane logs to Log Analytics. |
+| `azure.monitor.enabled` | `true` | Container Insights and control-plane logs to Log Analytics. |
 | `azure.monitor.log_retention_days` | `30` | Log retention. |
 | `azure.tags` | `{}` | Extra tags on every resource. |
 

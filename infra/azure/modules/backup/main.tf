@@ -46,6 +46,10 @@ resource "azurerm_resource_group" "snapshots" {
 }
 
 #trivy:ignore:AZU-0012 private container, TLS 1.2; network rules would also lock out the deployer. Shared keys stay on.
+#trivy:ignore:AZU-0058 single-region backups for now
+#trivy:ignore:AZU-0060 Microsoft-managed keys encrypt at rest
+#trivy:ignore:AZU-0061 Azure already encrypts at rest; double encryption is fixed at creation
+#trivy:ignore:AZU-0057 classic Storage Analytics logs are not used
 resource "azurerm_storage_account" "backup" {
   name                            = local.account_name
   location                        = var.location

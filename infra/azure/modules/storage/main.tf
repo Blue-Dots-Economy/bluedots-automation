@@ -18,6 +18,9 @@ locals {
 data "azurerm_client_config" "current" {}
 
 #trivy:ignore:AZU-0012 shared keys off, Entra ID only; network rules would also lock out the deployer
+#trivy:ignore:AZU-0058 zone-redundant by default; azure.storage_replication can pick GRS/GZRS
+#trivy:ignore:AZU-0061 Azure already encrypts at rest; double encryption is fixed at creation
+#trivy:ignore:AZU-0057 classic Storage Analytics logs are not used; access is Entra ID only
 resource "azurerm_storage_account" "this" {
   name                            = local.account_name
   location                        = var.location

@@ -50,6 +50,7 @@ resource "azurerm_network_security_group" "pritunl" {
   }
 }
 
+#trivy:ignore:AZU-0076 the VPN server needs a public IP; its NSG opens only the VPN port and admin CIDRs
 resource "azurerm_network_interface" "pritunl" {
   name                = "${local.name}-nic"
   location            = var.location
