@@ -53,7 +53,7 @@ FROM pgvector/pgvector:pg17@sha256:cf134a767f474095eeba57e0117be8e568e011a63f33f
 
 # Source of pg_partman: the official postgres image (PGDG apt repo preconfigured),
 # pinned by digest, with the PGDG package pinned to an exact version.
-FROM postgres:17-bookworm@sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826 AS partman
+FROM postgres:19-bookworm@sha256:4883da92f5782327992f60b6ce96c4f20040c73bad8486cf8c40f9ed4c0b578b AS partman
 ARG PG_PARTMAN_DEB_VERSION=5.5.0-1.pgdg12+1
 RUN apt-get update \
     && apt-get install -y --no-install-recommends "postgresql-17-partman=${PG_PARTMAN_DEB_VERSION}" \
