@@ -104,6 +104,18 @@ bash provision_infra.sh aws destroy
 
 It first deletes the cluster's LoadBalancer Services (it asks to confirm; `AUTO_APPROVE=1` skips the question), then destroys the parts that are switched on. The state bucket and the final database snapshot are not removed; delete them by hand. With `backup.force_destroy: false` (the template default) the backup part keeps its recovery points and the destroy stops at it while points remain. On throwaway instances set `force_destroy: true` and `vault_lock: false`: then destroying the backup part also deletes its recovery points, which a lock would refuse until they pass their retention. Remove the services first with `cleanup_all_services` if you want a clean teardown.
 
+## On Azure
+
+Step-by-step guide to creating the infrastructure and deploying the services on Azure: [docs/azure-deployment.md](docs/azure-deployment.md).
+
+The same steps with `azure` in place of `aws`. Tools: `az` (logged in with `az login`) and `kubelogin` instead of `aws`. Whoever runs `provision_infra.sh` needs Contributor plus Owner, User Access Administrator or Role Based Access Control Administrator on the subscription (the code creates role assignments), and must be in a group listed in `azure.admin_group_object_ids`, or only the first person to apply can manage the cluster's key vault.
+
+1. In `infra.yaml` set `cloud: azure`, `azure.subscription_id`, `region` (an Azure location such as `centralindia`), `cluster.storage_class: managed-csi-premium`, `bastion.authorized_keys`, and, with backup on, an ISO 8601 `backup.schedule`. The subnets come from `azure.subnet_config`. In `monitoring-overrides.yaml` set `_storage_class` to `managed-csi-premium`.
+2. `bash provision_infra.sh azure plan`, then `bash provision_infra.sh azure apply` (the cloud you name must match `cloud:` in `infra.yaml`). The state storage account is created on the first run, in its own resource group.
+3. `bash provision_infra.sh azure grant_admin`, then `az aks get-credentials -g <name>-<environment>-rg -n <name>-<environment>-cluster` (add `--public-fqdn` when `cluster.public_endpoint` is `false`, and connect the VPN first) and `kubelogin convert-kubeconfig -l azurecli`, then `bash provision_infra.sh azure default_sc`.
+
+Parts: `network`, `aks` (or `cluster`), `storage`, `identity`, `postgres` (or `database`), `output-file`, `backup`, `bastion`, `pritunl` (or `vpn`). `cloud-values.yaml` gets the workload identity client id, the Blob storage account and container, the Postgres host and admin user, and the Kong settings Azure's load balancer needs (no PROXY protocol). The bastion fetches its kubeconfig by itself once its cluster roles apply (a few minutes after `bastion apply`; `systemctl status aks-kubeconfig` shows progress). Destroying `backup` leaves the snapshot resource group `<resource group>-backup-snapshots` if it still holds snapshots; delete them first. The aggregator and s3-export images still talk to S3 only, so bulk uploads and campaign exports do not work on Azure until those apps support Blob storage.
+
 ---
 
 # Part 2: Deploy the services

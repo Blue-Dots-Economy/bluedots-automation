@@ -31,7 +31,7 @@ spec:
             - name: PGPORT
               value: {{ .Values.global.database.port | quote }}
             - name: PGUSER
-              value: {{ .Values.database.admin.user | quote }}
+              value: {{ .Values.database.admin.user | default (((.Values.global|default dict).cloud|default dict).postgres|default dict).adminUser | default "postgres" | quote }}
             - name: PD_DB
               value: {{ required "global.database.name is required" .Values.global.database.name | quote }}
             - name: PD_ROLE

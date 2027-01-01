@@ -41,7 +41,7 @@ secrets:
 # Admin creds for the db-init Job only; the app itself uses global.database.
 database:
   admin:
-    user: postgres
+    user: ""                     # empty = global.cloud.postgres.adminUser, else postgres
     password: ""                 # UPDATE
 
 dbInit:

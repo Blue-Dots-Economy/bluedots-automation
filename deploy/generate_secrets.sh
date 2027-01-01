@@ -12,9 +12,9 @@ SECRETS="$INSTANCE_DIR/secrets.yaml"
 [[ "$INSTANCE_DIR" != "$REPO_ROOT/deploy/template" ]] || { echo "ERROR: deploy/template is the starting copy, not an instance; copy it to deploy/<instance>" >&2; exit 1; }
 command -v openssl >/dev/null || { echo "ERROR: openssl not installed" >&2; exit 1; }
 
-# path  format (hex:<bytes> | alnum:<length> | base64:<bytes>)
+# path  format (hex:<bytes> | alnum:<length> | mixed:<length> | base64:<bytes>); mixed = alnum with upper, lower and digit (Azure Postgres)
 GENERATED="
-global.secrets.postgres.adminPassword hex:16
+global.secrets.postgres.adminPassword mixed:24
 global.secrets.postgres.signalsPassword hex:16
 global.secrets.postgres.aggregatorPassword hex:16
 global.secrets.postgres.keycloakPassword hex:24
@@ -60,6 +60,8 @@ function generate() {
         base64) openssl rand -base64 "$n" ;;
         alnum) local i; for i in 1 2 3 4 5 6 7 8; do (( ${#s} < n )) || break; s+=$(openssl rand -base64 96 | tr -dc 'A-Za-z0-9') || return 1; done
                (( ${#s} >= n )) && echo "${s:0:n}" ;;
+        mixed) local i; for i in 1 2 3 4 5 6 7 8; do s=$(generate "alnum:$n") || return 1
+               [[ "$s" =~ [A-Z] && "$s" =~ [a-z] && "$s" =~ [0-9] ]] && { echo "$s"; return 0; }; done; return 1 ;;
     esac
 }
 
